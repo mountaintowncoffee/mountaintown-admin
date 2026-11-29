@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：schedule.html（排班後台）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-11-29-02  17:20  讀取失敗時在畫面上顯示原因（原本只閃一下提示）
  2026-11-29-01  17:40  新建：兩週排班頁面（第一階段）。Google 登入、4 週格子（前 6 天已發布＋本段＋下一段草稿）、劃假上色、
                        點格子排班（常用時段／自訂時間、崗位、假別、活動）、備註列、點日期看當天詳情、劃假總覽、規則提示、
                        送負責人認可、退回、認可並發布。自動預排在第二階段。
@@ -100,6 +101,7 @@
     <button id="btnReopen" class="hide" onclick="reopenPeriod()">退回</button>
     <button id="btnPublish" class="pri hide" onclick="publishPeriod()">認可並發布</button>
   </div>
+  <div id="loadErr" class="card err hide" style="margin-bottom:10px"></div>
   <div class="gridbox"><table class="g" id="grid"></table></div>
   <div class="legend">
     <span><b style="background:#f3f1ef"></b>已發布（唯讀）</span>
@@ -130,7 +132,7 @@
   <div class="row" style="margin-top:10px"><button onclick="clearCell()">清除</button><span style="flex:1"></span><button class="pri" onclick="saveCell()">儲存</button></div>
 </div>
 <div id="toast"></div>
-<div class="ver">排班版本 2026-11-29-01</div>
+<div class="ver">排班版本 2026-11-29-02</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
@@ -197,10 +199,11 @@ function goPeriod(n) { var i = pIdx + n; if (i < 0 || i >= periods.length) retur
 function reload() {
   var p = periods[pIdx];
   $('pLabel').textContent = md(p.start_date) + '–' + md(p.end_date);
+  $('loadErr').classList.add('hide');
   api('get', { period_id: p.period_id }).then(function (r) {
-    if (r.error) return toast(r.error);
+    if (r.error) throw new Error(r.error);
     D = r; index(); render();
-  });
+  }).catch(function (e) { $('loadErr').textContent = '讀取失敗：' + (e.message || e) + '（請按「重新整理」，還是不行請截圖給 Claude）'; $('loadErr').classList.remove('hide'); });
 }
 
 // ---------- 資料整理 ----------
