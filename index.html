@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-11-29-02  17:15  登入後台時順便登入排班頁（同一分頁點「排班」不用再登入）；登出一併清除；排班連結改在同一分頁打開
  2026-11-29-01  17:45  上方選單加「排班 ↗」連結（開新分頁到 schedule.html，排班後台另外登入）；其他功能不變
  2026-11-19-01  03:20  新增「帳務」分頁（營業額對帳、月報）；改掉輸入框範例數字；說明文字拿掉計算細節；登出時一併隱藏統計頁
  2026-11-11-01  22:58  加上版本紀錄（功能與上一版相同）
@@ -137,7 +138,7 @@
   <button data-tab="payroll">薪資草稿</button>
   <button data-tab="stats">出勤休假統計</button>
   <button data-tab="acct" id="acctTabBtn" class="hidden">帳務</button>
-  <a href="schedule.html" target="_blank" rel="noopener" style="align-self:center;margin-left:8px;color:var(--brand);text-decoration:none;font-size:14px">排班 ↗</a>
+  <a href="schedule.html" style="align-self:center;margin-left:8px;color:var(--brand);text-decoration:none;font-size:14px">排班 ›</a>
 </nav>
 
 <main>
@@ -567,7 +568,7 @@
         if (!res.ok) { showLogin('這個 Google 帳號沒有權限進入後台。'); return; }
         var s = { sessionToken: res.sessionToken, expiresAt: res.expiresAt, email: res.email, ownerName: res.ownerName };
         saveSession(s);
-        return acctLogin(resp.credential).then(function () { showApp(s); });
+        return Promise.all([acctLogin(resp.credential), schedLogin(resp.credential)]).then(function () { showApp(s); });
       })
       .catch(function () { showLogin('連線失敗，請稍後再試。'); });
   }
@@ -1551,6 +1552,21 @@
   }
   function clearAcctSession() { try { sessionStorage.removeItem(ACCT_KEY); } catch (e) {} }
 
+  // ---------- 排班頁（schedule.html）免再登入：用同一個 Google 登入向雲端小程式 admin 取得排班通行證 ----------
+  // 只存在這個分頁的 sessionStorage（排班連結在同一分頁打開），關掉分頁就清掉；通行證只能做排班，伺服器每次都檢查角色
+  var SCHED_URL = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
+  var SCHED_KEY = 'mt_sched_session';
+  function clearSchedSession() { try { sessionStorage.removeItem(SCHED_KEY); } catch (e) {} }
+  function schedLogin(credential) {
+    return fetch(SCHED_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ action: 'login', idToken: credential }) })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (res.ok) { try { sessionStorage.setItem(SCHED_KEY, JSON.stringify({ token: res.token, exp: res.expiresAt, role: res.role, name: res.name, email: res.email })); } catch (e) {} }
+        else clearSchedSession();
+      })
+      .catch(function () { clearSchedSession(); });
+  }
+
   function acctLogin(credential) {
     return fetch(ACCT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'login', idToken: credential }) })
       .then(function (r) { return r.json(); })
@@ -1764,6 +1780,7 @@
   function logout(msg) {
     clearSession();
     clearAcctSession();
+    clearSchedSession();
     session = null;
     if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
     showLogin(msg);
@@ -1775,6 +1792,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-11-29-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-11-29-02</div>
 </body>
 </html>

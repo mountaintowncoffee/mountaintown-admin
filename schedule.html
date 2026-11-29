@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：schedule.html（排班後台）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-11-29-03  17:15  從後台同一分頁點過來不用再登入（讀後台登入時存的排班通行證）；負責人上方有「回後台」
  2026-11-29-02  17:20  讀取失敗時在畫面上顯示原因（原本只閃一下提示）
  2026-11-29-01  17:40  新建：兩週排班頁面（第一階段）。Google 登入、4 週格子（前 6 天已發布＋本段＋下一段草稿）、劃假上色、
                        點格子排班（常用時段／自訂時間、崗位、假別、活動）、備註列、點日期看當天詳情、劃假總覽、規則提示、
@@ -77,6 +78,7 @@
 <header>
   <h1>貓燙排班</h1>
   <span class="sp"></span>
+  <a href="index.html" style="color:#fff;text-decoration:none;font-size:13px" id="backLink" class="hide">‹ 回後台</a>
   <span id="who"></span>
   <button id="btnOut" class="hide" onclick="logout()">登出</button>
 </header>
@@ -132,7 +134,7 @@
   <div class="row" style="margin-top:10px"><button onclick="clearCell()">清除</button><span style="flex:1"></span><button class="pri" onclick="saveCell()">儲存</button></div>
 </div>
 <div id="toast"></div>
-<div class="ver">排班版本 2026-11-29-02</div>
+<div class="ver">排班版本 2026-11-29-03</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
@@ -188,6 +190,7 @@ window.onload = function () {
 function start() {
   $('login').classList.add('hide'); $('app').classList.remove('hide'); $('btnOut').classList.remove('hide');
   $('who').textContent = (sess.name || sess.email) + '・' + sess.role;
+  $('backLink').classList.toggle('hide', sess.role !== '負責人');
   api('periods').then(function (r) {
     if (r.error) return toast(r.error);
     periods = r.periods;
