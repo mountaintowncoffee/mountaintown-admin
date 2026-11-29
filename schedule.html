@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<!--
+ ===== 版本紀錄（最新在最上面）=====
+ 檔名：schedule.html（排班後台）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-11-29-01  17:40  新建：兩週排班頁面（第一階段）。Google 登入、4 週格子（前 6 天已發布＋本段＋下一段草稿）、劃假上色、
+                       點格子排班（常用時段／自訂時間、崗位、假別、活動）、備註列、點日期看當天詳情、劃假總覽、規則提示、
+                       送負責人認可、退回、認可並發布。自動預排在第二階段。
+ 時間為 Claude 交付檔案的台灣時間。
+ ====================================
+ 這個檔案是公開的：不放員工姓名、薪資等資料，所有資料登入後由後端提供。
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>貓燙排班</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  :root { --brand:#BE5A34; --bg:#f6f3f0; --card:#fff; --text:#2b2420; --muted:#8a7f78; --line:#e6dfd9; --danger:#b3261e; --ok:#2e7d4f; --warn:#a0620b;
+          --can:#e3f1e5; --cant:#e9e6e3; --dp:#fbe7cf; --wishR:#5b7fa6; --wishA:#BE5A34; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
+  header { background:var(--brand); color:#fff; padding:10px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  header .sp { flex:1; }
+  button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:8px; padding:6px 12px; cursor:pointer; color:var(--text); }
+  button.pri { background:var(--brand); color:#fff; border-color:var(--brand); }
+  button:disabled { opacity:.45; cursor:default; }
+  header button { border-color:rgba(255,255,255,.5); background:transparent; color:#fff; }
+  .wrap { padding:12px 16px; }
+  .bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .pill { font-size:12px; padding:3px 10px; border-radius:999px; background:#eee; }
+  .pill.s1 { background:#fff3d6; color:#7a4b00; } .pill.s2 { background:#e3ecf7; color:#1d4f86; } .pill.s3 { background:#e3f1e5; color:#1f6b37; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .gridbox { overflow-x:auto; background:#fff; border:1px solid var(--line); border-radius:12px; }
+  table.g { border-collapse:collapse; font-size:11px; }
+  table.g th, table.g td { border:1px solid var(--line); text-align:center; padding:0; }
+  table.g th { font-weight:400; color:var(--muted); padding:3px 0; min-width:44px; cursor:pointer; background:#fff; }
+  table.g th.dp { background:var(--dp); color:#6b3a06; }
+  table.g th.prev, table.g td.prev { background:#f3f1ef; color:#9a918b; }
+  table.g th.nx { color:#b9aea6; }
+  table.g th.cur { color:var(--text); }
+  table.g th.sep, table.g td.sep { border-left:2px solid #b9aea6; }
+  .nm { position:sticky; left:0; background:#fff; text-align:left !important; padding:0 6px !important; min-width:64px; font-size:12px; color:var(--text); z-index:1; white-space:nowrap; }
+  .sec td { background:#faf8f6; color:var(--muted); text-align:left; padding:2px 6px; font-size:11px; }
+  td.c { height:34px; min-width:44px; cursor:pointer; line-height:1.15; position:relative; }
+  td.c.ro { cursor:default; }
+  td.c.can { background:var(--can); } td.c.cant { background:var(--cant); }
+  td.c.wR { box-shadow:inset 0 0 0 2px var(--wishR); } td.c.wA { box-shadow:inset 0 0 0 2px var(--wishA); }
+  td.c.sel { outline:2px solid #1d4f86; outline-offset:-2px; }
+  td.c .lv { color:#a59a92; } td.c .ev { color:#7a4b00; } td.c .pos { font-size:11px; }
+  td.hrs { color:var(--muted); min-width:44px; }
+  tr.note td { height:26px; font-size:10px; color:#7a4b00; cursor:pointer; }
+  .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:11px; color:var(--muted); margin:6px 0 12px; }
+  .legend b { display:inline-block; width:14px; height:11px; border-radius:2px; vertical-align:-1px; margin-right:4px; }
+  .cols { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; }
+  @media (max-width: 900px) { .cols { grid-template-columns:1fr; } }
+  .h { font-weight:600; margin-bottom:6px; }
+  .m { color:var(--muted); }
+  .chk div { padding:2px 0; } .chk .error { color:var(--danger); } .chk .warn { color:var(--warn); } .chk .info { color:var(--muted); }
+  .ed { position:fixed; right:16px; top:70px; width:330px; max-width:calc(100vw - 32px); z-index:20; box-shadow:0 8px 24px rgba(0,0,0,.15); }
+  .ed .row { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0; }
+  .ed .row button { padding:5px 9px; font-size:13px; }
+  .ed .row button.on { background:var(--brand); color:#fff; border-color:var(--brand); }
+  .ed input[type=time] { font:inherit; padding:4px 6px; border:1px solid var(--line); border-radius:8px; }
+  .err { color:var(--danger); font-size:13px; margin-top:6px; }
+  #login { max-width:420px; margin:80px auto; text-align:center; }
+  .hide { display:none !important; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#333; color:#fff; padding:8px 16px; border-radius:8px; font-size:13px; opacity:0; transition:opacity .2s; z-index:50; pointer-events:none; }
+  #toast.show { opacity:1; }
+  .ver { position:fixed; right:8px; bottom:4px; font-size:10px; color:#bbb; }
+</style>
+</head>
+<body>
+<header>
+  <h1>貓燙排班</h1>
+  <span class="sp"></span>
+  <span id="who"></span>
+  <button id="btnOut" class="hide" onclick="logout()">登出</button>
+</header>
+
+<div id="login" class="card">
+  <div class="h" style="font-size:16px">排班後台登入</div>
+  <div class="m" style="margin-bottom:14px">請用已開通的 Google 帳號登入</div>
+  <div id="gbtn" style="display:flex;justify-content:center"></div>
+  <div id="loginErr" class="err"></div>
+</div>
+
+<div id="app" class="wrap hide">
+  <div class="bar">
+    <button onclick="goPeriod(-1)" aria-label="上一段">‹</button>
+    <b id="pLabel" style="font-size:15px"></b>
+    <button onclick="goPeriod(1)" aria-label="下一段">›</button>
+    <span id="pStatus" class="pill"></span>
+    <span id="pInfo" class="m" style="font-size:12px"></span>
+    <span style="flex:1"></span>
+    <button onclick="reload()">重新整理</button>
+    <button id="btnSubmit" onclick="submitPeriod()">送負責人認可</button>
+    <button id="btnReopen" class="hide" onclick="reopenPeriod()">退回</button>
+    <button id="btnPublish" class="pri hide" onclick="publishPeriod()">認可並發布</button>
+  </div>
+  <div class="gridbox"><table class="g" id="grid"></table></div>
+  <div class="legend">
+    <span><b style="background:#f3f1ef"></b>已發布（唯讀）</span>
+    <span><b style="background:var(--dp)"></b>雙倍薪資日</span>
+    <span><b style="box-shadow:inset 0 0 0 2px var(--wishR)"></b>正職劃的例假</span>
+    <span><b style="box-shadow:inset 0 0 0 2px var(--wishA)"></b>正職劃的特休</span>
+    <span><b style="background:var(--can)"></b>兼職可上班</span>
+    <span><b style="background:var(--cant)"></b>兼職不能上班</span>
+    <span>☆ 領班　Θ 吧台　☺ 外場　🍰 工作室　｜　點格子排班、點日期看當天、點備註列寫備註；右邊淡色是下一段草稿</span>
+  </div>
+  <div class="cols">
+    <div class="card"><div class="h">劃假總覽</div><div id="wishBox" style="font-size:13px;line-height:1.7"></div></div>
+    <div class="card"><div class="h" id="dayTitle">點日期看當天</div><div id="dayBox" style="font-size:13px;line-height:1.7" class="m">點格子上方的日期</div></div>
+    <div class="card"><div class="h">規則提示（本段）</div><div id="chkBox" class="chk" style="font-size:13px;line-height:1.6"></div></div>
+  </div>
+</div>
+
+<div id="ed" class="card ed hide">
+  <div style="display:flex;align-items:center"><b id="edTitle"></b><span style="flex:1"></span><button onclick="closeEd()">✕</button></div>
+  <div class="m" id="edWish" style="font-size:12px;margin-top:2px"></div>
+  <div class="row" id="edQuick"></div>
+  <div class="row" style="align-items:center"><input type="time" id="edS" step="900"> – <input type="time" id="edE" step="900"><span class="m" id="edMin" style="font-size:12px"></span></div>
+  <div class="row" id="edPos"></div>
+  <div class="row"><button id="edEv" onclick="toggleEv()">活動班</button></div>
+  <div class="m" style="font-size:12px">或排假：</div>
+  <div class="row" id="edLv"></div>
+  <div class="err" id="edErr"></div>
+  <div class="row" style="margin-top:10px"><button onclick="clearCell()">清除</button><span style="flex:1"></span><button class="pri" onclick="saveCell()">儲存</button></div>
+</div>
+<div id="toast"></div>
+<div class="ver">排班版本 2026-11-29-01</div>
+
+<script>
+var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
+var GOOGLE_CLIENT_ID = '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com';
+var SKEY = 'mt_sched_session';
+var POS = ['領班', '吧台', '外場', '工作室'], POS_ICON = { '領班': '☆', '吧台': 'Θ', '外場': '☺', '工作室': '🍰' };
+var LEAVES = ['例假', '休息日', '特休', '事假', '病假', '生理假', '公假', '颱風假'];
+var QUICK = [['10:30', '19:00'], ['13:00', '19:00'], ['12:00', '18:00']];
+var DOW = ['日', '一', '二', '三', '四', '五', '六'];
+var sess = null, periods = [], pIdx = -1, D = null, edCell = null, edPos = '', edLv = '', edEv = false;
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function toast(t) { var e = $('toast'); e.textContent = t; e.classList.add('show'); setTimeout(function () { e.classList.remove('show'); }, 2600); }
+function md(d) { return Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)); }
+function addDay(d, n) { var x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
+function dow(d) { return new Date(d + 'T12:00:00Z').getUTCDay(); }
+function mins(s, e) { if (!s || !e) return 0; var a = s.split(':'), b = e.split(':'); var m = (b[0] * 60 + +b[1]) - (a[0] * 60 + +a[1]); return m > 240 ? m - 30 : m; }
+
+// ---------- 登入 ----------
+function api(action, data) {
+  var body = Object.assign({ action: action, token: sess && sess.token }, data || {});
+  return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (r) {
+      if (r.code === 'AUTH') { logout(); throw new Error(r.error); }
+      return r;
+    });
+}
+function onCred(resp) {
+  $('loginErr').textContent = '登入中…';
+  api('login', { idToken: resp.credential }).then(function (r) {
+    if (r.error) { $('loginErr').textContent = r.error; return; }
+    sess = { token: r.token, exp: r.expiresAt, role: r.role, name: r.name, email: r.email };
+    try { sessionStorage.setItem(SKEY, JSON.stringify(sess)); } catch (e) {}
+    start();
+  }).catch(function (e) { $('loginErr').textContent = e.message || '登入失敗'; });
+}
+function logout() {
+  sess = null; try { sessionStorage.removeItem(SKEY); } catch (e) {}
+  $('app').classList.add('hide'); $('login').classList.remove('hide'); $('btnOut').classList.add('hide'); $('who').textContent = ''; closeEd();
+}
+window.onload = function () {
+  try { var s = JSON.parse(sessionStorage.getItem(SKEY) || 'null'); if (s && s.exp > Date.now()) sess = s; } catch (e) {}
+  var t = setInterval(function () {
+    if (!window.google || !google.accounts) return;
+    clearInterval(t);
+    google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: onCred });
+    google.accounts.id.renderButton($('gbtn'), { theme: 'outline', size: 'large', text: 'signin_with' });
+  }, 200);
+  if (sess) start();
+};
+function start() {
+  $('login').classList.add('hide'); $('app').classList.remove('hide'); $('btnOut').classList.remove('hide');
+  $('who').textContent = (sess.name || sess.email) + '・' + sess.role;
+  api('periods').then(function (r) {
+    if (r.error) return toast(r.error);
+    periods = r.periods;
+    pIdx = Math.max(0, periods.findIndex(function (p) { return p.period_id === r.default_id; }));
+    reload();
+  });
+}
+function goPeriod(n) { var i = pIdx + n; if (i < 0 || i >= periods.length) return; pIdx = i; closeEd(); reload(); }
+function reload() {
+  var p = periods[pIdx];
+  $('pLabel').textContent = md(p.start_date) + '–' + md(p.end_date);
+  api('get', { period_id: p.period_id }).then(function (r) {
+    if (r.error) return toast(r.error);
+    D = r; index(); render();
+  });
+}
+
+// ---------- 資料整理 ----------
+function key(e, d) { return e + '|' + d; }
+function index() {
+  D.cellMap = {}; D.pubMap = {}; D.wishMap = {}; D.hasCan = {}; D.dpMap = {}; D.noteMap = {}; D.subMap = {}; D.swapMap = {};
+  D.cells.forEach(function (c) { D.cellMap[key(c.employee_id, c.work_date)] = c; });
+  D.published.forEach(function (c) { D.pubMap[key(c.employee_id, c.work_date)] = c; });
+  D.wishes.forEach(function (w) { D.wishMap[key(w.employee_id, w.work_date)] = w.wish_type; if (w.wish_type === '可') D.hasCan[w.employee_id + '|' + periodOf(w.work_date)] = true; });
+  D.holidays.forEach(function (h) { if (h.double_pay) D.dpMap[h.date] = h.name; });
+  D.notes.forEach(function (n) { D.noteMap[n.date] = n.note; });
+  D.submissions.forEach(function (s) { D.subMap[s.employee_id + '|' + s.period_id] = s.submitted_at; });
+  D.swaps.forEach(function (s) { D.swapMap[key(s.employee_id, s.holiday_date)] = s.swap_date; });
+  D.days = []; for (var d = D.range.from; d <= D.range.to; d = addDay(d, 1)) D.days.push(d);
+}
+function periodOf(d) { if (d >= D.period.start_date && d <= D.period.end_date) return 'cur'; if (D.next && d >= D.next.start_date && d <= D.next.end_date) return 'nx'; return 'prev'; }
+function empById(id) { return D.employees.find(function (e) { return e.employee_id === id; }); }
+function cellOf(e, d) { return periodOf(d) === 'prev' ? D.pubMap[key(e, d)] : D.cellMap[key(e, d)]; }
+
+// ---------- 畫格子 ----------
+function cellHtml(c) {
+  if (!c) return '';
+  if (c.leave_type) return '<span class="lv">' + esc(c.leave_type) + '</span>';
+  if (c.is_event || c.shift_code === '活') return '<span class="ev">活動</span>' + (c.start ? '<br>' + c.start : '');
+  var icon = POS_ICON[c.position] || (c.shift_code === 'W' ? '🍰' : '');
+  return (c.start || '') + ' <span class="pos">' + icon + '</span><br>' + (c.end || '');
+}
+function render() {
+  var p = D.period;
+  $('pStatus').textContent = p.status; $('pStatus').className = 'pill ' + ({ '排班中': 's1', '待認可': 's2', '已發布': 's3' }[p.status] || '');
+  $('pInfo').textContent = '劃假截止 ' + md(p.wish_close) + '・公告 ' + md(p.publish_by) + '・28 天週期 ' + md(p.cycle_start) + '–' + md(p.cycle_end);
+  var owner = sess.role === '負責人';
+  $('btnPublish').classList.toggle('hide', !owner);
+  $('btnReopen').classList.toggle('hide', !(owner && p.status === '待認可'));
+  $('btnSubmit').classList.toggle('hide', p.status === '待認可' || p.status === '已發布');
+
+  var h = '<tr><th class="nm"></th>';
+  D.days.forEach(function (d) {
+    var pr = periodOf(d), cls = pr + (D.dpMap[d] ? ' dp' : '') + ((d === p.start_date || (D.next && d === D.next.start_date)) ? ' sep' : '');
+    h += '<th class="' + cls + '" onclick="showDay(\'' + d + '\')" title="' + esc(D.dpMap[d] || '') + '">' + md(d) + '<br>' + DOW[dow(d)] + '</th>';
+  });
+  h += '<th class="m" style="min-width:48px">本段<br>工時</th></tr>';
+  var groups = [['正職', function (e) { return e.employment_type === '正職' && e.role !== '負責人'; }],
+                ['兼職', function (e) { return e.employment_type === '兼職' && e.role !== '負責人'; }],
+                ['負責人', function (e) { return e.role === '負責人'; }]];
+  groups.forEach(function (g) {
+    var list = D.employees.filter(g[1]); if (!list.length) return;
+    h += '<tr class="sec"><td class="nm" style="background:#faf8f6">' + g[0] + '</td><td colspan="' + (D.days.length + 1) + '"></td></tr>';
+    list.forEach(function (e) {
+      h += '<tr><td class="nm">' + esc(e.name) + '</td>';
+      var tot = 0;
+      D.days.forEach(function (d) {
+        var pr = periodOf(d), c = cellOf(e.employee_id, d), w = D.wishMap[key(e.employee_id, d)];
+        var cls = 'c ' + (pr === 'prev' ? 'prev ro' : '') + ((d === p.start_date || (D.next && d === D.next.start_date)) ? ' sep' : '');
+        if (e.employment_type === '兼職' && pr !== 'prev') {
+          if (w === '可') cls += ' can'; else if (w === '休') cls += ' cant';
+          else if (D.hasCan[e.employee_id + '|' + pr]) cls += ' cant';
+        }
+        if (w === '例假') cls += ' wR'; if (w === '特休') cls += ' wA';
+        if (edCell && edCell.e === e.employee_id && edCell.d === d) cls += ' sel';
+        if (pr === 'cur' && c && !c.leave_type) tot += c.is_event && !c.start ? 480 : mins(c.start, c.end);
+        h += '<td class="' + cls + '"' + (pr === 'prev' ? '' : ' onclick="openEd(\'' + e.employee_id + '\',\'' + d + '\')"') + '>' + cellHtml(c) + '</td>';
+      });
+      h += '<td class="hrs">' + (tot ? Math.round(tot / 6) / 10 : '') + '</td></tr>';
+    });
+  });
+  h += '<tr class="note"><td class="nm">備註</td>';
+  D.days.forEach(function (d) {
+    var pr = periodOf(d);
+    h += '<td class="' + (pr === 'prev' ? 'prev' : '') + '"' + (pr === 'prev' ? '' : ' onclick="editNote(\'' + d + '\')"') + '>' + esc(D.noteMap[d] || '') + '</td>';
+  });
+  h += '<td></td></tr>';
+  $('grid').innerHTML = h;
+  renderWishes(); renderChecks();
+}
+function renderChecks() {
+  var list = D.checks || [];
+  if (!list.length) { $('chkBox').innerHTML = '<div class="info">沒有問題</div>'; return; }
+  var order = { error: 0, warn: 1, info: 2 };
+  $('chkBox').innerHTML = list.slice().sort(function (a, b) { return order[a.level] - order[b.level]; }).map(function (x) {
+    return '<div class="' + x.level + '">' + (x.level === 'error' ? '⛔ ' : x.level === 'warn' ? '⚠️ ' : '・') + esc(x.text) + '</div>';
+  }).join('');
+}
+function renderWishes() {
+  var pids = [D.period.period_id].concat(D.next ? [D.next.period_id] : []);
+  var h = '';
+  D.employees.filter(function (e) { return e.role !== '負責人'; }).forEach(function (e) {
+    var parts = [];
+    ['例假', '特休', '可', '休'].forEach(function (t) {
+      var ds = D.wishes.filter(function (w) { return w.employee_id === e.employee_id && w.wish_type === t; }).map(function (w) { return md(w.work_date); });
+      if (ds.length) parts.push((t === '休' ? '不能' : t) + ' ' + ds.join('、'));
+    });
+    D.swaps.filter(function (s) { return s.employee_id === e.employee_id; }).forEach(function (s) { parts.push('國定假日 ' + md(s.holiday_date) + '→' + md(s.swap_date)); });
+    var sub = D.subMap[e.employee_id + '|' + D.period.period_id];
+    h += '<div><span class="m">' + esc(e.name) + '</span> ' + (parts.join('；') || '沒有劃') + (sub ? '' : ' <span style="color:var(--danger);font-size:11px">本段未送出</span>') + '</div>';
+  });
+  $('wishBox').innerHTML = h;
+}
+function showDay(d) {
+  var lines = [], pr = periodOf(d);
+  $('dayTitle').textContent = md(d) + '（' + DOW[dow(d)] + '）' + (D.dpMap[d] ? D.dpMap[d] + '・雙倍薪資' : '');
+  var work = [], leave = [], wishLv = [], can = [], cant = [], free = [];
+  D.employees.forEach(function (e) {
+    var c = cellOf(e.employee_id, d), w = D.wishMap[key(e.employee_id, d)];
+    if (c && c.leave_type) leave.push(e.name + ' ' + c.leave_type);
+    else if (c && (c.start || c.is_event || c.shift_code === '活')) work.push(e.name + ' ' + (c.start ? c.start + '–' + c.end : '活動') + (c.position ? ' ' + c.position : c.shift_code === 'W' ? ' 工作室' : ''));
+    else if (e.employment_type === '兼職' && e.role !== '負責人') {
+      if (w === '可' || (!w && !D.hasCan[e.employee_id + '|' + pr])) can.push(e.name); else cant.push(e.name);
+    } else if (e.role !== '負責人' && !c) free.push(e.name);
+    if (w === '例假' || w === '特休') wishLv.push(e.name + ' ' + w);
+  });
+  lines.push('<div><b>已排</b>：' + (work.join('、') || '無') + '</div>');
+  if (leave.length) lines.push('<div><b>休假</b>：' + leave.join('、') + '</div>');
+  if (wishLv.length) lines.push('<div><b>劃假</b>：' + wishLv.join('、') + '</div>');
+  lines.push('<div><b>兼職可上還沒排</b>：' + (can.join('、') || '無') + '</div>');
+  if (cant.length) lines.push('<div><b>兼職不能</b>：' + cant.join('、') + '</div>');
+  if (free.length) lines.push('<div><b>正職還沒排</b>：' + free.join('、') + '</div>');
+  if (D.noteMap[d]) lines.push('<div><b>備註</b>：' + esc(D.noteMap[d]) + '</div>');
+  $('dayBox').className = ''; $('dayBox').innerHTML = lines.join('');
+}
+
+// ---------- 編輯格子 ----------
+function openEd(e, d) {
+  edCell = { e: e, d: d };
+  var c = D.cellMap[key(e, d)] || {}, emp = empById(e), w = D.wishMap[key(e, d)];
+  $('edTitle').textContent = emp.name + '　' + md(d) + '（' + DOW[dow(d)] + '）' + (D.dpMap[d] ? '・雙倍薪資' : '');
+  $('edWish').textContent = w ? '劃假：' + (w === '休' ? '不能上班' : w === '可' ? '可以上班' : w) : (emp.employment_type === '兼職' && D.hasCan[e + '|' + periodOf(d)] ? '劃假：這天沒有點「可」' : '');
+  $('edS').value = c.start || ''; $('edE').value = c.end || '';
+  edPos = c.position || ''; edLv = c.leave_type || ''; edEv = !!c.is_event;
+  $('edQuick').innerHTML = QUICK.map(function (q) { return '<button onclick="quick(\'' + q[0] + '\',\'' + q[1] + '\')">' + q[0] + '–' + q[1] + '</button>'; }).join('');
+  $('edErr').textContent = '';
+  edPaint(); $('ed').classList.remove('hide'); render(); showDay(d);
+}
+function edPaint() {
+  $('edPos').innerHTML = POS.map(function (p) { return '<button class="' + (edPos === p ? 'on' : '') + '" onclick="setPos(\'' + p + '\')">' + POS_ICON[p] + ' ' + p + '</button>'; }).join('');
+  $('edLv').innerHTML = LEAVES.map(function (l) { return '<button class="' + (edLv === l ? 'on' : '') + '" onclick="setLv(\'' + l + '\')">' + l + '</button>'; }).join('');
+  $('edEv').classList.toggle('on', edEv);
+  var m = mins($('edS').value, $('edE').value); $('edMin').textContent = m ? '（' + Math.round(m / 6) / 10 + ' 小時）' : '';
+}
+function quick(s, e) { $('edS').value = s; $('edE').value = e; edLv = ''; edPaint(); }
+function setPos(p) { edPos = edPos === p ? '' : p; edLv = ''; edPaint(); }
+function setLv(l) { edLv = edLv === l ? '' : l; if (edLv) { $('edS').value = ''; $('edE').value = ''; edPos = ''; edEv = false; } edPaint(); }
+function toggleEv() { edEv = !edEv; if (edEv) edLv = ''; edPaint(); }
+document.addEventListener('input', function (ev) { if (ev.target.id === 'edS' || ev.target.id === 'edE') { edLv = ''; edPaint(); } });
+function closeEd() { edCell = null; $('ed').classList.add('hide'); if (D) render(); }
+function clearCell() { $('edS').value = ''; $('edE').value = ''; edPos = ''; edLv = ''; edEv = false; saveCell(); }
+function saveCell() {
+  var s = $('edS').value, e = $('edE').value;
+  if (!edLv && (s || e) && !edPos && !edEv) { $('edErr').textContent = '請選崗位（領班／吧台／外場／工作室）'; return; }
+  var cell = { employee_id: edCell.e, work_date: edCell.d, start: edLv ? '' : s, end: edLv ? '' : e, position: edLv ? '' : edPos, leave_type: edLv, is_event: !edLv && edEv };
+  api('saveCells', { period_id: D.period.period_id, cells: [cell] }).then(function (r) {
+    if (r.error) { $('edErr').textContent = r.error; return; }
+    var k = key(cell.employee_id, cell.work_date);
+    if (!cell.start && !cell.leave_type && !cell.is_event) delete D.cellMap[k];
+    else D.cellMap[k] = cell;
+    D.checks = r.checks;
+    if (D.period.status === '待認可' || D.period.status === '已發布') D.period.status = '排班中';
+    var d = edCell.d; closeEd(); showDay(d); toast('已存（草稿）');
+  }).catch(function (e) { $('edErr').textContent = e.message; });
+}
+function editNote(d) {
+  var v = prompt(md(d) + ' 備註（活動、甜點製作等；清空就刪除）', D.noteMap[d] || '');
+  if (v === null) return;
+  api('saveNote', { date: d, note: v }).then(function (r) {
+    if (r.error) return toast(r.error);
+    if (v.trim()) D.noteMap[d] = v.trim(); else delete D.noteMap[d];
+    render();
+  });
+}
+
+// ---------- 送出／發布 ----------
+function errCount() { return (D.checks || []).filter(function (x) { return x.level === 'error'; }).length; }
+function submitPeriod() {
+  var n = errCount();
+  if (!confirm('送出 ' + md(D.period.start_date) + '–' + md(D.period.end_date) + ' 給負責人認可？' + (n ? '\n還有 ' + n + ' 項規則問題（⛔）。' : ''))) return;
+  api('submit', { period_id: D.period.period_id }).then(function (r) { if (r.error) return toast(r.error); toast('已送出，負責人會收到 LINE 通知'); reload(); });
+}
+function reopenPeriod() {
+  api('reopen', { period_id: D.period.period_id }).then(function (r) { if (r.error) return toast(r.error); toast('已退回'); reload(); });
+}
+function publishPeriod() {
+  var n = errCount();
+  if (!confirm('認可並發布 ' + md(D.period.start_date) + '–' + md(D.period.end_date) + '？\n發布後員工在 LIFF 看得到，正職的特休會登記並扣額度。' + (n ? '\n\n⚠️ 還有 ' + n + ' 項規則問題（⛔），確定要發布嗎？' : ''))) return;
+  api('publish', { period_id: D.period.period_id }).then(function (r) {
+    if (r.error) return alert('沒有發布：' + r.error);
+    toast('已發布'); periods[pIdx].status = '已發布'; reload();
+  });
+}
+</script>
+</body>
+</html>

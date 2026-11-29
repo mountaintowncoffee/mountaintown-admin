@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-11-29-01  17:45  上方選單加「排班 ↗」連結（開新分頁到 schedule.html，排班後台另外登入）；其他功能不變
  2026-11-19-01  03:20  新增「帳務」分頁（營業額對帳、月報）；改掉輸入框範例數字；說明文字拿掉計算細節；登出時一併隱藏統計頁
  2026-11-11-01  22:58  加上版本紀錄（功能與上一版相同）
  2026-11-02     --:--  （D 對話交付）出勤休假統計分頁等
@@ -136,6 +137,7 @@
   <button data-tab="payroll">薪資草稿</button>
   <button data-tab="stats">出勤休假統計</button>
   <button data-tab="acct" id="acctTabBtn" class="hidden">帳務</button>
+  <a href="schedule.html" target="_blank" rel="noopener" style="align-self:center;margin-left:8px;color:var(--brand);text-decoration:none;font-size:14px">排班 ↗</a>
 </nav>
 
 <main>
@@ -1773,6 +1775,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-11-19-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-11-29-01</div>
 </body>
 </html>
