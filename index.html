@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-02-03  01:20  加班審核：補休改成每筆加班後 182 天內休，員工選擇欄顯示可休到哪天
  2026-12-02-02  23:45  加班審核說明文字：加班超過 10 分鐘才列入（門檻在資料庫）
  2026-12-02-01  00:55  「加班審核」選 2027 年 1 月起的月份改用 Supabase 新系統（雲端小程式 admin：otList／otDecide／otSetChoice，只有負責人）：正職超過班表下班、休息日出勤、兼職在場超過 8.5 小時都列出；可改分鐘數核准、不核准、退回待審核，看得到員工選補休或加班費、也可代改；2026 年的月份照舊走 Apps Script
  2026-12-01-01  19:00  上方選單加「菜單 ›」連結（同一分頁打開 menu.html 菜單管理，沿用排班頁的登入）；其他功能不變
@@ -1184,7 +1185,7 @@
     var tbody = $('otBody');
     hide($('otError'));
     $('otHead').innerHTML = '<tr><th>日期</th><th>員工</th><th>類型</th><th>班表</th><th>打卡</th><th class="num">工作時數</th><th class="num">系統算出</th><th>決定</th><th></th><th>員工選擇</th></tr>';
-    $('otDesc').textContent = '2027 起：正職打卡下班晚於班表下班時間、或休息日出勤；兼職一天在場超過 8.5 小時（超過工作 8 小時的部分）。超過 10 分鐘才列入，列出的是全部超出的時間。只有你看得到。核准後員工在 LIFF 選補休或加班費（沒選＝加班費）；補休要在 28 天週期結束前休完，沒休完的發加班費。';
+    $('otDesc').textContent = '2027 起：正職打卡下班晚於班表下班時間、或休息日出勤；兼職一天在場超過 8.5 小時（超過工作 8 小時的部分）。超過 10 分鐘才列入，列出的是全部超出的時間。只有你看得到。核准後員工在 LIFF 選補休或加班費（沒選＝加班費）；補休每筆在加班後 182 天內休（先扣最早到期的），到期沒休完的發加班費。';
     $('otPeriodStatus').textContent = '';
     tbody.innerHTML = '<tr><td colspan="10" class="muted">載入中…</td></tr>';
     adminFn('otList', { month: $('otMonth').value })
@@ -1227,7 +1228,7 @@
           if (r.status !== '不核准') {
             var txt = r.choice ? r.choice + (r.choice_by === '自動' ? '（沒選）' : r.choice_by === '負責人' ? '（你改的）' : '') : '還沒選';
             tdCh.appendChild(document.createTextNode(txt));
-            if (r.status === '已核准' && r.pay_month) tdCh.appendChild(document.createTextNode(r.choice === '補休' ? '・' + r.cycle_end.slice(5) + ' 前休完' : '・' + r.pay_month + ' 薪資'));
+            if (r.status === '已核准' && r.pay_month) tdCh.appendChild(document.createTextNode(r.choice === '補休' ? '・可休到 ' + r.expires_on.slice(5) : '・' + r.pay_month + ' 薪資'));
             if (!r.locked) {
               var sel = document.createElement('select');
               sel.innerHTML = '<option value="">代改…</option><option>補休</option><option>加班費</option>';
@@ -1896,6 +1897,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-01-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-02-03</div>
 </body>
 </html>
