@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<!--
+ ===== 版本紀錄（最新在最上面）=====
+ 檔名：menu.html（菜單管理）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-01-01  18:55  新建（只有負責人）：品項（新增、修改名稱／說明／規格價格、隱藏）、分類（名稱、警語、排序）、
+                       店內設定（規則、Wi-Fi）、員工櫃檯密碼（看誰還是 0000、重設）、櫃檯裝置（停用）、Sold Out 紀錄。
+ 時間為 Claude 交付檔案的台灣時間。
+ ====================================
+ 這個檔案是公開的：不放員工姓名、薪資等資料，所有資料登入後由後端提供。
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>菜單管理｜貓燙後台</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  :root { --ink:#2B2926; --bg:#EFECE7; --card:#fff; --muted:#6B645B; --line:#D8D2C9; --soft:#F5F2EE; --ok:#2F6B4F; --out:#A8492A; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',sans-serif; font-size:15px; }
+  button { font:inherit; cursor:pointer; color:inherit; }
+  a { color:inherit; }
+  .hide { display:none !important; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 22px; background:var(--ink); color:var(--bg); flex-wrap:wrap; }
+  header h1 { margin:0; font-size:18px; }
+  header .r { display:flex; gap:12px; align-items:center; font-size:13px; flex-wrap:wrap; }
+  header a { color:var(--bg); }
+  main { max-width:1000px; margin:0 auto; padding:18px 18px 60px; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
+  .tabs button { min-height:40px; padding:0 14px; border-radius:999px; border:1px solid var(--line); background:#fff; }
+  .tabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .card { background:var(--card); border-radius:12px; padding:16px 18px; margin-bottom:12px; }
+  .card h3 { margin:0 0 10px; font-size:16px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .btn { min-height:38px; padding:0 14px; border-radius:8px; border:1px solid #B9B1A6; background:#fff; }
+  .btn.p { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .btn.d { color:var(--out); border-color:#E1B7A7; }
+  .btn.s { min-height:32px; padding:0 10px; font-size:13px; }
+  table { width:100%; border-collapse:collapse; }
+  td, th { text-align:left; padding:9px 8px; border-top:1px solid var(--line); vertical-align:top; font-size:14px; }
+  th { font-weight:600; color:var(--muted); font-size:13px; border-top:0; }
+  tr.hid td { color:#A39A90; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--muted); margin-left:6px; }
+  .tag.out { background:#F6DDD3; color:var(--out); }
+  .tag.ok { background:#DCEBE2; color:var(--ok); }
+  label.f { display:flex; flex-direction:column; gap:5px; font-size:13px; color:var(--muted); margin-bottom:10px; }
+  input.i, textarea.i, select.i { font:inherit; font-size:15px; color:var(--ink); padding:9px 10px; border-radius:8px; border:1px solid var(--line); background:#fff; width:100%; }
+  textarea.i { min-height:120px; resize:vertical; line-height:1.6; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+  .vrow { display:grid; grid-template-columns:1fr 110px 80px 70px 36px; gap:6px; align-items:center; margin-bottom:6px; font-size:13px; }
+  .vrow input[type=checkbox] { width:18px; height:18px; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:flex-start; justify-content:center; z-index:20; padding:30px 14px; overflow:auto; }
+  .box { background:#fff; border-radius:14px; padding:20px 22px; width:640px; max-width:100%; }
+  .box h2 { margin:0 0 14px; font-size:18px; }
+  .acts { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
+  .e { color:var(--out); font-size:13px; min-height:18px; }
+  #login { max-width:420px; margin:80px auto; text-align:center; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 18px; border-radius:10px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:30; }
+  #toast.show { opacity:1; }
+  @media (max-width:640px) { .grid2 { grid-template-columns:1fr; } .vrow { grid-template-columns:1fr 80px 60px 50px 30px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>貓燙後台・菜單管理</h1>
+  <div class="r">
+    <a href="index.html">‹ 回後台</a>
+    <a href="counter.html" target="_blank">櫃檯頁</a>
+    <a href="https://mountaintowncoffee.github.io/menu/" target="_blank">客人菜單</a>
+    <span id="who"></span>
+    <button id="btnOut" class="btn s hide" onclick="logout()">登出</button>
+  </div>
+</header>
+
+<div id="login" class="card">
+  <h3 style="justify-content:center">請用 Google 帳號登入</h3>
+  <p class="muted">菜單管理只有負責人可以使用。</p>
+  <div id="gbtn" style="display:flex;justify-content:center"></div>
+  <div id="loginErr" class="e" style="margin-top:10px"></div>
+</div>
+
+<main id="app" class="hide">
+  <div class="tabs" id="tabs"></div>
+  <div id="view"></div>
+</main>
+
+<div id="modal" class="modal hide"><div class="box" id="mbox"></div></div>
+<div id="toast"></div>
+
+<script>
+var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
+var GOOGLE_CLIENT_ID = '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com';
+var SKEY = 'mt_sched_session';
+var sess = null, D = null, tab = 'items', editing = null;
+var TABS = [['items', '品項'], ['cats', '分類'], ['settings', '店內設定'], ['pins', '員工櫃檯密碼'], ['devices', '櫃檯裝置'], ['log', 'Sold Out 紀錄']];
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function toast(t) { var e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(function () { e.classList.remove('show'); }, 2600); }
+function dt(t) { if (!t) return '—'; var d = new Date(t); return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+
+// ---------- 登入 ----------
+function api(action, data) {
+  var body = Object.assign({ action: action, token: sess && sess.token }, data || {});
+  return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (r) { if (r.code === 'AUTH') { logout(); throw new Error(r.error); } return r; });
+}
+function onCred(resp) {
+  $('loginErr').textContent = '登入中…';
+  api('login', { idToken: resp.credential }).then(function (r) {
+    if (r.error) { $('loginErr').textContent = r.error; return; }
+    sess = { token: r.token, exp: r.expiresAt, role: r.role, name: r.name, email: r.email };
+    try { sessionStorage.setItem(SKEY, JSON.stringify(sess)); } catch (e) {}
+    start();
+  }).catch(function (e) { $('loginErr').textContent = e.message || '登入失敗'; });
+}
+function logout() {
+  sess = null; try { sessionStorage.removeItem(SKEY); } catch (e) {}
+  $('app').classList.add('hide'); $('login').classList.remove('hide'); $('btnOut').classList.add('hide'); $('who').textContent = ''; closeM();
+}
+window.onload = function () {
+  try { var s = JSON.parse(sessionStorage.getItem(SKEY) || 'null'); if (s && s.exp > Date.now()) sess = s; } catch (e) {}
+  var t = setInterval(function () {
+    if (!window.google || !google.accounts) return;
+    clearInterval(t);
+    google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: onCred });
+    google.accounts.id.renderButton($('gbtn'), { theme: 'outline', size: 'large', text: 'signin_with' });
+  }, 200);
+  if (sess) start();
+};
+function start() {
+  if (sess.role !== '負責人') { $('loginErr').textContent = '菜單管理只有負責人可以使用'; return; }
+  $('login').classList.add('hide'); $('app').classList.remove('hide'); $('btnOut').classList.remove('hide');
+  $('who').textContent = (sess.name || sess.email) + '・' + sess.role;
+  load();
+}
+function load() {
+  return api('menuGet').then(function (r) {
+    if (r.error) return toast(r.error);
+    D = r; draw();
+  }).catch(function (e) { toast(e.message); });
+}
+
+// ---------- 畫面 ----------
+function draw() {
+  $('tabs').innerHTML = TABS.map(function (t) { return '<button data-t="' + t[0] + '"' + (t[0] === tab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('');
+  [].forEach.call($('tabs').children, function (b) { b.onclick = function () { tab = b.getAttribute('data-t'); draw(); }; });
+  $('view').innerHTML = ({ items: vItems, cats: vCats, settings: vSettings, pins: vPins, devices: vDevices, log: vLog })[tab]();
+}
+function priceText(vs) { return vs.filter(function (v) { return v.visible; }).map(function (v) { return esc(v.name) + ' $' + v.price; }).join('・'); }
+function vItems() {
+  return D.categories.map(function (c) {
+    return '<div class="card"><h3><span>' + esc(c.name_zh) + ' <span class="muted">' + esc(c.name_en || '') + '</span>' + (c.visible ? '' : '<span class="tag">分類已隱藏</span>') + '</span>' +
+      '<button class="btn s" onclick="editItem(null,\'' + c.id + '\')">＋ 新增品項</button></h3>' +
+      (c.items.length ? '<table><tr><th>品項</th><th>價格</th><th style="width:90px"></th></tr>' + c.items.map(function (i) {
+        return '<tr' + (i.visible ? '' : ' class="hid"') + '><td><strong>' + esc(i.name_zh) + '</strong>' +
+          (i.visible ? '' : '<span class="tag">已隱藏</span>') + (i.sold_out ? '<span class="tag out">Sold Out</span>' : '') +
+          '<div class="muted">' + esc(i.name_en || '') + (i.desc_zh ? '　' + esc(i.desc_zh) : '') + '</div></td><td>' + priceText(i.variants) + '</td>' +
+          '<td><button class="btn s" onclick="editItem(\'' + i.id + '\')">修改</button></td></tr>';
+      }).join('') + '</table>' : '<div class="muted">還沒有品項</div>') + '</div>';
+  }).join('') + '<p class="muted">Sold Out 請在櫃檯頁操作（會記錄是誰標的）。隱藏＝客人菜單和櫃檯都看不到，適合下架的品項。</p>';
+}
+function vCats() {
+  return '<div class="card"><h3><span>分類</span><button class="btn s" onclick="editCat(null)">＋ 新增分類</button></h3><table><tr><th>排序</th><th>名稱</th><th>警語／說明</th><th style="width:90px"></th></tr>' +
+    D.categories.map(function (c) {
+      return '<tr' + (c.visible ? '' : ' class="hid"') + '><td>' + c.sort_order + '</td><td><strong>' + esc(c.name_zh) + '</strong> ' + esc(c.name_en || '') + (c.visible ? '' : '<span class="tag">已隱藏</span>') +
+        '<div class="muted">' + c.items.length + ' 個品項</div></td><td class="muted">' + esc(c.notice || '') + '</td><td><button class="btn s" onclick="editCat(\'' + c.id + '\')">修改</button></td></tr>';
+    }).join('') + '</table><p class="muted">排序數字小的排前面。</p></div>';
+}
+function setting(k) { var s = D.settings.find(function (x) { return x.key === k; }); return s ? s.value : ''; }
+function vSettings() {
+  return '<div class="card"><h3>店內設定（顯示在客人菜單上）</h3>' +
+    '<label class="f">店內規則（一行一條）<textarea class="i" id="sRules">' + esc(setting('rules')) + '</textarea></label>' +
+    '<div class="grid2"><label class="f">Wi-Fi 名稱<input class="i" id="sWifi" value="' + esc(setting('wifi_name')) + '"></label>' +
+    '<label class="f">Wi-Fi 密碼<input class="i" id="sWifiPw" value="' + esc(setting('wifi_password')) + '"></label></div>' +
+    '<div class="acts"><button class="btn p" onclick="saveSettings()">儲存</button></div></div>';
+}
+function vPins() {
+  var n = D.staff.filter(function (s) { return s.default_pin; }).length;
+  return '<div class="card"><h3>員工櫃檯密碼</h3><p class="muted">' + (n ? '還有 ' + n + ' 人是預設密碼 0000，正式使用前請每個人在櫃檯頁改密碼。' : '所有人都已改過密碼。') +
+    '員工忘記密碼時按「重設」，密碼會變回 0000，他下次登入會被提醒改。</p><table><tr><th>員工</th><th>狀態</th><th style="width:90px"></th></tr>' +
+    D.staff.map(function (s) {
+      return '<tr><td>' + esc(s.name) + '</td><td>' + (s.default_pin ? '<span class="tag out">預設 0000</span>' : '<span class="tag ok">已設定</span>') + '</td><td>' +
+        (s.default_pin ? '' : '<button class="btn s d" onclick="resetPin(\'' + s.employee_id + '\')">重設</button>') + '</td></tr>';
+    }).join('') + '</table></div>';
+}
+function vDevices() {
+  return '<div class="card"><h3>櫃檯裝置</h3><p class="muted">在新的 iPad 打開櫃檯頁，用負責人 Google 帳號登入一次就會加到這裡。iPad 遺失或不用時請按「停用」。</p>' +
+    (D.devices.length ? '<table><tr><th>名稱</th><th>核可</th><th>最後使用</th><th style="width:90px"></th></tr>' + D.devices.map(function (d) {
+      return '<tr' + (d.active ? '' : ' class="hid"') + '><td>' + esc(d.name) + (d.active ? '' : '<span class="tag">已停用</span>') + '</td><td class="muted">' + dt(d.approved_at) + '<br>' + esc(d.approved_by || '') +
+        '</td><td class="muted">' + dt(d.last_seen_at) + '</td><td>' + (d.active ? '<button class="btn s d" onclick="revoke(\'' + d.device_id + '\')">停用</button>' : '') + '</td></tr>';
+    }).join('') + '</table>' : '<div class="muted">還沒有核可的櫃檯裝置。</div>') + '</div>';
+}
+function vLog() {
+  return '<div class="card"><h3>Sold Out 紀錄（最近 50 筆）</h3>' + (D.log.length ? '<table><tr><th>時間</th><th>項目</th><th>動作</th><th>員工</th></tr>' + D.log.map(function (l) {
+    return '<tr><td class="muted">' + dt(l.created_at) + '</td><td>' + esc(l.target_name) + (l.target_type === '加選項目' ? '<span class="tag">加選</span>' : '') + '</td><td>' +
+      (l.action === 'Sold Out' ? '<span class="tag out">Sold Out</span>' : '<span class="tag ok">恢復</span>') + '</td><td>' + esc(l.employee || '—') + '</td></tr>';
+  }).join('') + '</table>' : '<div class="muted">還沒有紀錄。</div>') + '</div>';
+}
+
+// ---------- 視窗 ----------
+function openM(html) { $('mbox').innerHTML = html; $('modal').classList.remove('hide'); }
+function closeM() { $('modal').classList.add('hide'); editing = null; }
+function findItem(id) { var r = null; D.categories.forEach(function (c) { c.items.forEach(function (i) { if (i.id === id) r = i; }); }); return r; }
+
+function editItem(id, catId) {
+  var i = id ? JSON.parse(JSON.stringify(findItem(id))) : { id: null, category_id: catId, name_zh: '', name_en: '', desc_zh: '', desc_en: '', sort_order: '', visible: true, variants: [{ name: '單一', price: '', is_retail: false, visible: true }] };
+  editing = i; drawItem();
+}
+function drawItem() {
+  var i = editing;
+  openM('<h2>' + (i.id ? '修改品項' : '新增品項') + '</h2>' +
+    '<div class="grid2"><label class="f">中文名稱<input class="i" id="iZh" value="' + esc(i.name_zh) + '"></label><label class="f">英文名稱<input class="i" id="iEn" value="' + esc(i.name_en || '') + '"></label>' +
+    '<label class="f">中文說明（風味、成分）<input class="i" id="iDZh" value="' + esc(i.desc_zh || '') + '"></label><label class="f">英文說明<input class="i" id="iDEn" value="' + esc(i.desc_en || '') + '"></label>' +
+    '<label class="f">分類<select class="i" id="iCat">' + D.categories.map(function (c) { return '<option value="' + c.id + '"' + (c.id === i.category_id ? ' selected' : '') + '>' + esc(c.name_zh) + '</option>'; }).join('') + '</select></label>' +
+    '<label class="f">排序（數字小的在前，空白＝排最後）<input class="i" id="iSort" inputmode="numeric" value="' + esc(i.sort_order) + '"></label></div>' +
+    '<label class="f" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="iVis"' + (i.visible ? ' checked' : '') + '> 顯示在菜單上</label>' +
+    '<div class="muted" style="margin:8px 0 6px">規格與價格（例如 熱、冰、單一；豆子或濾掛請勾「零售」）</div>' +
+    '<div class="vrow muted"><span>規格名稱</span><span>價格</span><span>零售</span><span>顯示</span><span></span></div>' +
+    i.variants.map(function (v, k) {
+      return '<div class="vrow"><input class="i" data-k="' + k + '" data-f="name" value="' + esc(v.name) + '"><input class="i" data-k="' + k + '" data-f="price" inputmode="numeric" value="' + esc(v.price) + '">' +
+        '<input type="checkbox" data-k="' + k + '" data-f="is_retail"' + (v.is_retail ? ' checked' : '') + '><input type="checkbox" data-k="' + k + '" data-f="visible"' + (v.visible ? ' checked' : '') + '>' +
+        '<button class="btn s d" onclick="delVar(' + k + ')" aria-label="刪除這個規格">✕</button></div>';
+    }).join('') +
+    '<button class="btn s" onclick="addVar()">＋ 加一個規格</button>' +
+    '<div id="iErr" class="e" style="margin-top:10px"></div>' +
+    '<div class="acts"><button class="btn" onclick="closeM()">取消</button><button class="btn p" onclick="saveItem()">儲存</button></div>');
+}
+function readItem() {
+  var i = editing;
+  i.name_zh = $('iZh').value; i.name_en = $('iEn').value; i.desc_zh = $('iDZh').value; i.desc_en = $('iDEn').value;
+  i.category_id = $('iCat').value; i.sort_order = $('iSort').value.trim(); i.visible = $('iVis').checked;
+  [].forEach.call($('mbox').querySelectorAll('[data-k]'), function (el) {
+    var v = i.variants[+el.getAttribute('data-k')], f = el.getAttribute('data-f');
+    v[f] = el.type === 'checkbox' ? el.checked : el.value.trim();
+  });
+}
+function addVar() { readItem(); editing.variants.push({ name: '', price: '', is_retail: false, visible: true }); drawItem(); }
+function delVar(k) { readItem(); if (editing.variants.length <= 1) { $('iErr').textContent = '至少要有一個規格'; return; } editing.variants.splice(k, 1); drawItem(); }
+function saveItem() {
+  readItem(); var i = editing;
+  if (!i.name_zh.trim()) { $('iErr').textContent = '請填中文名稱'; return; }
+  if (i.sort_order && !/^\d+$/.test(i.sort_order)) { $('iErr').textContent = '排序要是數字'; return; }
+  for (var k = 0; k < i.variants.length; k++) {
+    if (!i.variants[k].name) { $('iErr').textContent = '規格名稱不能空白'; return; }
+    if (!/^\d+$/.test(String(i.variants[k].price))) { $('iErr').textContent = '價格要是 0 以上的整數'; return; }
+  }
+  var payload = { id: i.id, category_id: i.category_id, name_zh: i.name_zh, name_en: i.name_en, desc_zh: i.desc_zh, desc_en: i.desc_en,
+    sort_order: i.sort_order === '' ? null : +i.sort_order, visible: i.visible,
+    variants: i.variants.map(function (v) { return { id: v.id || null, name: v.name, price: +v.price, is_retail: !!v.is_retail, visible: !!v.visible }; }) };
+  $('iErr').textContent = '儲存中…';
+  api('menuSaveItem', { item: payload }).then(function (r) {
+    if (r.error) { $('iErr').textContent = r.error; return; }
+    closeM(); toast('已儲存：' + payload.name_zh); load();
+  }).catch(function (e) { $('iErr').textContent = e.message; });
+}
+
+function editCat(id) {
+  var c = id ? D.categories.find(function (x) { return x.id === id; }) : { id: null, name_zh: '', name_en: '', notice: '', sort_order: '', visible: true };
+  openM('<h2>' + (id ? '修改分類' : '新增分類') + '</h2>' +
+    '<div class="grid2"><label class="f">中文名稱<input class="i" id="cZh" value="' + esc(c.name_zh) + '"></label><label class="f">英文名稱<input class="i" id="cEn" value="' + esc(c.name_en || '') + '"></label></div>' +
+    '<label class="f">警語／說明（顯示在分類下方的紅框，空白就不顯示）<input class="i" id="cNo" value="' + esc(c.notice || '') + '"></label>' +
+    '<div class="grid2"><label class="f">排序（數字小的在前）<input class="i" id="cSort" inputmode="numeric" value="' + esc(c.sort_order) + '"></label>' +
+    '<label class="f" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);margin-top:22px"><input type="checkbox" id="cVis"' + (c.visible ? ' checked' : '') + '> 顯示在菜單上</label></div>' +
+    '<div id="cErr" class="e"></div>' +
+    '<div class="acts"><button class="btn" onclick="closeM()">取消</button><button class="btn p" onclick="saveCat(' + (id ? '\'' + id + '\'' : 'null') + ')">儲存</button></div>');
+}
+function saveCat(id) {
+  var s = $('cSort').value.trim();
+  if (!$('cZh').value.trim()) { $('cErr').textContent = '請填中文名稱'; return; }
+  if (s && !/^\d+$/.test(s)) { $('cErr').textContent = '排序要是數字'; return; }
+  var p = { id: id, name_zh: $('cZh').value, name_en: $('cEn').value, notice: $('cNo').value, sort_order: s === '' ? null : +s, visible: $('cVis').checked };
+  api('menuSaveCategory', { category: p }).then(function (r) {
+    if (r.error) { $('cErr').textContent = r.error; return; }
+    closeM(); toast('分類已儲存'); load();
+  }).catch(function (e) { $('cErr').textContent = e.message; });
+}
+
+function saveSettings() {
+  var p = { rules: $('sRules').value.trim(), wifi_name: $('sWifi').value.trim(), wifi_password: $('sWifiPw').value.trim() };
+  api('menuSaveSettings', { settings: p }).then(function (r) {
+    if (r.error) return toast(r.error);
+    toast('店內設定已儲存'); load();
+  }).catch(function (e) { toast(e.message); });
+}
+function resetPin(empId) {
+  var s = D.staff.find(function (x) { return x.employee_id === empId; });
+  openM('<h2>重設櫃檯密碼</h2><p>要把「' + esc(s.name) + '」的櫃檯密碼重設回 0000 嗎？他下次登入會被提醒改密碼。</p>' +
+    '<div class="acts"><button class="btn" onclick="closeM()">取消</button><button class="btn p" id="okBtn">重設</button></div>');
+  $('okBtn').onclick = function () {
+    api('menuResetPin', { employee_id: empId }).then(function (r) {
+      if (r.error) return toast(r.error);
+      closeM(); toast('已重設為 0000'); load();
+    }).catch(function (e) { toast(e.message); });
+  };
+}
+function revoke(devId) {
+  var d = D.devices.find(function (x) { return x.device_id === devId; });
+  openM('<h2>停用櫃檯裝置</h2><p>停用「' + esc(d.name) + '」後，這台就不能再操作櫃檯頁，要重新用負責人帳號核可。確定停用？</p>' +
+    '<div class="acts"><button class="btn" onclick="closeM()">取消</button><button class="btn p" id="okBtn">停用</button></div>');
+  $('okBtn').onclick = function () {
+    api('deviceRevoke', { device_id: devId }).then(function (r) {
+      if (r.error) return toast(r.error);
+      closeM(); toast('已停用'); load();
+    }).catch(function (e) { toast(e.message); });
+  };
+}
+</script>
+</body>
+</html>
