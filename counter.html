@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-01-02  17:55  核可說明改成「負責人或公司帳號」都可以（後端已開放公司信箱核可）。
  2026-12-01-01  18:40  新建：櫃檯裝置核可（負責人 Google 登入一次）、選員工＋4 位數密碼、切換人員、改密碼
                        （密碼還是 0000 會提醒改）、品項與加選項目 Sold Out／恢復（記錄員工）。
  時間為 Claude 交付檔案的台灣時間。
@@ -87,7 +88,7 @@
 <section id="sApprove" class="screen dark hide">
   <div class="col">
     <h1>這台還不是櫃檯裝置</h1>
-    <div class="sub">請負責人用 Google 帳號登入一次，核可這台 iPad。核可後員工就能用 4 位數密碼操作。</div>
+    <div class="sub">請用負責人或公司的 Google 帳號登入一次，核可這台 iPad。核可後員工就能用 4 位數密碼操作。</div>
     <label class="sub" for="devName">裝置名稱</label>
     <input id="devName" class="txt" value="櫃檯 iPad" maxlength="30">
     <div id="gbtn"></div>
@@ -149,7 +150,7 @@
 </div>
 
 <div id="toast"></div>
-<div class="ver">櫃檯版本 2026-12-01-01</div>
+<div class="ver">櫃檯版本 2026-12-01-02</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';

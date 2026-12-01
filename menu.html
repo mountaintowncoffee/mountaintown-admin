@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：menu.html（菜單管理）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-01-02  17:55  櫃檯裝置說明改成「負責人或公司帳號」都可以核可。
  2026-12-01-01  18:55  新建（只有負責人）：品項（新增、修改名稱／說明／規格價格、隱藏）、分類（名稱、警語、排序）、
                        店內設定（規則、Wi-Fi）、員工櫃檯密碼（看誰還是 0000、重設）、櫃檯裝置（停用）、Sold Out 紀錄。
  時間為 Claude 交付檔案的台灣時間。
@@ -187,7 +188,7 @@ function vPins() {
     }).join('') + '</table></div>';
 }
 function vDevices() {
-  return '<div class="card"><h3>櫃檯裝置</h3><p class="muted">在新的 iPad 打開櫃檯頁，用負責人 Google 帳號登入一次就會加到這裡。iPad 遺失或不用時請按「停用」。</p>' +
+  return '<div class="card"><h3>櫃檯裝置</h3><p class="muted">在新的 iPad 打開櫃檯頁，用負責人或公司的 Google 帳號登入一次就會加到這裡。iPad 遺失或不用時請按「停用」。</p>' +
     (D.devices.length ? '<table><tr><th>名稱</th><th>核可</th><th>最後使用</th><th style="width:90px"></th></tr>' + D.devices.map(function (d) {
       return '<tr' + (d.active ? '' : ' class="hid"') + '><td>' + esc(d.name) + (d.active ? '' : '<span class="tag">已停用</span>') + '</td><td class="muted">' + dt(d.approved_at) + '<br>' + esc(d.approved_by || '') +
         '</td><td class="muted">' + dt(d.last_seen_at) + '</td><td>' + (d.active ? '<button class="btn s d" onclick="revoke(\'' + d.device_id + '\')">停用</button>' : '') + '</td></tr>';
