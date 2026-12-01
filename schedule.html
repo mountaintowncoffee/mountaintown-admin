@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：schedule.html（排班後台）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-01-01  16:10  假別新增「國定假日」
  2026-11-29-03  17:15  從後台同一分頁點過來不用再登入（讀後台登入時存的排班通行證）；負責人上方有「回後台」
  2026-11-29-02  17:20  讀取失敗時在畫面上顯示原因（原本只閃一下提示）
  2026-11-29-01  17:40  新建：兩週排班頁面（第一階段）。Google 登入、4 週格子（前 6 天已發布＋本段＋下一段草稿）、劃假上色、
@@ -134,14 +135,14 @@
   <div class="row" style="margin-top:10px"><button onclick="clearCell()">清除</button><span style="flex:1"></span><button class="pri" onclick="saveCell()">儲存</button></div>
 </div>
 <div id="toast"></div>
-<div class="ver">排班版本 2026-11-29-03</div>
+<div class="ver">排班版本 2026-12-01-01</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
 var GOOGLE_CLIENT_ID = '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com';
 var SKEY = 'mt_sched_session';
 var POS = ['領班', '吧台', '外場', '工作室'], POS_ICON = { '領班': '☆', '吧台': 'Θ', '外場': '☺', '工作室': '🍰' };
-var LEAVES = ['例假', '休息日', '特休', '事假', '病假', '生理假', '公假', '颱風假'];
+var LEAVES = ['例假', '休息日', '國定假日', '特休', '事假', '病假', '生理假', '公假', '颱風假'];
 var QUICK = [['10:30', '19:00'], ['13:00', '19:00'], ['12:00', '18:00']];
 var DOW = ['日', '一', '二', '三', '四', '五', '六'];
 var sess = null, periods = [], pIdx = -1, D = null, edCell = null, edPos = '', edLv = '', edEv = false;
