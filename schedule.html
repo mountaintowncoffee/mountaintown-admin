@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：schedule.html（排班後台）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-01-03  23:50  自動預排：工具列「自動預排」（只填空白格／重新排），在瀏覽器計算（prearrange.js），結果先給你看、確定才寫進草稿；規則（崗位順序、成本）由後台讀取
  2026-12-01-02  18:50  國定假日出勤：姓名下顯示「國定假日剩 N」（可用補休）；劃了國定假日補休的格子上框；發布時告知已通知幾位正職選補休／領薪；
                        負責人多一塊「國定假日出勤明細」（勞檢用：打卡、選擇與時間、補休日期、加發月份、可改選擇、匯出 CSV）
  2026-12-01-01  16:10  假別新增「國定假日」
@@ -21,6 +22,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>貓燙排班</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="prearrange.js?v=2026-12-01-01"></script>
 <style>
   :root { --brand:#BE5A34; --bg:#f6f3f0; --card:#fff; --text:#2b2420; --muted:#8a7f78; --line:#e6dfd9; --danger:#b3261e; --ok:#2e7d4f; --warn:#a0620b;
           --can:#e3f1e5; --cant:#e9e6e3; --dp:#fbe7cf; --wishR:#5b7fa6; --wishA:#BE5A34; --wishH:#b5651d; }
@@ -104,11 +106,13 @@
     <span id="pInfo" class="m" style="font-size:12px"></span>
     <span style="flex:1"></span>
     <button onclick="reload()">重新整理</button>
+    <button id="btnPre" onclick="runPrearrange()">自動預排</button>
     <button id="btnSubmit" onclick="submitPeriod()">送負責人認可</button>
     <button id="btnReopen" class="hide" onclick="reopenPeriod()">退回</button>
     <button id="btnPublish" class="pri hide" onclick="publishPeriod()">認可並發布</button>
   </div>
   <div id="loadErr" class="card err hide" style="margin-bottom:10px"></div>
+  <div id="preBox" class="card hide" style="margin-bottom:10px;font-size:13px;line-height:1.7"></div>
   <div class="gridbox"><table class="g" id="grid"></table></div>
   <div class="legend">
     <span><b style="background:#f3f1ef"></b>已發布（唯讀）</span>
@@ -146,7 +150,7 @@
   <div class="row" style="margin-top:10px"><button onclick="clearCell()">清除</button><span style="flex:1"></span><button class="pri" onclick="saveCell()">儲存</button></div>
 </div>
 <div id="toast"></div>
-<div class="ver">排班版本 2026-12-01-02</div>
+<div class="ver">排班版本 2026-12-01-03</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
@@ -393,6 +397,148 @@ function editNote(d) {
 
 // ---------- 送出／發布 ----------
 function errCount() { return (D.checks || []).filter(function (x) { return x.level === 'error'; }).length; }
+// ---------- 自動預排（計算在 prearrange.js；規則由後台 sched_staff_rules 讀進來）----------
+function runPrearrange() {
+  var p = D.period, rng = md(p.start_date) + '–' + md(p.end_date);
+  if (typeof PRE === 'undefined') return alert('預排程式沒有載入，請重新整理頁面');
+  var today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
+  if (today <= p.wish_close && !confirm('這一段的劃假 ' + md(p.wish_close) + ' 才截止，員工可能還會改。仍要先預排嗎？')) return;
+  var mode = prompt('自動預排 ' + rng + '\n\n輸入 1：只填空白格（已經排好的格子都保留）\n輸入 2：重新排（保留特休、事病假、國定假日等假別和活動班，其他班與例假、休息日全部重排）', '1');
+  if (mode === null) return;
+  mode = String(mode).trim();
+  if (mode !== '1' && mode !== '2') return toast('請輸入 1 或 2');
+  $('preBox').classList.remove('hide'); $('preBox').innerHTML = '計算中…（約 3 秒）';
+  api('prearrangeInput', { period_id: p.period_id }).then(function (inp) {
+    if (inp.error) throw new Error(inp.error);
+    setTimeout(function () { preCompute(inp, mode === '2'); }, 30);
+  }).catch(function (e) { $('preBox').innerHTML = '<span class="err">預排失敗：' + esc(e.message || e) + '</span>'; });
+}
+var preResult = null;
+function preCompute(src, redo) {
+  var p = D.period, days = [];
+  for (var d = p.start_date; d <= p.end_date; d = addDay(d, 1)) days.push(d);
+  var rules = {}; (src.rules || []).forEach(function (r) { rules[r.employee_id] = r; });
+  var prev = {}; (src.prev || []).forEach(function (x) { prev[key(x.employee_id, x.work_date)] = x; });
+  var emps = [], fixed = [], fromWish = [], conflicts = [], keepOld = [];
+  D.employees.forEach(function (em) {
+    if (em.role === '負責人') return;
+    var ft = em.employment_type === '正職', r = rules[em.employee_id] || {};
+    var e = { id: em.employee_id, name: em.name, ft: ft, lead: r.lead_rank, bar: r.bar_rank, w: r.w_rank, cost: r.shift_cost == null ? 6 : r.shift_cost,
+      submitted: !!D.subMap[em.employee_id + '|' + p.period_id], can: [], no: [], holOff: [], hasCan: false };
+    var fx = [], fw = [], ko = [];
+    days.forEach(function (dd, i) {
+      var w = D.wishMap[key(em.employee_id, dd)], c = D.cellMap[key(em.employee_id, dd)];
+      e.can[i] = w === '可'; e.no[i] = w === '休'; if (w === '可') e.hasCan = true;
+      var swapOff = ft && Object.keys(D.swapMap).some(function (k) { return k.indexOf(em.employee_id + '|') === 0 && D.swapMap[k] === dd; });
+      var swappedAway = ft && !!D.swapMap[key(em.employee_id, dd)];
+      e.holOff[i] = ft && !!D.dpMap[dd] && !swappedAway;
+      var keep = null;
+      if (c) {
+        if (!redo) keep = c;
+        else if ((c.leave_type && c.leave_type !== '例假' && c.leave_type !== '休息日') || c.is_event) keep = c;
+      }
+      if (keep) {
+        ko[i] = true;
+        fx[i] = keep.leave_type ? { kind: 'leave', lt: keep.leave_type } : keep.is_event ? { kind: 'event', min: keep.start ? PRE.mins(keep.start, keep.end) : 480 } : { kind: 'shift', st: keep.start, en: keep.end, pos: keep.position };
+        if (w && ft && (w === '例假' || w === '特休' || w === '國定假日') && keep.leave_type !== w && !keep.leave_type) conflicts.push(em.name + ' ' + md(dd) + ' 劃了「' + w + '」，但格子已排班，沒有更動');
+        if (w === '休' && !keep.leave_type) conflicts.push(em.name + ' ' + md(dd) + ' 點了不能上班，但格子已排班，沒有更動');
+      } else if (ft && (w === '例假' || w === '特休' || w === '國定假日')) {
+        fx[i] = { kind: 'leave', lt: w }; fw[i] = true;
+      } else if (swapOff) {
+        fx[i] = { kind: 'leave', lt: '國定假日' }; fw[i] = true;
+      } else fx[i] = null;
+    });
+    var run = 0;
+    for (var b = 1; b <= 13; b++) { var x = prev[key(em.employee_id, addDay(p.start_date, -b))]; if (x && x.work) run++; else break; }
+    var cyc = 0;
+    Object.keys(prev).forEach(function (k) { var x = prev[k]; if (x.employee_id === em.employee_id && x.work_date >= src.cycle_start) cyc += x.min || 0; });
+    e.prevRun = run; e.prevCycleMin = cyc;
+    emps.push(e); fixed.push(fx); fromWish.push(fw); keepOld.push(ko);
+  });
+  var dw = days.map(dow);
+  var res = PRE.solve({ days: days, emps: emps, fixed: fixed, need: dw.map(function (x) { return x === 0 || x === 6 ? 3 : 2; }),
+    weekday: dw.map(function (x) { return x !== 0 && x !== 6; }), half: days.map(function (_, i) { return i < 7 ? 0 : 1; }),
+    hol: days.map(function (dd) { return !!D.dpMap[dd]; }), budgetMs: 3000 });
+  // 產生要存的格子
+  var cells = [];
+  emps.forEach(function (e, ei) {
+    var restIdx = [], lDays = [];
+    days.forEach(function (dd, i) {
+      var f = fixed[ei][i];
+      if (f && f.kind === 'leave' && f.lt === '例假') lDays.push(i);
+      if (keepOld[ei][i]) return;
+      if (fromWish[ei][i]) { cells.push({ employee_id: e.id, work_date: dd, start: '', end: '', position: '', leave_type: f.lt, is_event: false }); return; }
+      if (f) return;
+      var pl = res.plan[ei][i];
+      if (pl) { cells.push({ employee_id: e.id, work_date: dd, start: pl.st, end: pl.en, position: pl.pos, leave_type: '', is_event: false }); return; }
+      if (e.ft) {
+        if (e.holOff[i]) cells.push({ employee_id: e.id, work_date: dd, start: '', end: '', position: '', leave_type: '國定假日', is_event: false });
+        else restIdx.push(i);
+      } else if (D.cellMap[key(e.id, dd)]) {
+        cells.push({ employee_id: e.id, work_date: dd, start: '', end: '', position: '', leave_type: '', is_event: false });   // 重新排：清掉
+      }
+    });
+    // 例假補到 2 天（盡量和已有的例假分開），其餘休息日
+    var needL = Math.max(0, 2 - lDays.length), chosen = [];
+    while (needL-- > 0 && restIdx.length) {
+      var bestI = null, bestD = -1;
+      restIdx.forEach(function (i) {
+        if (chosen.indexOf(i) >= 0) return;
+        var all = lDays.concat(chosen), dist = all.length ? Math.min.apply(null, all.map(function (j) { return Math.abs(i - j); })) : 99;
+        if (dist > bestD) { bestD = dist; bestI = i; }
+      });
+      if (bestI == null) break;
+      chosen.push(bestI);
+    }
+    restIdx.forEach(function (i) {
+      cells.push({ employee_id: e.id, work_date: days[i], start: '', end: '', position: '', leave_type: chosen.indexOf(i) >= 0 ? '例假' : '休息日', is_event: false });
+    });
+  });
+  // 結果摘要
+  var lines = [];
+  var notSub = emps.filter(function (e) { return !e.submitted; }).map(function (e) { return e.name; });
+  if (notSub.length) lines.push('沒有送出劃假：' + notSub.join('、'));
+  var dayIssue = {}, other = [];
+  res.issues.forEach(function (x) {
+    if (x.d != null) {
+      var t = x.kind === '缺人' ? '缺 ' + x.n + ' 人' : x.kind === '領班' ? '沒有可當領班的人' : '3 人以上沒有吧台';
+      (dayIssue[x.d] = dayIssue[x.d] || []).push(t);
+    } else if (x.kind === '工作室') other.push('第 ' + (x.half + 1) + ' 週排不到工作室');
+    else other.push(emps[x.e].name + '：' + (x.kind === '休假天數' ? '休假 ' + x.n + ' 天（要 4 天）' : x.kind === '連續上班' ? '連續上班 ' + x.n + ' 天' : x.kind === '工時' ? '28 天週期 ' + x.n + ' 小時' : '一週 ' + x.n + ' 小時'));
+  });
+  Object.keys(dayIssue).forEach(function (i) {
+    var dd = days[i], who = emps.filter(function (e, ei) { return !e.ft && !e.no[i] && !res.works[ei][i] && !fixed[ei][i] && !(e.hasCan && !e.can[i]); }).map(function (e) { return e.name; });
+    lines.push('⛔ ' + md(dd) + '：' + dayIssue[i].join('、') + (who.length ? '（可以問：' + who.join('、') + '）' : ''));
+  });
+  other.forEach(function (t) { lines.push('⛔ ' + t); });
+  conflicts.forEach(function (t) { lines.push('⚠️ ' + t); });
+  emps.forEach(function (e, ei) {
+    if (e.ft || e.hasCan) return;
+    var ds = days.filter(function (_, i) { return !!res.plan[ei][i]; });
+    if (ds.length) lines.push('⚠️ ' + e.name + (e.submitted ? ' 沒有點「可」' : ' 沒有交劃假') + '，排了 ' + ds.map(md).join('、') + '，請和本人確認');
+  });
+  var cnt = emps.map(function (e, ei) { return e.name + ' ' + res.works[ei].filter(Boolean).length; }).join('、');
+  preResult = { cells: cells };
+  $('preBox').innerHTML = '<b>自動預排結果（' + (redo ? '重新排' : '只填空白格') + '，還沒寫入）</b><br>' +
+    (lines.length ? lines.map(esc).join('<br>') : '規則都符合 ✅') +
+    '<br><span class="m">上班天數：' + esc(cnt) + '</span><br>' +
+    '<span class="m">要寫入 ' + cells.length + ' 格，寫入後可以再手動改。</span><br>' +
+    '<button class="pri" onclick="preSave()">寫入草稿</button> <button onclick="preCancel()">不要</button>';
+}
+function preCancel() { preResult = null; $('preBox').classList.add('hide'); }
+function preSave() {
+  if (!preResult) return;
+  var cells = preResult.cells;
+  if (!cells.length) { preCancel(); return toast('沒有要寫入的格子'); }
+  if ((D.period.status === '待認可' || D.period.status === '已發布') && !confirm('這一段目前是「' + D.period.status + '」，寫入後會回到「排班中」，要重新送認可。確定寫入？')) return;
+  api('saveCells', { period_id: D.period.period_id, cells: cells }).then(function (r) {
+    if (r.error) return alert('沒有寫入：' + r.error);
+    preResult = null;
+    $('preBox').innerHTML = '已寫入 ' + r.saved + ' 格草稿。請檢查格子與右下規則提示，再手動調整。 <button onclick="preCancel()">關閉</button>';
+    reload();
+  }).catch(function (e) { alert('沒有寫入：' + (e.message || e)); });
+}
+
 function submitPeriod() {
   var n = errCount();
   if (!confirm('送出 ' + md(D.period.start_date) + '–' + md(D.period.end_date) + ' 給負責人認可？' + (n ? '\n還有 ' + n + ' 項規則問題（⛔）。' : ''))) return;
