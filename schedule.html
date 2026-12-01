@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：schedule.html（排班後台）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-01-02  18:50  國定假日出勤：姓名下顯示「國定假日剩 N」（可用補休）；劃了國定假日補休的格子上框；發布時告知已通知幾位正職選補休／領薪；
+                       負責人多一塊「國定假日出勤明細」（勞檢用：打卡、選擇與時間、補休日期、加發月份、可改選擇、匯出 CSV）
  2026-12-01-01  16:10  假別新增「國定假日」
  2026-11-29-03  17:15  從後台同一分頁點過來不用再登入（讀後台登入時存的排班通行證）；負責人上方有「回後台」
  2026-11-29-02  17:20  讀取失敗時在畫面上顯示原因（原本只閃一下提示）
@@ -21,7 +23,7 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
   :root { --brand:#BE5A34; --bg:#f6f3f0; --card:#fff; --text:#2b2420; --muted:#8a7f78; --line:#e6dfd9; --danger:#b3261e; --ok:#2e7d4f; --warn:#a0620b;
-          --can:#e3f1e5; --cant:#e9e6e3; --dp:#fbe7cf; --wishR:#5b7fa6; --wishA:#BE5A34; }
+          --can:#e3f1e5; --cant:#e9e6e3; --dp:#fbe7cf; --wishR:#5b7fa6; --wishA:#BE5A34; --wishH:#b5651d; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
   header { background:var(--brand); color:#fff; padding:10px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
@@ -50,7 +52,9 @@
   td.c { height:34px; min-width:44px; cursor:pointer; line-height:1.15; position:relative; }
   td.c.ro { cursor:default; }
   td.c.can { background:var(--can); } td.c.cant { background:var(--cant); }
-  td.c.wR { box-shadow:inset 0 0 0 2px var(--wishR); } td.c.wA { box-shadow:inset 0 0 0 2px var(--wishA); }
+  td.c.wR { box-shadow:inset 0 0 0 2px var(--wishR); } td.c.wA { box-shadow:inset 0 0 0 2px var(--wishA); } td.c.wH { box-shadow:inset 0 0 0 2px var(--wishH); }
+  table.hw { border-collapse:collapse; width:100%; font-size:12px; } table.hw th, table.hw td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; white-space:nowrap; }
+  table.hw th { color:var(--muted); font-weight:400; }
   td.c.sel { outline:2px solid #1d4f86; outline-offset:-2px; }
   td.c .lv { color:#a59a92; } td.c .ev { color:#7a4b00; } td.c .pos { font-size:11px; }
   td.hrs { color:var(--muted); min-width:44px; }
@@ -111,6 +115,7 @@
     <span><b style="background:var(--dp)"></b>雙倍薪資日</span>
     <span><b style="box-shadow:inset 0 0 0 2px var(--wishR)"></b>正職劃的例假</span>
     <span><b style="box-shadow:inset 0 0 0 2px var(--wishA)"></b>正職劃的特休</span>
+    <span><b style="box-shadow:inset 0 0 0 2px var(--wishH)"></b>正職劃的國定假日補休</span>
     <span><b style="background:var(--can)"></b>兼職可上班</span>
     <span><b style="background:var(--cant)"></b>兼職不能上班</span>
     <span>☆ 領班　Θ 吧台　☺ 外場　🍰 工作室　｜　點格子排班、點日期看當天、點備註列寫備註；右邊淡色是下一段草稿</span>
@@ -119,6 +124,12 @@
     <div class="card"><div class="h">劃假總覽</div><div id="wishBox" style="font-size:13px;line-height:1.7"></div></div>
     <div class="card"><div class="h" id="dayTitle">點日期看當天</div><div id="dayBox" style="font-size:13px;line-height:1.7" class="m">點格子上方的日期</div></div>
     <div class="card"><div class="h">規則提示（本段）</div><div id="chkBox" class="chk" style="font-size:13px;line-height:1.6"></div></div>
+  </div>
+  <div class="card hide" id="hwCard" style="margin-top:10px">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div class="h" style="margin:0">國定假日出勤明細（正職，勞檢用）</div>
+      <select id="hwYear" onchange="loadHw()"></select><button onclick="loadHw()">顯示</button><button onclick="hwCsv()">匯出 CSV</button></div>
+    <div class="m" style="font-size:12px;margin-top:4px">公告班表時建立、國定假日過後依打卡成立；員工在 LIFF 選補休或領薪，當月底沒選視為領薪；補休一年內休，到期沒休在到期月加發。兼職照原本雙倍薪，不在這裡。</div>
+    <div id="hwBox" style="overflow:auto;margin-top:6px"></div>
   </div>
 </div>
 
@@ -135,7 +146,7 @@
   <div class="row" style="margin-top:10px"><button onclick="clearCell()">清除</button><span style="flex:1"></span><button class="pri" onclick="saveCell()">儲存</button></div>
 </div>
 <div id="toast"></div>
-<div class="ver">排班版本 2026-12-01-01</div>
+<div class="ver">排班版本 2026-12-01-02</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
@@ -192,6 +203,7 @@ function start() {
   $('login').classList.add('hide'); $('app').classList.remove('hide'); $('btnOut').classList.remove('hide');
   $('who').textContent = (sess.name || sess.email) + '・' + sess.role;
   $('backLink').classList.toggle('hide', sess.role !== '負責人');
+  initHw();
   api('periods').then(function (r) {
     if (r.error) return toast(r.error);
     periods = r.periods;
@@ -257,7 +269,8 @@ function render() {
     var list = D.employees.filter(g[1]); if (!list.length) return;
     h += '<tr class="sec"><td class="nm" style="background:#faf8f6">' + g[0] + '</td><td colspan="' + (D.days.length + 1) + '"></td></tr>';
     list.forEach(function (e) {
-      h += '<tr><td class="nm">' + esc(e.name) + '</td>';
+      var hc = (D.holiday_comp || {})[e.employee_id] || [];
+      h += '<tr><td class="nm">' + esc(e.name) + (hc.length ? '<div style="font-size:10px;color:var(--wishH)" title="' + esc(hc.map(function (x) { return md(x.holiday_date) + ' 可休到 ' + x.expires_on; }).join('\n')) + '">國定假日剩 ' + hc.length + '</div>' : '') + '</td>';
       var tot = 0;
       D.days.forEach(function (d) {
         var pr = periodOf(d), c = cellOf(e.employee_id, d), w = D.wishMap[key(e.employee_id, d)];
@@ -266,7 +279,7 @@ function render() {
           if (w === '可') cls += ' can'; else if (w === '休') cls += ' cant';
           else if (D.hasCan[e.employee_id + '|' + pr]) cls += ' cant';
         }
-        if (w === '例假') cls += ' wR'; if (w === '特休') cls += ' wA';
+        if (w === '例假') cls += ' wR'; if (w === '特休') cls += ' wA'; if (w === '國定假日') cls += ' wH';
         if (edCell && edCell.e === e.employee_id && edCell.d === d) cls += ' sel';
         if (pr === 'cur' && c && !c.leave_type) tot += c.is_event && !c.start ? 480 : mins(c.start, c.end);
         h += '<td class="' + cls + '"' + (pr === 'prev' ? '' : ' onclick="openEd(\'' + e.employee_id + '\',\'' + d + '\')"') + '>' + cellHtml(c) + '</td>';
@@ -296,11 +309,11 @@ function renderWishes() {
   var h = '';
   D.employees.filter(function (e) { return e.role !== '負責人'; }).forEach(function (e) {
     var parts = [];
-    ['例假', '特休', '可', '休'].forEach(function (t) {
+    ['例假', '特休', '國定假日', '可', '休'].forEach(function (t) {
       var ds = D.wishes.filter(function (w) { return w.employee_id === e.employee_id && w.wish_type === t; }).map(function (w) { return md(w.work_date); });
-      if (ds.length) parts.push((t === '休' ? '不能' : t) + ' ' + ds.join('、'));
+      if (ds.length) parts.push((t === '休' ? '不能' : t === '國定假日' ? '國定假日補休' : t) + ' ' + ds.join('、'));
     });
-    D.swaps.filter(function (s) { return s.employee_id === e.employee_id; }).forEach(function (s) { parts.push('國定假日 ' + md(s.holiday_date) + '→' + md(s.swap_date)); });
+    D.swaps.filter(function (s) { return s.employee_id === e.employee_id; }).forEach(function (s) { parts.push('國定假日調移 ' + md(s.holiday_date) + '→' + md(s.swap_date)); });
     var sub = D.subMap[e.employee_id + '|' + D.period.period_id];
     h += '<div><span class="m">' + esc(e.name) + '</span> ' + (parts.join('；') || '沒有劃') + (sub ? '' : ' <span style="color:var(--danger);font-size:11px">本段未送出</span>') + '</div>';
   });
@@ -317,7 +330,7 @@ function showDay(d) {
     else if (e.employment_type === '兼職' && e.role !== '負責人') {
       if (w === '可' || (!w && !D.hasCan[e.employee_id + '|' + pr])) can.push(e.name); else cant.push(e.name);
     } else if (e.role !== '負責人' && !c) free.push(e.name);
-    if (w === '例假' || w === '特休') wishLv.push(e.name + ' ' + w);
+    if (w === '例假' || w === '特休' || w === '國定假日') wishLv.push(e.name + ' ' + (w === '國定假日' ? '國定假日補休' : w));
   });
   lines.push('<div><b>已排</b>：' + (work.join('、') || '無') + '</div>');
   if (leave.length) lines.push('<div><b>休假</b>：' + leave.join('、') + '</div>');
@@ -393,8 +406,74 @@ function publishPeriod() {
   if (!confirm('認可並發布 ' + md(D.period.start_date) + '–' + md(D.period.end_date) + '？\n發布後員工在 LIFF 看得到，正職的特休會登記並扣額度。' + (n ? '\n\n⚠️ 還有 ' + n + ' 項規則問題（⛔），確定要發布嗎？' : ''))) return;
   api('publish', { period_id: D.period.period_id }).then(function (r) {
     if (r.error) return alert('沒有發布：' + r.error);
-    toast('已發布'); periods[pIdx].status = '已發布'; reload();
+    toast('已發布' + (r.holiday_notified ? '，已通知 ' + r.holiday_notified + ' 位正職選國定假日補休或領薪' : '')); periods[pIdx].status = '已發布'; reload();
   });
+}
+
+// ---------- 國定假日出勤明細（只有負責人）----------
+var hwRows = [];
+function initHw() {
+  if (sess.role !== '負責人') return;
+  $('hwCard').classList.remove('hide');
+  var y = new Date().getFullYear(), o = '';
+  for (var i = 2027; i <= Math.max(2027, y + 1); i++) o += '<option' + (i === Math.max(2027, y) ? ' selected' : '') + '>' + i + '</option>';
+  $('hwYear').innerHTML = o;
+}
+function loadHw() {
+  $('hwBox').innerHTML = '<span class="m">讀取中…</span>';
+  api('holidayList', { year: Number($('hwYear').value) }).then(function (r) {
+    if (r.error) { $('hwBox').innerHTML = '<span class="err">' + esc(r.error) + '</span>'; return; }
+    hwRows = r.rows || []; paintHw();
+  }).catch(function (e) { $('hwBox').innerHTML = '<span class="err">' + esc(e.message || e) + '</span>'; });
+}
+function hwTs(t) { return t ? new Date(t).toLocaleString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(0, 16) : ''; }
+function hwState(x) {
+  if (x.status === '取消') return '取消（沒出勤）';
+  if (x.used_on) return '補休 ' + x.used_on;
+  if (x.expired_at) return '補休到期未休';
+  if (x.choice === '補休') return '補休未排（可休到 ' + x.expires_on + '）';
+  if (x.choice === '領薪') return '領薪';
+  return '未選（期限 ' + x.deadline + '）';
+}
+function hwLine(x) {
+  return [x.holiday_date, x.name, x.emp_name, x.status, x.source, x.punch_in || '', x.punch_out || '', x.choice || '未選',
+    x.choice_by || '', hwTs(x.choice_at), x.choice_at ? (x.chose_before_work ? '出勤前' : '出勤後') : '', x.used_on || '',
+    x.expires_on, x.pay_month || '', x.note || ''];
+}
+var HW_HEAD = ['國定假日', '名稱', '員工', '狀態', '來源', '上班打卡', '下班打卡', '選擇', '選擇者', '選擇時間', '選擇時點', '補休日期', '可休到', '加發薪資月份', '備註'];
+function paintHw() {
+  if (!hwRows.length) { $('hwBox').innerHTML = '<span class="m">這一年還沒有國定假日出勤紀錄</span>'; return; }
+  var h = '<table class="hw"><tr><th>國定假日</th><th>員工</th><th>出勤</th><th>打卡</th><th>選擇</th><th>選擇時間</th><th>目前</th><th>加發月份</th><th>備註</th><th></th></tr>';
+  hwRows.forEach(function (x, i) {
+    h += '<tr' + (x.status === '取消' ? ' style="color:#aaa"' : '') + '><td>' + md(x.holiday_date) + ' ' + esc(x.name) + '</td><td>' + esc(x.emp_name) + '</td>' +
+      '<td>' + esc(x.status) + (x.source === '打卡' ? '（沒排班）' : '') + '</td><td>' + esc((x.punch_in || '') + (x.punch_out ? '–' + x.punch_out : '')) + '</td>' +
+      '<td>' + esc(x.choice || '—') + (x.choice_by && x.choice_by !== '員工' ? '（' + esc(x.choice_by) + '）' : '') + '</td>' +
+      '<td>' + esc(hwTs(x.choice_at)) + (x.choice_at ? '<span class="m">・' + (x.chose_before_work ? '出勤前' : '出勤後') + '</span>' : '') + '</td>' +
+      '<td>' + esc(hwState(x)) + '</td><td>' + esc(x.pay_month || '') + '</td><td>' + esc(x.note || '') + '</td>' +
+      '<td>' + (x.status === '取消' ? '' : '<button onclick="hwSet(' + i + ')">修改</button>') + '</td></tr>';
+  });
+  $('hwBox').innerHTML = h + '</table>';
+}
+function hwSet(i) {
+  var x = hwRows[i];
+  var c = prompt(x.emp_name + ' ' + md(x.holiday_date) + ' ' + x.name + '\n目前：' + hwState(x) + '\n\n輸入「補休」或「領薪」改選擇（留空＝不改選擇，只改備註）：', '');
+  if (c === null) return;
+  c = c.trim();
+  if (c && c !== '補休' && c !== '領薪') return toast('請輸入補休或領薪');
+  var note = prompt('備註（例如：員工口頭說要改；留空＝不改）：', x.note || '');
+  if (note === null) return;
+  api('holidaySet', { hw_id: x.hw_id, choice: c || null, note: note }).then(function (r) {
+    if (r.error) return alert(r.error);
+    toast('已修改'); loadHw();
+  });
+}
+function hwCsv() {
+  if (!hwRows.length) return toast('先按「顯示」');
+  var q = function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  var csv = '\ufeff' + [HW_HEAD].concat(hwRows.map(hwLine)).map(function (r) { return r.map(q).join(','); }).join('\r\n');
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = '國定假日出勤明細_' + $('hwYear').value + '.csv'; a.click();
 }
 </script>
 </body>
