@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-02-01  00:55  「加班審核」選 2027 年 1 月起的月份改用 Supabase 新系統（雲端小程式 admin：otList／otDecide／otSetChoice，只有負責人）：正職超過班表下班、休息日出勤、兼職在場超過 8.5 小時都列出；可改分鐘數核准、不核准、退回待審核，看得到員工選補休或加班費、也可代改；2026 年的月份照舊走 Apps Script
  2026-12-01-01  19:00  上方選單加「菜單 ›」連結（同一分頁打開 menu.html 菜單管理，沿用排班頁的登入）；其他功能不變
  2026-11-29-02  17:15  登入後台時順便登入排班頁（同一分頁點「排班」不用再登入）；登出一併清除；排班連結改在同一分頁打開
  2026-11-29-01  17:45  上方選單加「排班 ↗」連結（開新分頁到 schedule.html，排班後台另外登入）；其他功能不變
@@ -326,11 +327,11 @@
         <button class="secondary small" id="otReload">重新載入</button>
         <span id="otPeriodStatus"></span>
       </div>
-      <p class="muted">列出正職需要審核加班的日子（列入條件依班別規則）。只有核准的分鐘數會計入加班費，倍率依勞基法計算（平日、休息日、國定假日不同）。兼職按打卡時數計薪，不在這裡。</p>
+      <p class="muted" id="otDesc">列出正職需要審核加班的日子（列入條件依班別規則）。只有核准的分鐘數會計入加班費，倍率依勞基法計算（平日、休息日、國定假日不同）。兼職按打卡時數計薪，不在這裡。</p>
       <div id="otError" class="error hidden"></div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>日期</th><th>員工</th><th>排班</th><th>上班</th><th>下班</th><th class="num">在場總工時</th><th class="num">超出下班</th><th>決定</th><th></th></tr></thead>
+          <thead id="otHead"><tr><th>日期</th><th>員工</th><th>排班</th><th>上班</th><th>下班</th><th class="num">在場總工時</th><th class="num">超出下班</th><th>決定</th><th></th></tr></thead>
           <tbody id="otBody"><tr><td colspan="10" class="muted">載入中…</td></tr></tbody>
         </table>
       </div>
@@ -1103,6 +1104,8 @@
   }
 
   function loadOvertime() {
+    if ($('otMonth').value >= OT_NEW_FROM) return loadOvertime2027();
+    $('otHead').innerHTML = OT_OLD_HEAD; $('otDesc').textContent = OT_OLD_DESC;
     var tbody = $('otBody');
     hide($('otError'));
     tbody.innerHTML = '<tr><td colspan="10" class="muted">載入中…</td></tr>';
@@ -1155,6 +1158,104 @@
         });
       })
       .catch(function (e) { if (e.message !== 'unauthorized') showErr('otError', '載入失敗：' + e.message); });
+  }
+
+  // ---------- 2027 起的加班審核（Supabase 雲端小程式 admin；只有負責人）----------
+  // 規則（哪些算加班、補休期限、加班費倍率）都在資料庫，這裡只顯示和送出決定
+  var OT_NEW_FROM = '2027-01';
+  var OT_OLD_HEAD = $('otHead').innerHTML, OT_OLD_DESC = $('otDesc').textContent;
+  function schedSession() {
+    try { var s = JSON.parse(sessionStorage.getItem(SCHED_KEY) || 'null'); if (s && s.token && s.exp > Date.now()) return s; } catch (e) {}
+    return null;
+  }
+  function adminFn(action, data) {
+    var s = schedSession();
+    if (!s) return Promise.reject(new Error('新系統登入已過期，請登出後重新登入。'));
+    return fetch(SCHED_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(Object.assign({ action: action, token: s.token }, data || {})) })
+      .then(function (r) { return r.json(); })
+      .then(function (res) { if (res.error) { if (res.code === 'AUTH') clearSchedSession(); throw new Error(res.error); } return res; });
+  }
+  function fmtSecs(sec) {
+    var m = Math.round((Number(sec) || 0) / 60), h = Math.floor(m / 60);
+    return (h ? h + ' 小時' : '') + (m % 60 ? (h ? ' ' : '') + (m % 60) + ' 分' : (h ? '' : '0 分'));
+  }
+  function loadOvertime2027() {
+    var tbody = $('otBody');
+    hide($('otError'));
+    $('otHead').innerHTML = '<tr><th>日期</th><th>員工</th><th>類型</th><th>班表</th><th>打卡</th><th class="num">工作時數</th><th class="num">系統算出</th><th>決定</th><th></th><th>員工選擇</th></tr>';
+    $('otDesc').textContent = '2027 起：正職打卡下班晚於班表下班時間、或休息日出勤；兼職一天在場超過 8.5 小時（超過工作 8 小時的部分）。只有你看得到。核准後員工在 LIFF 選補休或加班費（沒選＝加班費）；補休要在 28 天週期結束前休完，沒休完的發加班費。';
+    $('otPeriodStatus').textContent = '';
+    tbody.innerHTML = '<tr><td colspan="10" class="muted">載入中…</td></tr>';
+    adminFn('otList', { month: $('otMonth').value })
+      .then(function (res) {
+        $('otPeriodStatus').innerHTML = (res.locked ? '<span class="tag">本月薪資已核准，不能再改</span> ' : '') +
+          (res.pending_all ? '<span class="tag">全部待審核 ' + res.pending_all + ' 筆</span>' : '');
+        tbody.innerHTML = '';
+        if (!res.rows.length) { tbody.innerHTML = '<tr><td colspan="10" class="muted">這個月沒有加班紀錄</td></tr>'; return; }
+        res.rows.forEach(function (r) {
+          var tr = document.createElement('tr');
+          addCell(tr, r.work_date.slice(5));
+          addCell(tr, (r.name || '') + (r.labor_type === '兼職' ? '（兼職）' : ''));
+          addCell(tr, r.day_kind);
+          addCell(tr, r.sched_end ? r.sched_start + '–' + r.sched_end : '—');
+          addCell(tr, (r.punch_in || '—') + '–' + (r.punch_out || '—'));
+          addCell(tr, fmtSecs(r.work_seconds), 'num');
+          addCell(tr, fmtSecs(r.detected_seconds), 'num');
+          var tdIn = document.createElement('td'), tdBtn = document.createElement('td'), tdCh = document.createElement('td');
+          tdBtn.style.whiteSpace = 'nowrap';
+          if (r.status === '待審核') {
+            if (r.locked) tdIn.textContent = '未審核';
+            else {
+              var inp = document.createElement('input');
+              inp.className = 'mins'; inp.inputMode = 'numeric'; inp.value = Math.round(r.detected_seconds / 60);
+              tdIn.appendChild(inp); tdIn.appendChild(document.createTextNode(' 分'));
+              var ok = document.createElement('button'); ok.className = 'small'; ok.textContent = '核准';
+              ok.addEventListener('click', function () { otDecide(r, 'approve', inp, ok); });
+              var no = document.createElement('button'); no.className = 'secondary small'; no.textContent = '不核准'; no.style.marginLeft = '6px';
+              no.addEventListener('click', function () { otDecide(r, 'reject', null, no); });
+              tdBtn.appendChild(ok); tdBtn.appendChild(no);
+            }
+          } else {
+            tdIn.textContent = r.status === '已核准' ? '✅ 核准 ' + fmtSecs(r.approved_seconds) : '❌ 不核准';
+            if (!r.locked) {
+              var back = document.createElement('button'); back.className = 'secondary small'; back.textContent = '退回待審核';
+              back.addEventListener('click', function () { otDecide(r, 'reset', null, back); });
+              tdBtn.appendChild(back);
+            }
+          }
+          if (r.status !== '不核准') {
+            var txt = r.choice ? r.choice + (r.choice_by === '自動' ? '（沒選）' : r.choice_by === '負責人' ? '（你改的）' : '') : '還沒選';
+            tdCh.appendChild(document.createTextNode(txt));
+            if (r.status === '已核准' && r.pay_month) tdCh.appendChild(document.createTextNode(r.choice === '補休' ? '・' + r.cycle_end.slice(5) + ' 前休完' : '・' + r.pay_month + ' 薪資'));
+            if (!r.locked) {
+              var sel = document.createElement('select');
+              sel.innerHTML = '<option value="">代改…</option><option>補休</option><option>加班費</option>';
+              sel.style.marginLeft = '6px';
+              sel.addEventListener('change', function () { if (sel.value) otSetChoice(r, sel.value, sel); });
+              tdCh.appendChild(sel);
+            }
+          }
+          tr.appendChild(tdIn); tr.appendChild(tdBtn); tr.appendChild(tdCh);
+          tbody.appendChild(tr);
+        });
+      })
+      .catch(function (e) { tbody.innerHTML = ''; showErr('otError', '載入失敗：' + e.message); });
+  }
+  function otDecide(r, decision, inp, btn) {
+    var data = { ot_id: r.ot_id, decision: decision };
+    if (inp) {
+      var m = inp.value.trim();
+      if (!/^\d+$/.test(m) || Number(m) < 1 || Number(m) > 720) { showErr('otError', '請填入核准的分鐘數（1–720）'); return; }
+      data.minutes = Number(m);
+    }
+    btn.disabled = true;
+    adminFn('otDecide', data).then(function () { loadOvertime2027(); })
+      .catch(function (e) { btn.disabled = false; showErr('otError', e.message); });
+  }
+  function otSetChoice(r, choice, sel) {
+    sel.disabled = true;
+    adminFn('otSetChoice', { ot_id: r.ot_id, choice: choice }).then(function () { loadOvertime2027(); })
+      .catch(function (e) { sel.disabled = false; sel.value = ''; showErr('otError', e.message); });
   }
 
   function decideOvertime(action, r, inp, btn) {
