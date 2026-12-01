@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-02-04  02:10  加班審核：兼職下班晚於班表超過 10 分鐘也列入，系統算出欄分開顯示「原時薪」與「加班」；核准分鐘數少於算出的，先扣加班的部分；只有加班的部分要員工選補休／加班費
  2026-12-02-03  01:20  加班審核：補休改成每筆加班後 182 天內休，員工選擇欄顯示可休到哪天
  2026-12-02-02  23:45  加班審核說明文字：加班超過 10 分鐘才列入（門檻在資料庫）
  2026-12-02-01  00:55  「加班審核」選 2027 年 1 月起的月份改用 Supabase 新系統（雲端小程式 admin：otList／otDecide／otSetChoice，只有負責人）：正職超過班表下班、休息日出勤、兼職在場超過 8.5 小時都列出；可改分鐘數核准、不核准、退回待審核，看得到員工選補休或加班費、也可代改；2026 年的月份照舊走 Apps Script
@@ -1185,7 +1186,7 @@
     var tbody = $('otBody');
     hide($('otError'));
     $('otHead').innerHTML = '<tr><th>日期</th><th>員工</th><th>類型</th><th>班表</th><th>打卡</th><th class="num">工作時數</th><th class="num">系統算出</th><th>決定</th><th></th><th>員工選擇</th></tr>';
-    $('otDesc').textContent = '2027 起：正職打卡下班晚於班表下班時間、或休息日出勤；兼職一天在場超過 8.5 小時（超過工作 8 小時的部分）。超過 10 分鐘才列入，列出的是全部超出的時間。只有你看得到。核准後員工在 LIFF 選補休或加班費（沒選＝加班費）；補休每筆在加班後 182 天內休（先扣最早到期的），到期沒休完的發加班費。';
+    $('otDesc').textContent = '2027 起：正職打卡下班晚於班表下班時間、或休息日出勤；兼職打卡下班晚於班表下班時間（當天工作未滿 8 小時的部分核准後照原時薪，超過 8 小時的部分算加班），沒排班的兼職只列工作超過 8 小時的部分。超過 10 分鐘才列入，列出的是全部超出的時間。只有你看得到。核准後員工在 LIFF 選補休或加班費（沒選＝加班費）；補休每筆在加班後 182 天內休（先扣最早到期的），到期沒休完的發加班費。';
     $('otPeriodStatus').textContent = '';
     tbody.innerHTML = '<tr><td colspan="10" class="muted">載入中…</td></tr>';
     adminFn('otList', { month: $('otMonth').value })
@@ -1202,7 +1203,7 @@
           addCell(tr, r.sched_end ? r.sched_start + '–' + r.sched_end : '—');
           addCell(tr, (r.punch_in || '—') + '–' + (r.punch_out || '—'));
           addCell(tr, fmtSecs(r.work_seconds), 'num');
-          addCell(tr, fmtSecs(r.detected_seconds), 'num');
+          addCell(tr, fmtSecs(r.detected_seconds) + (r.detected_normal > 0 ? '（原時薪 ' + fmtSecs(r.detected_normal) + (r.detected_ot > 0 ? '＋加班 ' + fmtSecs(r.detected_ot) : '') + '）' : ''), 'num');
           var tdIn = document.createElement('td'), tdBtn = document.createElement('td'), tdCh = document.createElement('td');
           tdBtn.style.whiteSpace = 'nowrap';
           if (r.status === '待審核') {
@@ -1218,14 +1219,17 @@
               tdBtn.appendChild(ok); tdBtn.appendChild(no);
             }
           } else {
-            tdIn.textContent = r.status === '已核准' ? '✅ 核准 ' + fmtSecs(r.approved_seconds) : '❌ 不核准';
+            tdIn.textContent = r.status === '已核准' ? '✅ 核准 ' + fmtSecs(r.approved_seconds) +
+              (r.approved_normal > 0 ? '（原時薪 ' + fmtSecs(r.approved_normal) + (r.approved_ot > 0 ? '＋加班 ' + fmtSecs(r.approved_ot) : '') + '）' : '') : '❌ 不核准';
             if (!r.locked) {
               var back = document.createElement('button'); back.className = 'secondary small'; back.textContent = '退回待審核';
               back.addEventListener('click', function () { otDecide(r, 'reset', null, back); });
               tdBtn.appendChild(back);
             }
           }
-          if (r.status !== '不核准') {
+          if (r.status !== '不核准' && !r.needs_choice) {
+            tdCh.textContent = '照原時薪，不用選';
+          } else if (r.status !== '不核准') {
             var txt = r.choice ? r.choice + (r.choice_by === '自動' ? '（沒選）' : r.choice_by === '負責人' ? '（你改的）' : '') : '還沒選';
             tdCh.appendChild(document.createTextNode(txt));
             if (r.status === '已核准' && r.pay_month) tdCh.appendChild(document.createTextNode(r.choice === '補休' ? '・可休到 ' + r.expires_on.slice(5) : '・' + r.pay_month + ' 薪資'));
@@ -1897,6 +1901,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-02-03</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-02-04</div>
 </body>
 </html>
