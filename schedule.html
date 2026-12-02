@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：schedule.html（排班後台）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-02-01  17:30  國定假日調移申請：班表已公告的調移申請列在格子上方，負責人或店長按「同意」「不同意」（結果 LINE 通知員工）
  2026-12-01-03  23:50  自動預排：工具列「自動預排」（只填空白格／重新排），在瀏覽器計算（prearrange.js），結果先給你看、確定才寫進草稿；規則（崗位順序、成本）由後台讀取
  2026-12-01-02  18:50  國定假日出勤：姓名下顯示「國定假日剩 N」（可用補休）；劃了國定假日補休的格子上框；發布時告知已通知幾位正職選補休／領薪；
                        負責人多一塊「國定假日出勤明細」（勞檢用：打卡、選擇與時間、補休日期、加發月份、可改選擇、匯出 CSV）
@@ -113,6 +114,7 @@
   </div>
   <div id="loadErr" class="card err hide" style="margin-bottom:10px"></div>
   <div id="preBox" class="card hide" style="margin-bottom:10px;font-size:13px;line-height:1.7"></div>
+  <div id="swapBox" class="card hide" style="margin-bottom:10px;font-size:13px;line-height:1.8"></div>
   <div class="gridbox"><table class="g" id="grid"></table></div>
   <div class="legend">
     <span><b style="background:#f3f1ef"></b>已發布（唯讀）</span>
@@ -150,7 +152,7 @@
   <div class="row" style="margin-top:10px"><button onclick="clearCell()">清除</button><span style="flex:1"></span><button class="pri" onclick="saveCell()">儲存</button></div>
 </div>
 <div id="toast"></div>
-<div class="ver">排班版本 2026-12-01-03</div>
+<div class="ver">排班版本 2026-12-02-01</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
@@ -298,7 +300,27 @@ function render() {
   });
   h += '<td></td></tr>';
   $('grid').innerHTML = h;
-  renderWishes(); renderChecks();
+  renderWishes(); renderChecks(); renderSwapReviews();
+}
+// 國定假日調移申請（班表已公告的，要負責人或店長核准）
+function renderSwapReviews() {
+  var list = D.swap_reviews || [];
+  if (!list.length) { $('swapBox').classList.add('hide'); return; }
+  $('swapBox').classList.remove('hide');
+  $('swapBox').innerHTML = '<b>國定假日調移申請（等核准）</b>' + list.map(function (x) {
+    return '<div>' + esc(x.name) + '：' + md(x.holiday_date) + ' ' + esc(x.holiday_name || '') + ' 換到 ' + md(x.swap_date) +
+      (x.old_swap_date ? '<span class="m">（原本換到 ' + md(x.old_swap_date) + '）</span>' : '') +
+      ' <button onclick="swapReview(\'' + x.swap_id + '\', true)">同意</button> <button onclick="swapReview(\'' + x.swap_id + '\', false)">不同意</button></div>';
+  }).join('') + '<div class="m">同意後請調整那幾天的班：國定假日當天可排班，對調日改成「國定假日」。</div>';
+}
+function swapReview(id, ok) {
+  var note = ok ? '' : prompt('不同意的原因（會傳給員工，可留空）：', '');
+  if (note === null) return;
+  if (ok && !confirm('同意這筆調移？')) return;
+  api('swapReview', { swap_id: id, ok: ok, note: note }).then(function (r) {
+    if (r.error) return alert(r.error);
+    toast(ok ? '已同意，已通知員工' : '已回覆不同意，已通知員工'); reload();
+  });
 }
 function renderChecks() {
   var list = D.checks || [];
