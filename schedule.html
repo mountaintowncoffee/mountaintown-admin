@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：schedule.html（排班後台）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-03-01  14:40  上方加「員工端 LIFF ↗」連結（開新分頁）
  2026-12-02-01  17:30  國定假日調移申請：班表已公告的調移申請列在格子上方，負責人或店長按「同意」「不同意」（結果 LINE 通知員工）
  2026-12-01-03  23:50  自動預排：工具列「自動預排」（只填空白格／重新排），在瀏覽器計算（prearrange.js），結果先給你看、確定才寫進草稿；規則（崗位順序、成本）由後台讀取
  2026-12-01-02  18:50  國定假日出勤：姓名下顯示「國定假日剩 N」（可用補休）；劃了國定假日補休的格子上框；發布時告知已通知幾位正職選補休／領薪；
@@ -86,6 +87,7 @@
 <header>
   <h1>貓燙排班</h1>
   <span class="sp"></span>
+  <a href="https://liff.line.me/2011700774-SyRPvpY4" target="_blank" rel="noopener" style="color:#fff;text-decoration:none;font-size:13px;margin-right:12px">員工端 LIFF ↗</a>
   <a href="index.html" style="color:#fff;text-decoration:none;font-size:13px" id="backLink" class="hide">‹ 回後台</a>
   <span id="who"></span>
   <button id="btnOut" class="hide" onclick="logout()">登出</button>
@@ -152,7 +154,7 @@
   <div class="row" style="margin-top:10px"><button onclick="clearCell()">清除</button><span style="flex:1"></span><button class="pri" onclick="saveCell()">儲存</button></div>
 </div>
 <div id="toast"></div>
-<div class="ver">排班版本 2026-12-02-01</div>
+<div class="ver">排班版本 2026-12-03-01</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
