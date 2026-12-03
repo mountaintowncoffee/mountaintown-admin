@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-03-02  15:40  薪資：選 2027 年 1 月起的月份，「產生草稿」「重新計算此人」改由 Supabase 新系統計算（雲端小程式 admin：payrollGenerate／payslipRegenerate，只有負責人）；2026 年的月份照舊走 Apps Script；其他按鈕不變
  2026-12-03-01  14:40  上方選單加「員工端 LIFF ↗」連結（開新分頁到 LIFF，電腦瀏覽器用 LINE 登入，約 30 天內不用再登入）
  2026-12-02-05  16:50  加班審核：打卡欄顯示上班卡、下班卡的打卡地點（黎明／工作室／補打卡），班表欄顯示班表應在的地點；打卡地點和班表不同時用紅字標「⚠ 地點和班表不同」
  2026-12-02-04  02:10  加班審核：兼職下班晚於班表超過 10 分鐘也列入，系統算出欄分開顯示「原時薪」與「加班」；核准分鐘數少於算出的，先扣加班的部分；只有加班的部分要員工選補休／加班費
@@ -1500,9 +1501,17 @@
     fn();
   }
 
+  // 2027-01 起的「產生草稿」「重新計算此人」改走 Supabase（admin 小程式）；錯誤轉成 { ok:false, error } 和 Apps Script 回傳一致
+  function isNewPayroll() { return $('prMonth').value >= '2027-01'; }
+  function newPayroll(action, data) {
+    return adminFn(action, data).catch(function (e) { return { ok: false, error: e.message }; });
+  }
+
   function slipAction(action, s, okText) {
     hide($('prError'));
-    authed(action, { data: { payslip_id: s.payslip_id } })
+    (action === 'payslip_regenerate' && isNewPayroll()
+      ? newPayroll('payslipRegenerate', { payslip_id: s.payslip_id })
+      : authed(action, { data: { payslip_id: s.payslip_id } }))
       .then(function (res) {
         if (!res.ok) { showErr('prError', res.error || '操作失敗'); loadPayroll(true); return; }
         return loadPayroll(true).then(function () { var m = $('prMsg'); m.textContent = okText; show(m); });
@@ -1604,7 +1613,9 @@
     var old = btn.textContent;
     btn.textContent = '計算中…';
     hide($('prError')); hide($('prMsg'));
-    authed('payroll_generate', { month: $('prMonth').value, force: !!force })
+    (isNewPayroll()
+      ? newPayroll('payrollGenerate', { month: $('prMonth').value, force: !!force })
+      : authed('payroll_generate', { month: $('prMonth').value, force: !!force }))
       .then(function (res) {
         btn.textContent = old; btn.disabled = false;
         if (res.needForce) {
@@ -1916,6 +1927,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-03-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-03-02</div>
 </body>
 </html>
