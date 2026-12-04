@@ -2,6 +2,7 @@
 <!--
 ===== 版本紀錄（最新在最上面）=====
 檔名：ledger.html（負責人手機記帳）｜放在 GitHub Pages：mountaintown-admin
+2026-12-05-02  04:00  減少選單：常用品名按鈕（一按帶入分類與付款）、打字時先出現固定支出快捷（例如「電費」→黎明／工作室／3F）、分類自動帶入只顯示一行（要改才展開，常用分類用按鈕）、帳戶／卡片改成按鈕
 2026-12-05-01  02:40  第一版：公司帳／個人帳記帳、依過去紀錄自動帶入分類與付款、最近 30 天明細、修改與作廢；用 Google 登入，通行證 30 天只存在這支手機
 ====================================
 -->
@@ -17,7 +18,7 @@
 <title>貓燙記帳</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
-  :root { --brand:#BE5A34; --soft:#f6e6df; --bg:#f6f3f0; --card:#fff; --text:#2b2420; --muted:#8a7f78; --line:#e6dfd9; --danger:#b3261e; --ok:#2e7d4f; --warn:#8a6100; }
+  :root { --brand:#BE5A34; --soft:#f6e6df; --bg:#f6f3f0; --card:#fff; --text:#2b2420; --muted:#8a7f78; --line:#e6dfd9; --danger:#b3261e; --ok:#2e7d4f; --warn:#8a6100; --blue:#3a5a8c; --bluesoft:#e9eef7; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif; background:var(--bg); color:var(--text); font-size:16px; padding-bottom:env(safe-area-inset-bottom); }
   header { background:var(--brand); color:#fff; padding:calc(12px + env(safe-area-inset-top)) 16px 12px; display:flex; justify-content:space-between; align-items:center; }
@@ -25,28 +26,41 @@
   header button { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.6); border-radius:8px; padding:4px 10px; font-size:13px; }
   main { max-width:560px; margin:0 auto; padding:14px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; }
-  label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+  label, .lbl { display:block; font-size:13px; color:var(--muted); margin:12px 0 6px; }
   input, select { width:100%; font-size:17px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--text); }
   input:focus, select:focus { outline:2px solid var(--soft); border-color:var(--brand); }
   #amount { font-size:28px; font-weight:600; text-align:right; }
-  .row { display:flex; gap:8px; }
+  .row { display:flex; gap:8px; align-items:center; }
   .row > * { flex:1; }
   .seg { display:flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
   .seg button { flex:1; border:0; background:#fff; padding:10px 4px; font-size:15px; color:var(--text); }
   .seg button + button { border-left:1px solid var(--line); }
   .seg button.on { background:var(--brand); color:#fff; font-weight:600; }
-  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
-  .chip { border:1px solid var(--line); background:#fff; border-radius:16px; padding:6px 10px; font-size:13px; text-align:left; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { border:1px solid var(--line); background:#fff; border-radius:18px; padding:7px 12px; font-size:14px; color:var(--text); text-align:left; }
   .chip.on { border-color:var(--brand); background:var(--soft); }
+  .chip.preset { border-color:var(--brand); color:var(--brand); }
+  .chip small { color:var(--muted); font-size:12px; }
+  .grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; }
+  .grid .chip { border-radius:10px; text-align:center; padding:10px 6px; }
   .hint { font-size:13px; color:var(--muted); margin-top:6px; }
   .hint.warn { color:var(--warn); }
-  .btn { width:100%; border:0; border-radius:12px; background:var(--brand); color:#fff; font-size:18px; font-weight:600; padding:14px; margin-top:14px; }
+  .summary { display:flex; justify-content:space-between; align-items:center; gap:8px; background:var(--bg); border-radius:10px; padding:10px 12px; margin-top:12px; }
+  .summary .what { font-size:15px; }
+  .summary .what b { font-weight:600; }
+  .summary button { border:1px solid var(--line); background:#fff; border-radius:8px; padding:6px 10px; font-size:14px; flex:0 0 auto; }
+  .summary.need { background:#fff8e6; color:var(--warn); }
+  .tag { display:inline-block; font-size:11px; border-radius:4px; padding:1px 5px; margin-right:4px; vertical-align:1px; }
+  .tag.c { background:var(--soft); color:var(--brand); }
+  .tag.p { background:var(--bluesoft); color:var(--blue); }
+  .btn { width:100%; border:0; border-radius:12px; background:var(--brand); color:#fff; font-size:18px; font-weight:600; padding:14px; margin-top:16px; }
   .btn.secondary { background:#fff; color:var(--text); border:1px solid var(--line); font-size:15px; font-weight:400; padding:10px; margin-top:8px; }
   .btn.danger { background:#fff; color:var(--danger); border:1px solid var(--danger); font-size:15px; font-weight:400; padding:10px; margin-top:8px; }
   .msg { border-radius:10px; padding:10px 12px; margin-bottom:12px; font-size:15px; }
   .msg.ok { background:#e8f3ec; color:var(--ok); }
   .msg.err { background:#fbeaea; color:var(--danger); }
   .hidden { display:none !important; }
+  details summary { cursor:pointer; color:var(--muted); font-size:14px; margin-top:10px; }
   .list .item { display:flex; justify-content:space-between; gap:8px; padding:10px 2px; border-bottom:1px solid var(--line); }
   .list .item:last-child { border-bottom:0; }
   .list .t { font-size:15px; }
@@ -54,15 +68,11 @@
   .list .a { font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; }
   .list .a.in { color:var(--ok); }
   .day { font-size:13px; color:var(--muted); margin:12px 0 2px; font-weight:600; }
-  .tag { display:inline-block; font-size:11px; border-radius:4px; padding:1px 5px; margin-right:4px; }
-  .tag.c { background:var(--soft); color:var(--brand); }
-  .tag.p { background:#e9eef7; color:#3a5a8c; }
-  details summary { cursor:pointer; color:var(--muted); font-size:14px; margin-top:10px; }
   #login { text-align:center; padding:40px 10px; }
 </style>
 </head>
 <body>
-<header><h1 id="title">貓燙記帳</h1><button id="logout" class="hidden">登出</button></header>
+<header><h1>貓燙記帳</h1><button id="logout" class="hidden">登出</button></header>
 <main>
   <div id="login" class="card hidden">
     <p>用 Google 帳號登入（只有負責人可以使用）。</p>
@@ -72,42 +82,54 @@
 
   <div id="app" class="hidden">
     <div id="msg" class="msg hidden"></div>
-    <div class="card" id="formCard">
-      <div class="seg" id="bookSeg"><button data-v="company" class="on">公司帳</button><button data-v="personal">個人帳</button></div>
-      <div class="row" style="margin-top:10px">
-        <div class="seg" id="dirSeg"><button data-v="expense" class="on">支出</button><button data-v="income">收入</button></div>
-        <input type="date" id="date">
+    <div class="card">
+      <div id="quickBox">
+        <span class="lbl" style="margin-top:0">常用（一按就帶入分類和付款）</span>
+        <div class="chips" id="quick"></div>
       </div>
 
       <label for="item">品名／店家</label>
-      <input id="item" autocomplete="off" placeholder="例如：家樂福、牛奶、店租">
-      <div class="chips" id="sugg"></div>
-      <div class="hint" id="suggHint"></div>
+      <input id="item" autocomplete="off" placeholder="例如：家樂福、牛奶、電費">
+      <div class="chips" id="sugg" style="margin-top:8px"></div>
 
       <label for="amount">金額</label>
       <input id="amount" inputmode="numeric" pattern="[0-9]*" placeholder="0">
 
-      <div id="coFields">
-        <label>公司科目</label>
-        <select id="account"></select>
-        <label>子類（可不選）</label>
-        <select id="sub"></select>
-      </div>
-      <div id="peFields" class="hidden">
-        <label>個人分類</label>
-        <div class="row"><select id="cat1"></select><select id="cat2"></select></div>
+      <!-- 分類：自動帶入時只顯示一行 -->
+      <div class="summary need" id="clsSummary"><div class="what" id="clsText">輸入品名後自動帶入分類</div><button id="clsEdit" type="button">選分類</button></div>
+      <div id="clsPicker" class="hidden">
+        <div class="row" style="margin-top:10px">
+          <div class="seg" id="bookSeg"><button data-v="company">公司帳</button><button data-v="personal">個人帳</button></div>
+          <div class="seg" id="dirSeg" style="flex:0 0 120px"><button data-v="expense">支出</button><button data-v="income">收入</button></div>
+        </div>
+        <span class="lbl">常用分類</span>
+        <div class="grid" id="topCats"></div>
+        <details id="allCats">
+          <summary>其他分類（全部列表）</summary>
+          <div id="coFields">
+            <label>公司科目</label><select id="account"></select>
+            <label>子類（可不選）</label><select id="sub"></select>
+          </div>
+          <div id="peFields" class="hidden">
+            <label>個人分類</label>
+            <div class="row"><select id="cat1"></select><select id="cat2"></select></div>
+          </div>
+        </details>
       </div>
 
-      <label>支付方式</label>
+      <span class="lbl">支付方式</span>
       <div class="seg" id="pmSeg"><button data-v="現金">現金</button><button data-v="信用卡">信用卡</button><button data-v="轉帳">轉帳</button><button data-v="自動扣款">自動扣款</button></div>
-      <label>帳戶／卡片</label>
-      <select id="payAcct"></select>
-      <label>支付管道（用電子支付才選）</label>
-      <div class="seg" id="pcSeg"><button data-v="" class="on">無</button><button data-v="LINE Pay">LINE Pay</button><button data-v="街口">街口</button><button data-v="Apple Pay">Apple Pay</button></div>
+      <div class="grid" id="payBtns" style="margin-top:8px"></div>
+      <details id="pcBox">
+        <summary id="pcSum">用電子支付？（LINE Pay／街口／Apple Pay）</summary>
+        <div class="seg" id="pcSeg" style="margin-top:8px"><button data-v="">無</button><button data-v="LINE Pay">LINE Pay</button><button data-v="街口">街口</button><button data-v="Apple Pay">Apple Pay</button></div>
+      </details>
       <div class="hint" id="ownerHint"></div>
 
-      <label for="note">備註（可不填）</label>
-      <input id="note" autocomplete="off">
+      <div class="row" style="margin-top:4px">
+        <div><label for="date">日期</label><input type="date" id="date"></div>
+        <div><label for="note">備註（可不填）</label><input id="note" autocomplete="off"></div>
+      </div>
 
       <button class="btn" id="save">記一筆</button>
       <button class="btn secondary hidden" id="cancelEdit">取消修改</button>
@@ -115,13 +137,13 @@
     </div>
 
     <div class="card">
-      <div class="row" style="align-items:center"><strong>最近 30 天</strong><button class="btn secondary" id="reload" style="margin:0;flex:0 0 auto;width:auto;padding:6px 12px">重新整理</button></div>
+      <div class="row"><strong>最近 30 天</strong><button class="btn secondary" id="reload" style="margin:0;flex:0 0 auto;width:auto;padding:6px 12px">重新整理</button></div>
       <div class="hint">點一筆可以修改或作廢。</div>
       <div class="list" id="list"><div class="hint">載入中…</div></div>
     </div>
   </div>
 </main>
-<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-05-01</div>
+<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-05-02</div>
 
 <script>
 (function () {
@@ -136,8 +158,9 @@
   function money(v) { return Number(v).toLocaleString('zh-TW'); }
   function today() { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
 
-  var meta = null, editing = null, suggTimer = null, suggItems = [];
-  var state = { book: 'company', dir: 'expense', pm: '', pc: '' };
+  var meta = null, editing = null, suggTimer = null;
+  // 目前的分類與付款（畫面上的選單只是它的顯示）
+  var st = { book: 'company', dir: 'expense', account: '', sub: '', cat: '', pm: '', acct: '', pc: '', classified: false };
 
   function session() {
     try { var s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.token && s.expiresAt > Date.now()) return s; } catch (e) {}
@@ -163,12 +186,11 @@
   // ---------- 登入 ----------
   function showLogin() {
     hide($('app')); hide($('logout')); show($('login'));
-    function init() {
+    (function init() {
       if (!window.google || !google.accounts) return setTimeout(init, 200);
       google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: onCredential });
       google.accounts.id.renderButton($('gbtn'), { theme: 'outline', size: 'large', text: 'signin_with' });
-    }
-    init();
+    })();
   }
   function onCredential(resp) {
     fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'login', idToken: resp.credential, long: true }) })
@@ -181,189 +203,226 @@
   }
   $('logout').addEventListener('click', function () { localStorage.removeItem(KEY); showLogin(); });
 
-  // ---------- 選單 ----------
+  // ---------- 名稱 ----------
+  function find(list, f) { for (var i = 0; i < list.length; i++) if (f(list[i])) return list[i]; return null; }
+  function accName(code) { var a = find(meta.accounts, function (x) { return x.code === code; }); return a ? a.name : code; }
+  function subName(id) { var s = find(meta.subcategories, function (x) { return String(x.id) === String(id); }); return s ? s.name : ''; }
+  function cat(id) { return find(meta.categories, function (x) { return String(x.id) === String(id); }); }
+  function catName(id) { var c = cat(id); if (!c) return ''; var p = cat(c.parent_id); return (p ? p.name + '／' : '') + c.name; }
+  function payAcct(id) { return find(meta.payment_accounts, function (x) { return String(x.id) === String(id); }); }
+  function clsLabel(o) {
+    if (o.book === 'company') return accName(o.account_code) + (o.subcategory_id ? '／' + subName(o.subcategory_id) : '') + (o.entity_id === 'zhuanzhuan' ? '（轉轉）' : '');
+    return catName(o.category_id);
+  }
+  function tagHtml(book) { return '<span class="tag ' + (book === 'company' ? 'c' : 'p') + '">' + (book === 'company' ? '公司' : '個人') + '</span>'; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // ---------- 分類 ----------
+  function setCls(o, auto) {
+    st.book = o.book; st.dir = o.direction || 'expense';
+    st.account = o.account_code || ''; st.sub = o.subcategory_id ? String(o.subcategory_id) : ''; st.cat = o.category_id ? String(o.category_id) : '';
+    st.entity = o.entity_id || '';
+    st.classified = !!(st.book === 'company' ? st.account : st.cat);
+    renderCls(auto);
+  }
+  function renderCls(auto) {
+    var box = $('clsSummary');
+    if (st.classified) {
+      $('clsText').innerHTML = tagHtml(st.book) + (st.dir === 'income' ? '<b>收入・</b>' : '') + '<b>' + esc(clsLabel({ book: st.book, account_code: st.account, subcategory_id: st.sub, category_id: st.cat, entity_id: st.entity })) + '</b>' +
+        (auto ? '<div class="hint" style="margin:2px 0 0">' + esc(auto) + '</div>' : '');
+      $('clsEdit').textContent = '改'; box.classList.remove('need');
+    } else {
+      $('clsText').textContent = auto || '輸入品名後自動帶入分類';
+      $('clsEdit').textContent = '選分類'; box.classList.add('need');
+    }
+    seg('bookSeg', st.book); seg('dirSeg', st.dir);
+    $('coFields').classList.toggle('hidden', st.book !== 'company');
+    $('peFields').classList.toggle('hidden', st.book !== 'personal');
+    fillSelects(); renderTopCats(); ownerHint();
+  }
+  function renderTopCats() {
+    var box = $('topCats'); box.innerHTML = '';
+    meta.top_categories.filter(function (t) { return t.book === st.book && t.direction === st.dir; }).slice(0, 10).forEach(function (t) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'chip';
+      var on = st.book === 'company' ? (t.account_code === st.account && String(t.subcategory_id || '') === st.sub) : String(t.category_id) === st.cat;
+      if (on && st.classified) b.classList.add('on');
+      b.textContent = clsLabel(t);
+      b.addEventListener('click', function () { setCls({ book: t.book, direction: t.direction, account_code: t.account_code, subcategory_id: t.subcategory_id, category_id: t.category_id }); hide($('clsPicker')); });
+      box.appendChild(b);
+    });
+    if (!box.children.length) box.innerHTML = '<div class="hint">這一類還沒有常用分類，請從下面的全部列表選。</div>';
+  }
+  function opt(sel, value, text) { var o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o); }
+  function fillSelects() {
+    var a = $('account'); a.innerHTML = ''; opt(a, '', '請選科目');
+    var want = st.dir === 'income' ? /^(4|7)/ : /^(1|2|5|6|8|9)/;
+    meta.accounts.filter(function (x) { return want.test(x.code); }).forEach(function (x) { opt(a, x.code, x.name + '（' + x.code + '）'); });
+    a.value = st.account;
+    var s = $('sub'); s.innerHTML = ''; opt(s, '', '（不選）');
+    meta.subcategories.filter(function (x) { return x.account_code === st.account; }).forEach(function (x) { opt(s, x.id, x.name); });
+    s.value = st.sub;
+    var c = cat(st.cat), parent = c ? String(c.parent_id) : ($('cat1').value || '');
+    var c1 = $('cat1'); c1.innerHTML = ''; opt(c1, '', '大類');
+    meta.categories.filter(function (x) { return !x.parent_id && x.direction === st.dir; }).forEach(function (x) { opt(c1, x.id, x.name); });
+    c1.value = parent;
+    var c2 = $('cat2'); c2.innerHTML = ''; opt(c2, '', '小類');
+    meta.categories.filter(function (x) { return String(x.parent_id) === String(c1.value); }).forEach(function (x) { opt(c2, x.id, x.name); });
+    c2.value = st.cat;
+  }
+
+  // ---------- 付款 ----------
+  var KIND = { '現金': ['cash'], '信用卡': ['credit_card'], '轉帳': ['bank'], '自動扣款': ['bank', 'credit_card'] };
+  function setPay(pm, acct, pc) {
+    st.pm = pm || ''; st.acct = acct ? String(acct) : ''; st.pc = pc || '';
+    seg('pmSeg', st.pm); seg('pcSeg', st.pc);
+    $('pcSum').textContent = st.pc ? '電子支付：' + st.pc : '用電子支付？（LINE Pay／街口／Apple Pay）';
+    if (st.pc) $('pcBox').open = true;
+    var box = $('payBtns'); box.innerHTML = '';
+    var kinds = KIND[st.pm] || [];
+    var list = meta.payment_accounts.filter(function (a) { return kinds.indexOf(a.kind) >= 0; });
+    var main = list.filter(function (a) { return a.sort_order < 90 || String(a.id) === st.acct; });
+    var rare = list.filter(function (a) { return a.sort_order >= 90 && String(a.id) !== st.acct; });
+    if (list.length === 1 && !st.acct) st.acct = String(list[0].id);
+    main.forEach(function (a) { box.appendChild(payBtn(a)); });
+    if (rare.length) {
+      var more = document.createElement('button'); more.type = 'button'; more.className = 'chip'; more.textContent = '其他（少用）…';
+      more.addEventListener('click', function () { more.remove(); rare.forEach(function (a) { box.appendChild(payBtn(a)); }); });
+      box.appendChild(more);
+    }
+    ownerHint();
+  }
+  function payBtn(a) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'chip' + (String(a.id) === st.acct ? ' on' : '');
+    b.textContent = (a.owner === 'company' ? '【公司】' : '') + a.name;
+    b.addEventListener('click', function () { setPay(st.pm, a.id, st.pc); });
+    return b;
+  }
+  function ownerHint() {
+    var a = payAcct(st.acct);
+    $('ownerHint').textContent = st.book === 'company' && a && a.owner === 'owner' ? '公司的支出用您個人的帳戶或卡付款，會記為公司欠您（股東往來）。' : '';
+  }
+
   function seg(id, value, onPick) {
     var el = $(id);
     Array.prototype.forEach.call(el.children, function (b) { b.classList.toggle('on', b.dataset.v === value); });
-    if (onPick && !el.dataset.bound) {
-      el.dataset.bound = '1';
-      el.addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (b) onPick(b.dataset.v); });
-    }
+    if (onPick && !el.dataset.bound) { el.dataset.bound = '1'; el.addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (b) onPick(b.dataset.v); }); }
   }
-  function opt(sel, value, text) { var o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o); return o; }
 
-  function fillAccounts() {
-    var sel = $('account'); sel.innerHTML = '';
-    opt(sel, '', '請選科目');
-    var want = state.dir === 'income' ? /^(4|7)/ : /^(1|2|5|6|8|9)/;
-    meta.accounts.filter(function (a) { return want.test(a.code); }).forEach(function (a) { opt(sel, a.code, a.name + '（' + a.code + '）'); });
+  // ---------- 常用與建議 ----------
+  function applyItem(o, auto) {
+    setCls(o, auto);
+    if (o.payment_method) setPay(o.payment_method, o.payment_account_id, o.payment_channel);
   }
-  function fillSubs(code, keep) {
-    var sel = $('sub'); sel.innerHTML = '';
-    opt(sel, '', '（不選）');
-    meta.subcategories.filter(function (s) { return s.account_code === code; }).forEach(function (s) { opt(sel, s.id, s.name); });
-    if (keep) sel.value = keep;
-  }
-  function fillCat1() {
-    var sel = $('cat1'); sel.innerHTML = '';
-    opt(sel, '', '大類');
-    meta.categories.filter(function (c) { return !c.parent_id && (state.dir === 'income' ? c.direction === 'income' : c.direction === 'expense'); })
-      .forEach(function (c) { opt(sel, c.id, c.name); });
-    fillCat2('');
-  }
-  function fillCat2(parent, keep) {
-    var sel = $('cat2'); sel.innerHTML = '';
-    opt(sel, '', '小類');
-    meta.categories.filter(function (c) { return String(c.parent_id) === String(parent); }).forEach(function (c) { opt(sel, c.id, c.name); });
-    if (keep) sel.value = keep;
-  }
-  var KIND = { '現金': ['cash'], '信用卡': ['credit_card'], '轉帳': ['bank'], '自動扣款': ['bank', 'credit_card'] };
-  function fillPay(keep) {
-    var sel = $('payAcct'); sel.innerHTML = '';
-    opt(sel, '', state.pm ? '請選帳戶／卡片' : '先選支付方式');
-    var kinds = KIND[state.pm] || [];
-    meta.payment_accounts.filter(function (a) { return kinds.indexOf(a.kind) >= 0; }).forEach(function (a) {
-      var label = (a.owner === 'company' ? '【公司】' : '') + a.name + (a.sort_order >= 90 ? '（少用）' : '');
-      opt(sel, a.id, label);
+  function renderQuick() {
+    var box = $('quick'); box.innerHTML = '';
+    (meta.frequent || []).slice(0, 12).forEach(function (f) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'chip';
+      b.innerHTML = esc(f.description) + ' <small>' + (f.book === 'company' ? '公司' : '個人') + '</small>';
+      b.addEventListener('click', function () {
+        $('item').value = f.description; $('sugg').innerHTML = '';
+        applyItem(f, '常用品名，依過去紀錄帶入');
+        $('amount').focus();
+      });
+      box.appendChild(b);
     });
-    if (keep) sel.value = String(keep);
-    ownerHint();
-  }
-  function ownerHint() {
-    var a = meta.payment_accounts.filter(function (x) { return String(x.id) === $('payAcct').value; })[0];
-    $('ownerHint').textContent = state.book === 'company' && a && a.owner === 'owner' ? '公司的支出用您個人的帳戶或卡付款，會記為公司欠您（股東往來）。' : '';
-  }
-
-  function setBook(v) {
-    state.book = v; seg('bookSeg', v);
-    $('coFields').classList.toggle('hidden', v !== 'company');
-    $('peFields').classList.toggle('hidden', v !== 'personal');
-    ownerHint();
-  }
-  function setDir(v) { state.dir = v; seg('dirSeg', v); fillAccounts(); fillSubs(''); fillCat1(); }
-  function setPm(v, keepAcct) { state.pm = v; seg('pmSeg', v); fillPay(keepAcct); }
-  function setPc(v) { state.pc = v; seg('pcSeg', v); }
-
-  // ---------- 建議 ----------
-  function catName(id) { var c = meta.categories.filter(function (x) { return x.id === id; })[0]; if (!c) return ''; var p = meta.categories.filter(function (x) { return x.id === c.parent_id; })[0]; return (p ? p.name + '／' : '') + c.name; }
-  function accName(code) { var a = meta.accounts.filter(function (x) { return x.code === code; })[0]; return a ? a.name : code; }
-  function subName(id) { var s = meta.subcategories.filter(function (x) { return x.id === id; })[0]; return s ? s.name : ''; }
-  function payName(id) { var a = meta.payment_accounts.filter(function (x) { return x.id === id; })[0]; return a ? a.name : ''; }
-
-  function applySugg(s) {
-    setBook(s.book);
-    if (s.direction !== state.dir) setDir(s.direction);
-    if (s.book === 'company') { $('account').value = s.account_code; fillSubs(s.account_code, s.subcategory_id); }
-    else {
-      var c = meta.categories.filter(function (x) { return x.id === s.category_id; })[0];
-      if (c) { $('cat1').value = c.parent_id; fillCat2(c.parent_id, c.id); }
-    }
-    if (s.payment_method) { setPm(s.payment_method, s.payment_account_id); setPc(s.payment_channel || ''); }
-    Array.prototype.forEach.call($('sugg').children, function (b, i) { b.classList.toggle('on', suggItems[i] === s); });
+    $('quickBox').classList.toggle('hidden', !box.children.length);
   }
   function suggest() {
     var q = $('item').value.trim();
-    if (!q || editing) { $('sugg').innerHTML = ''; $('suggHint').textContent = ''; return; }
+    $('quickBox').classList.toggle('hidden', !!q || !$('quick').children.length);
+    if (!q || editing) { $('sugg').innerHTML = ''; return; }
     call('suggest', { q: q }).then(function (res) {
       if ($('item').value.trim() !== q) return;
-      suggItems = res.items || [];
       var box = $('sugg'); box.innerHTML = '';
-      suggItems.forEach(function (s) {
-        var b = document.createElement('button'); b.type = 'button'; b.className = 'chip';
-        b.textContent = (s.book === 'company' ? '公司・' + accName(s.account_code) + (s.subcategory_id ? '／' + subName(s.subcategory_id) : '') + (s.entity_id === 'zhuanzhuan' ? '（轉轉）' : '')
-          : '個人・' + catName(s.category_id)) + '　' + s.times + ' 次' + (s.payment_account_id ? '・' + payName(s.payment_account_id) : '');
-        b.addEventListener('click', function () { applySugg(s); });
+      var presets = res.presets || [], items = res.items || [];
+      presets.forEach(function (p) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'chip preset';
+        b.innerHTML = esc(p.name) + ' <small>' + (p.book === 'company' ? '公司' : '個人') + '</small>';
+        b.addEventListener('click', function () {
+          $('item').value = p.name;
+          var hist = find(items, function (x) { return x.book === p.book && x.account_code === p.account_code && String(x.subcategory_id || '') === String(p.subcategory_id || '') && String(x.category_id || '') === String(p.category_id || ''); });
+          applyItem({ book: p.book, direction: p.direction, account_code: p.account_code, subcategory_id: p.subcategory_id, category_id: p.category_id, entity_id: p.entity_id,
+            payment_method: hist && hist.payment_method, payment_account_id: hist && hist.payment_account_id, payment_channel: hist && hist.payment_channel }, '固定支出：' + p.name + (p.note ? '（' + p.note + '）' : ''));
+          markOn(b);
+        });
         box.appendChild(b);
       });
-      var h = $('suggHint');
-      if (!suggItems.length) { h.textContent = '過去沒有這個品名，請自己選帳別和分類。'; h.className = 'hint warn'; }
-      else if (suggItems[0].exact && suggItems[0].times >= 2) { applySugg(suggItems[0]); h.textContent = '已依過去紀錄帶入（上次 ' + money(suggItems[0].last_amount) + '），不對可以改。'; h.className = 'hint'; }
-      else { h.textContent = '找到相似的品名，請點一個或自己選。'; h.className = 'hint warn'; }
+      items.forEach(function (s, i) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'chip';
+        b.innerHTML = tagHtml(s.book) + esc(clsLabel(s)) + ' <small>' + s.times + ' 次</small>';
+        b.addEventListener('click', function () { applyItem(s, '依過去紀錄帶入'); markOn(b); });
+        box.appendChild(b);
+        if (i === 0 && !presets.length && s.exact && s.times >= 2) { applyItem(s, '依過去 ' + s.times + ' 筆帶入（上次 ' + money(s.last_amount) + '）'); markOn(b); }
+      });
+      if (!presets.length && !items.length) { st.classified = false; renderCls('過去沒有這個品名，請選分類'); }
+      else if (!presets.length && !(items[0].exact && items[0].times >= 2) && !st.classified) renderCls('請點上面一個分類，或自己選');
     }).catch(function () {});
   }
-  $('item').addEventListener('input', function () { clearTimeout(suggTimer); suggTimer = setTimeout(suggest, 350); });
+  function markOn(btn) { Array.prototype.forEach.call($('sugg').children, function (b) { b.classList.toggle('on', b === btn); }); }
+  $('item').addEventListener('input', function () { clearTimeout(suggTimer); suggTimer = setTimeout(suggest, 300); });
 
   // ---------- 存檔 ----------
-  function resetForm(keepPay) {
+  function resetForm() {
     editing = null;
-    $('item').value = ''; $('amount').value = ''; $('note').value = '';
-    $('sugg').innerHTML = ''; $('suggHint').textContent = '';
+    $('item').value = ''; $('amount').value = ''; $('note').value = ''; $('sugg').innerHTML = '';
+    st.classified = false; st.account = ''; st.sub = ''; st.cat = ''; st.entity = '';
+    renderCls(); hide($('clsPicker'));
     $('save').textContent = '記一筆'; hide($('cancelEdit')); hide($('voidBtn'));
-    if (!keepPay) { setPm(''); setPc(''); }
-  }
-  function collect() {
-    var e = { book: state.book, direction: state.dir, entry_date: $('date').value, description: $('item').value.trim(),
-      amount: $('amount').value.replace(/[^\d]/g, ''), payment_method: state.pm, payment_channel: state.pc,
-      payment_account_id: $('payAcct').value, note: $('note').value.trim() };
-    if (state.book === 'company') { e.account_code = $('account').value; e.subcategory_id = $('sub').value; }
-    else e.category_id = $('cat2').value;
-    if (editing) e.id = editing.id;
-    return e;
+    $('quickBox').classList.toggle('hidden', !$('quick').children.length);
   }
   $('save').addEventListener('click', function () {
-    var e = collect();
-    if (!e.amount || Number(e.amount) <= 0) return msg('請輸入金額');
+    var e = { book: st.book, direction: st.dir, entry_date: $('date').value, description: $('item').value.trim(),
+      amount: $('amount').value.replace(/[^\d]/g, ''), payment_method: st.pm, payment_channel: st.pc, payment_account_id: st.acct,
+      note: $('note').value.trim(), account_code: st.account, subcategory_id: st.sub, category_id: st.cat, entity_id: st.entity };
+    if (editing) e.id = editing.id;
     if (!e.description) return msg('請輸入品名');
-    if (e.book === 'company' && !e.account_code) return msg('請選公司科目');
-    if (e.book === 'personal' && !e.category_id) return msg('請選個人分類（大類和小類）');
+    if (!e.amount || Number(e.amount) <= 0) return msg('請輸入金額');
+    if (!st.classified) { show($('clsPicker')); return msg('請選分類'); }
     if (!e.payment_method || !e.payment_account_id) return msg('請選支付方式和帳戶／卡片');
-    if (editing && editing.book !== e.book) return msg('修改時不能換帳別；請作廢後重記');
+    if (editing && editing.book !== e.book) return msg('修改時不能換公司帳／個人帳；請作廢後重記');
     $('save').disabled = true;
     call('entry_save', { entry: e }).then(function () {
       try { localStorage.setItem(LAST_PAY, JSON.stringify({ pm: e.payment_method, pc: e.payment_channel, acct: e.payment_account_id })); } catch (x) {}
       msg((editing ? '已修改：' : '已記：') + e.description + ' ' + money(e.amount), true);
-      resetForm(true); loadList();
+      resetForm(); loadList();
     }).catch(function (err) { msg(err.message); }).then(function () { $('save').disabled = false; });
   });
-  $('cancelEdit').addEventListener('click', function () { resetForm(false); });
+  $('cancelEdit').addEventListener('click', resetForm);
   $('voidBtn').addEventListener('click', function () {
     if (!editing || !confirm('作廢「' + editing.description + ' ' + money(editing.amount) + '」？')) return;
-    call('entry_void', { book: editing.book, id: editing.id }).then(function () { msg('已作廢', true); resetForm(false); loadList(); })
+    call('entry_void', { book: editing.book, id: editing.id }).then(function () { msg('已作廢', true); resetForm(); loadList(); })
       .catch(function (err) { msg(err.message); });
   });
-
   function edit(x) {
     editing = x;
-    setBook(x.book); setDir(x.direction);
-    $('date').value = x.entry_date;
-    var desc = x.description || '';
-    if (x.book === 'personal') { var m = desc.match(/^(.*?)（(.*)）$/); if (m) { desc = m[1]; $('note').value = m[2]; } else $('note').value = ''; }
-    else $('note').value = x.note || '';
-    $('item').value = desc; $('amount').value = x.amount;
-    if (x.book === 'company') { $('account').value = x.account_code; fillSubs(x.account_code, x.subcategory_id); }
-    else { var c = meta.categories.filter(function (y) { return y.id === x.category_id; })[0]; if (c) { $('cat1').value = c.parent_id; fillCat2(c.parent_id, c.id); } }
-    setPm(x.payment_method || '', x.payment_account_id); setPc(x.payment_channel || '');
-    $('sugg').innerHTML = ''; $('suggHint').textContent = '修改中：' + x.entry_date + ' ' + x.description;
+    var desc = x.description || '', note = x.note || '';
+    if (x.book === 'personal') { var m = desc.match(/^(.*?)（(.*)）$/); if (m) { desc = m[1]; note = m[2]; } }
+    $('item').value = desc; $('note').value = note; $('amount').value = x.amount; $('date').value = x.entry_date;
+    $('sugg').innerHTML = ''; hide($('quickBox'));
+    setCls(x, '修改中：' + x.entry_date);
+    setPay(x.payment_method || '', x.payment_account_id, x.payment_channel || '');
     $('save').textContent = '儲存修改'; show($('cancelEdit')); show($('voidBtn'));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   // ---------- 最近 30 天 ----------
   function loadList() {
-    var to = today(), d = new Date(); d.setDate(d.getDate() - 30);
-    var from = d.toISOString().slice(0, 10);
-    call('entries', { from: from, to: to }).then(function (res) {
+    var d = new Date(); d.setDate(d.getDate() - 30);
+    call('entries', { from: d.toISOString().slice(0, 10), to: today() }).then(function (res) {
       var box = $('list'); box.innerHTML = '';
       if (!res.entries.length) { box.innerHTML = '<div class="hint">最近 30 天沒有帳。</div>'; return; }
       var last = '';
       res.entries.slice(0, 200).forEach(function (x) {
         if (x.entry_date !== last) { last = x.entry_date; var h = document.createElement('div'); h.className = 'day'; h.textContent = x.entry_date.slice(5).replace('-', '/'); box.appendChild(h); }
         var it = document.createElement('div'); it.className = 'item';
-        var l = document.createElement('div');
-        var t = document.createElement('div'); t.className = 't';
-        var tag = document.createElement('span'); tag.className = 'tag ' + (x.book === 'company' ? 'c' : 'p'); tag.textContent = x.book === 'company' ? '公司' : '個人';
-        t.appendChild(tag); t.appendChild(document.createTextNode(x.description || ''));
-        var s = document.createElement('div'); s.className = 's';
-        s.textContent = (x.book === 'company' ? (x.account_name || '') + (x.sub_name ? '／' + x.sub_name : '') : (x.category_name || '')) +
-          (x.payment_account_name ? '・' + x.payment_account_name : (x.source === 'import' || x.source === 'manual' && !x.payment_method ? '' : ''));
-        l.appendChild(t); l.appendChild(s);
-        var a = document.createElement('div'); a.className = 'a' + (x.direction === 'income' ? ' in' : '');
-        a.textContent = (x.direction === 'income' ? '+' : '') + money(x.amount);
-        it.appendChild(l); it.appendChild(a);
+        it.innerHTML = '<div><div class="t">' + tagHtml(x.book) + esc(x.description) + '</div><div class="s">' +
+          esc(x.book === 'company' ? (x.account_name || '') + (x.sub_name ? '／' + x.sub_name : '') : (x.category_name || '')) +
+          (x.payment_account_name ? '・' + esc(x.payment_account_name) : '') + '</div></div><div class="a' + (x.direction === 'income' ? ' in' : '') + '">' +
+          (x.direction === 'income' ? '+' : '') + money(x.amount) + '</div>';
         it.addEventListener('click', function () { edit(x); });
         box.appendChild(it);
       });
-    }).catch(function (e) { $('list').innerHTML = '<div class="hint">' + e.message + '</div>'; });
+    }).catch(function (e) { $('list').innerHTML = '<div class="hint">' + esc(e.message) + '</div>'; });
   }
   $('reload').addEventListener('click', loadList);
 
@@ -373,15 +432,17 @@
     $('date').value = today();
     call('ledger_meta').then(function (res) {
       meta = res;
-      seg('bookSeg', 'company', function (v) { if (!editing || editing.book === v) setBook(v); });
-      seg('dirSeg', 'expense', setDir);
-      seg('pmSeg', '', function (v) { setPm(v); });
-      seg('pcSeg', '', setPc);
-      $('account').addEventListener('change', function () { fillSubs($('account').value); });
-      $('cat1').addEventListener('change', function () { fillCat2($('cat1').value); });
-      $('payAcct').addEventListener('change', ownerHint);
-      setBook('company'); setDir('expense');
-      try { var lp = JSON.parse(localStorage.getItem(LAST_PAY) || 'null'); if (lp) { setPm(lp.pm, lp.acct); setPc(lp.pc || ''); } else setPm(''); } catch (e) { setPm(''); }
+      seg('bookSeg', 'company', function (v) { if (editing && editing.book !== v) return; st.book = v; st.classified = false; st.account = st.sub = st.cat = ''; renderCls('請選分類'); });
+      seg('dirSeg', 'expense', function (v) { st.dir = v; st.classified = false; st.account = st.sub = st.cat = ''; renderCls('請選分類'); });
+      seg('pmSeg', '', function (v) { setPay(v, '', st.pc); });
+      seg('pcSeg', '', function (v) { setPay(st.pm, st.acct, v); });
+      $('clsEdit').addEventListener('click', function () { $('clsPicker').classList.toggle('hidden'); });
+      $('account').addEventListener('change', function () { st.account = $('account').value; st.sub = ''; st.classified = !!st.account; renderCls(); });
+      $('sub').addEventListener('change', function () { st.sub = $('sub').value; renderCls(); });
+      $('cat1').addEventListener('change', function () { st.cat = ''; st.classified = false; fillSelects(); });
+      $('cat2').addEventListener('change', function () { st.cat = $('cat2').value; st.classified = !!st.cat; renderCls(); });
+      renderQuick(); renderCls();
+      try { var lp = JSON.parse(localStorage.getItem(LAST_PAY) || 'null'); if (lp) setPay(lp.pm, lp.acct, lp.pc); else setPay(''); } catch (e) { setPay(''); }
       loadList();
     }).catch(function (e) { msg(e.message); });
   }
