@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-04-02  23:25  帳務月報：人事占比改為占未稅營收
  2026-12-04-01  23:40  帳務分頁的月報改為損益表：本月／上月／去年同月三欄（營收、生豆與原料、毛利、人事與占比、店租、營運費用明細、非經常性支出、營業利益、其他收入、稅後利益）、現金面提醒、近 12 個月走勢（後端 acct-api 2026-12-04-01 的 pnl）
  2026-12-03-02  15:40  薪資：選 2027 年 1 月起的月份，「產生草稿」「重新計算此人」改由 Supabase 新系統計算（雲端小程式 admin：payrollGenerate／payslipRegenerate，只有負責人）；2026 年的月份照舊走 Apps Script；其他按鈕不變
  2026-12-03-01  14:40  上方選單加「員工端 LIFF ↗」連結（開新分頁到 LIFF，電腦瀏覽器用 LINE 登入，約 30 天內不用再登入）
@@ -1789,7 +1790,7 @@
     row('其他原料', function (x) { return x.other_raw; }, { indent: true });
     row('毛利', function (x) { return x.gross_profit; }, { bold: true });
     row('人事成本（計入 40% 目標）', function (x) { return x.labor; }, { indent: true });
-    row('人事占營業額（含稅）', function (x) { return x.labor_pct; }, { indent: true, pct: true, warn: function (x) { return x.labor_pct > 0.4; } });
+    row('人事占未稅營收', function (x) { return x.labor_pct; }, { indent: true, pct: true, warn: function (x) { return x.labor_pct > 0.4; } });
     row('店租', function (x) { return x.rent; }, { indent: true, mark: function (x) { return x.rent_estimated; } });
     var opexTr = row('營運費用 ▸', function (x) { return x.opex; }, { indent: true });
     row('非經常性支出（設備等）', function (x) { return x.nonrecurring; }, { indent: true });
@@ -1843,7 +1844,7 @@
       var wrap = document.createElement('div'); wrap.className = 'table-wrap';
       var t2 = document.createElement('table');
       var hr = document.createElement('tr');
-      ['月份', '營業額（含稅）', '營業利益', '人事占比'].forEach(function (x, i) { var th = document.createElement('th'); th.textContent = x; if (i) th.className = 'num'; hr.appendChild(th); });
+      ['月份', '營業額（含稅）', '營業利益', '人事占未稅營收'].forEach(function (x, i) { var th = document.createElement('th'); th.textContent = x; if (i) th.className = 'num'; hr.appendChild(th); });
       var th2 = document.createElement('thead'); th2.appendChild(hr); t2.appendChild(th2);
       var b2 = document.createElement('tbody');
       r.trend.slice().reverse().forEach(function (m) {
@@ -2014,6 +2015,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-04-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-04-02</div>
 </body>
 </html>
