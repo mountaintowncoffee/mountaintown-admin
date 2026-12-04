@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-04-01  23:05  新增「改菜單」：輸入目前員工的密碼後可新增、修改（名稱、說明、分類、排序、規格價格、上下架）、
+                       刪除品項；離開改菜單、切換人員或 10 分鐘沒操作就要重新輸入密碼；每次修改都記錄是誰改的。
  2026-12-01-02  17:55  核可說明改成「負責人或公司帳號」都可以（後端已開放公司信箱核可）。
  2026-12-01-01  18:40  新建：櫃檯裝置核可（負責人 Google 登入一次）、選員工＋4 位數密碼、切換人員、改密碼
                        （密碼還是 0000 會提醒改）、品項與加選項目 Sold Out／恢復（記錄員工）。
@@ -76,10 +78,25 @@
   .box .acts { display:flex; gap:10px; justify-content:flex-end; margin-top:4px; }
   .box .primary { background:var(--ink); color:#fff; border-color:var(--ink); }
   .box .e { color:var(--out); font-size:14px; min-height:18px; }
+  .mode { display:flex; gap:6px; padding:0 4px 12px; }
+  .mode button { flex:1; min-height:44px; border-radius:10px; border:1px solid #6B645B; background:transparent; color:var(--bg); font-size:15px; }
+  .mode button.on { background:var(--brand); border-color:var(--brand); font-weight:700; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--muted); margin-left:6px; font-weight:400; }
+  .row.hid .nm { color:#9a9188; }
+  .edbtn { min-width:96px; min-height:48px; border-radius:10px; border:1px solid #B9B1A6; background:#fff; font-size:16px; }
+  .editor { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:flex-start; justify-content:center; z-index:20; padding:24px 14px; overflow:auto; }
+  .editor .box { width:680px; }
+  .editor .box input:not([type=checkbox]), .editor .box select { font-size:16px; letter-spacing:0; padding:10px 12px; border-radius:10px; border:1px solid var(--line); width:100%; font-family:inherit; color:var(--ink); background:#fff; }
+  .g2 { display:grid; grid-template-columns:1fr 1fr; gap:10px 12px; }
+  .vrow { display:grid; grid-template-columns:1fr 110px 64px 64px 44px; gap:8px; align-items:center; margin-bottom:8px; font-size:13px; color:var(--muted); }
+  .vrow input[type=checkbox], .chk input { width:22px; height:22px; }
+  .chk { flex-direction:row !important; align-items:center; gap:10px; color:var(--ink) !important; font-size:16px !important; }
+  .btn.del { color:var(--out); border-color:#E1B7A7; }
+  .editbar { padding:10px 16px; border-radius:10px; background:#E4EFE8; color:var(--ok); display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:12px 20px; border-radius:12px; font-size:15px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:30; }
   #toast.show { opacity:1; }
   .ver { position:fixed; right:8px; bottom:4px; font-size:11px; color:#9a9188; }
-  @media (max-width:760px) { .main { flex-direction:column; } aside { width:auto; flex-direction:row; flex-wrap:wrap; } aside .t, aside .note { display:none; } .staff { grid-template-columns:repeat(2, minmax(0,1fr)); } .dark { padding:28px 20px; } }
+  @media (max-width:760px) { .g2 { grid-template-columns:1fr; } .vrow { grid-template-columns:1fr 80px 48px 48px 40px; } .main { flex-direction:column; } aside { width:auto; flex-direction:row; flex-wrap:wrap; } aside .t, aside .note { display:none; } .staff { grid-template-columns:repeat(2, minmax(0,1fr)); } .dark { padding:28px 20px; } }
 </style>
 </head>
 <body>
@@ -117,9 +134,9 @@
 <!-- 3. Sold Out 管理 -->
 <section id="sMain" class="main hide">
   <aside>
-    <div class="t">Sold Out 管理</div>
+    <div class="mode"><button id="mSold" onclick="setMode('sold')">Sold Out</button><button id="mEdit" onclick="setMode('edit')">改菜單</button></div>
     <div id="cats" style="display:contents"></div>
-    <div class="note">標成 Sold Out 後會一直停售，要再點一次才會恢復供應。客人的菜單會在 30 秒內更新。</div>
+    <div class="note" id="sideNote"></div>
   </aside>
   <div class="content">
     <div id="pinBanner" class="banner hide">
@@ -133,6 +150,7 @@
         <button class="btn" onclick="switchUser()">切換人員</button>
       </div>
     </div>
+    <div id="editBar" class="editbar hide"></div>
     <div id="rows" class="rows"></div>
   </div>
 </section>
@@ -149,14 +167,29 @@
   </div>
 </div>
 
+<!-- 進入改菜單：輸入密碼 -->
+<div id="mUnlock" class="modal hide">
+  <div class="box">
+    <h3>改菜單</h3>
+    <div style="font-size:15px">請 <strong id="unWho"></strong> 輸入自己的密碼。修改會記錄在你的名下；如果是別人要改，請先按「切換人員」。</div>
+    <label>密碼<input id="unPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+    <div id="unErr" class="e"></div>
+    <div class="acts"><button class="btn" onclick="cancelUnlock()">取消</button><button class="btn primary" onclick="doUnlock()">進入</button></div>
+  </div>
+</div>
+
+<!-- 品項編輯 -->
+<div id="mItem" class="editor hide"><div class="box" id="itemBox"></div></div>
+
 <div id="toast"></div>
-<div class="ver">櫃檯版本 2026-12-01-02</div>
+<div class="ver">櫃檯版本 2026-12-04-01</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
 var GOOGLE_CLIENT_ID = '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com';
 var DKEY = 'mt_counter_device', OKEY = 'mt_counter_op';
 var deviceToken = null, op = null, staffList = [], pickEmp = null, pin = '', data = null, catIdx = 0, busy = false;
+var mode = 'sold', editToken = null, edata = null, ecat = 0, editing = null, lastAct = 0, EDIT_MIN = 10;
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -167,12 +200,14 @@ function show(id) { ['sApprove', 'sLogin', 'sMain'].forEach(function (s) { $(s).
 function hm(t) { if (!t) return ''; var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
 
 function api(action, extra) {
-  var body = Object.assign({ action: action, deviceToken: deviceToken, opToken: op && op.token }, extra || {});
+  var body = Object.assign({ action: action, deviceToken: deviceToken, opToken: op && op.token, editToken: editToken }, extra || {});
   return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body) })
     .then(function (r) { return r.json(); })
     .then(function (r) {
       if (r.code === 'DEVICE') { deviceToken = null; store(DKEY, null); op = null; store(OKEY, null); toApprove(); throw new Error(r.error); }
-      if (r.code === 'OP') { op = null; store(OKEY, null); toLogin(); throw new Error(r.error); }
+      if (r.code === 'OP') { op = null; store(OKEY, null); lockEdit(); toLogin(); throw new Error(r.error); }
+      if (r.code === 'EDIT') { lockEdit(); closeItem(); setMode('edit'); throw new Error(r.error); }
+      if (r.editToken) { editToken = r.editToken; lastAct = Date.now(); }
       return r;
     });
 }
@@ -240,18 +275,28 @@ function doLogin() {
     if (r.default_pin) openPin('0000');
   }).catch(function (e) { busy = false; $('pinErr').textContent = e.message; pin = ''; drawPin(); });
 }
-function switchUser() { toLogin(true); }
+function switchUser() { lockEdit(); mode = 'sold'; toLogin(true); }
 $('btnCancelSwitch').onclick = function () { if (op) toMain(); };
 
 // ---------- 3. Sold Out ----------
 function toMain() {
   show('sMain'); $('opName').textContent = op.name; $('pinBanner').classList.toggle('hide', !op.default_pin);
-  refresh();
+  setMode(mode);
+}
+function setMode(m) {
+  if (m !== 'edit') lockEdit();
+  mode = m;
+  $('mSold').classList.toggle('on', m === 'sold'); $('mEdit').classList.toggle('on', m === 'edit');
+  $('sideNote').textContent = m === 'sold' ? '標成 Sold Out 後會一直停售，要再點一次才會恢復供應。客人的菜單會在 30 秒內更新。'
+    : '改好按「儲存」馬上生效，客人的菜單 30 秒內更新。離開這裡、切換人員或 ' + EDIT_MIN + ' 分鐘沒操作，要重新輸入密碼。';
+  if (m === 'sold') { $('editBar').classList.add('hide'); refresh(); return; }
+  if (!editToken) { $('cats').innerHTML = ''; $('catTitle').textContent = '改菜單'; $('rows').innerHTML = '<div class="empty">請輸入密碼進入改菜單。</div>'; $('editBar').classList.add('hide'); openUnlock(); return; }
+  loadEdit();
 }
 function refresh() {
   return api('items').then(function (r) {
     if (r.error) return toast(r.error);
-    data = r; drawCats(); drawRows();
+    data = r; if (mode === 'sold') { drawCats(); drawRows(); }
   }).catch(function (e) { toast(e.message); });
 }
 function groups() {
@@ -293,6 +338,116 @@ function drawRows() {
   });
 }
 
+// ---------- 改菜單 ----------
+function lockEdit() { editToken = null; edata = null; }
+function openUnlock() { $('unWho').textContent = op.name; $('unPin').value = ''; $('unErr').textContent = ''; $('mUnlock').classList.remove('hide'); setTimeout(function () { $('unPin').focus(); }, 50); }
+function cancelUnlock() { $('mUnlock').classList.add('hide'); setMode('sold'); }
+$('unPin').addEventListener('keydown', function (e) { if (e.key === 'Enter') doUnlock(); });
+function doUnlock() {
+  var p = $('unPin').value;
+  if (!/^\d{4}$/.test(p)) { $('unErr').textContent = '請輸入 4 位數密碼'; return; }
+  $('unErr').textContent = '確認中…';
+  api('editUnlock', { pin: p }).then(function (r) {
+    if (r.error) { $('unErr').textContent = r.error; $('unPin').value = ''; return; }
+    EDIT_MIN = r.minutes || EDIT_MIN; $('mUnlock').classList.add('hide'); loadEdit();
+  }).catch(function (e) { $('unErr').textContent = e.message; });
+}
+function loadEdit() {
+  api('menuFull').then(function (r) {
+    if (r.error) return toast(r.error);
+    edata = r.categories; if (ecat >= edata.length) ecat = 0;
+    $('editBar').classList.remove('hide');
+    $('editBar').innerHTML = '<span>修改者：<strong>' + esc(op.name) + '</strong>（每次修改都會記錄）</span><button class="btn" onclick="setMode(\'sold\')">結束改菜單</button>';
+    drawECats(); drawERows();
+  }).catch(function (e) { toast(e.message); });
+}
+function drawECats() {
+  $('cats').innerHTML = edata.map(function (c, i) {
+    return '<button class="cat' + (i === ecat ? ' on' : '') + '" data-i="' + i + '">' + esc(c.name_zh) + '<span class="cnt">' + c.items.length + '</span></button>';
+  }).join('');
+  [].forEach.call($('cats').children, function (b) { b.onclick = function () { ecat = +b.getAttribute('data-i'); drawECats(); drawERows(); }; });
+}
+function vtext(vs) { return vs.filter(function (v) { return v.visible; }).map(function (v) { return esc(v.name) + ' $' + v.price; }).join('・'); }
+function drawERows() {
+  var c = edata[ecat];
+  $('catTitle').textContent = c.name_zh;
+  $('rows').innerHTML = '<div><button class="btn" style="min-height:48px" onclick="editItem(null)">＋ 新增品項到「' + esc(c.name_zh) + '」</button></div>' +
+    (c.items.length ? c.items.map(function (x) {
+      return '<div class="row' + (x.visible ? '' : ' hid') + '"><div class="grow"><div class="nm">' + esc(x.name_zh) + (x.visible ? '' : '<span class="tag">已下架</span>') + (x.sold_out ? '<span class="tag">Sold Out</span>' : '') +
+        '</div><div class="meta">' + esc(x.name_en || '') + (x.desc_zh ? '　' + esc(x.desc_zh) : '') + '</div><div class="meta">' + vtext(x.variants) + '</div></div>' +
+        '<button class="edbtn" data-id="' + x.id + '">修改</button></div>';
+    }).join('') : '<div class="empty">這個分類沒有品項。</div>');
+  [].forEach.call($('rows').querySelectorAll('.edbtn'), function (b) { b.onclick = function () { editItem(b.getAttribute('data-id')); }; });
+}
+function findE(id) { var r = null; edata.forEach(function (c) { c.items.forEach(function (i) { if (i.id === id) r = i; }); }); return r; }
+function editItem(id) {
+  editing = id ? JSON.parse(JSON.stringify(findE(id))) : { id: null, category_id: edata[ecat].id, name_zh: '', name_en: '', desc_zh: '', desc_en: '', sort_order: '', visible: true, variants: [{ name: '單一', price: '', is_retail: false, visible: true }] };
+  drawItem();
+}
+function drawItem() {
+  var i = editing;
+  $('itemBox').innerHTML = '<h3>' + (i.id ? '修改品項' : '新增品項') + '</h3>' +
+    '<div class="g2"><label>中文名稱<input id="iZh" value="' + esc(i.name_zh) + '"></label><label>英文名稱<input id="iEn" value="' + esc(i.name_en || '') + '"></label>' +
+    '<label>中文說明（風味、成分）<input id="iDZh" value="' + esc(i.desc_zh || '') + '"></label><label>英文說明<input id="iDEn" value="' + esc(i.desc_en || '') + '"></label>' +
+    '<label>分類<select id="iCat">' + edata.map(function (c) { return '<option value="' + c.id + '"' + (c.id === i.category_id ? ' selected' : '') + '>' + esc(c.name_zh) + '</option>'; }).join('') + '</select></label>' +
+    '<label>排序（數字小的在前，空白＝排最後）<input id="iSort" inputmode="numeric" value="' + esc(i.sort_order == null ? '' : i.sort_order) + '"></label></div>' +
+    '<label class="chk"><input type="checkbox" id="iVis"' + (i.visible ? ' checked' : '') + '> 上架（顯示在菜單上）</label>' +
+    '<div style="font-size:14px;color:var(--muted)">規格與價格（例如 熱、冰、單一；豆子或濾掛請勾「零售」）</div>' +
+    '<div class="vrow"><span>規格名稱</span><span>價格</span><span>零售</span><span>顯示</span><span></span></div>' +
+    i.variants.map(function (v, k) {
+      return '<div class="vrow"><input data-k="' + k + '" data-f="name" value="' + esc(v.name) + '"><input data-k="' + k + '" data-f="price" inputmode="numeric" value="' + esc(v.price) + '">' +
+        '<input type="checkbox" data-k="' + k + '" data-f="is_retail"' + (v.is_retail ? ' checked' : '') + '><input type="checkbox" data-k="' + k + '" data-f="visible"' + (v.visible ? ' checked' : '') + '>' +
+        '<button class="btn del" onclick="delVar(' + k + ')" aria-label="刪除這個規格">✕</button></div>';
+    }).join('') +
+    '<div><button class="btn" onclick="addVar()">＋ 加一個規格</button></div>' +
+    '<div id="iErr" class="e"></div>' +
+    '<div class="acts" style="justify-content:space-between">' + (i.id ? '<button class="btn del" onclick="askDelete()">刪除品項</button>' : '<span></span>') +
+    '<span style="display:flex;gap:10px"><button class="btn" onclick="closeItem()">取消</button><button class="btn primary" onclick="saveItem()">儲存</button></span></div>';
+  $('mItem').classList.remove('hide');
+}
+function closeItem() { $('mItem').classList.add('hide'); editing = null; }
+function readItem() {
+  var i = editing;
+  i.name_zh = $('iZh').value; i.name_en = $('iEn').value; i.desc_zh = $('iDZh').value; i.desc_en = $('iDEn').value;
+  i.category_id = $('iCat').value; i.sort_order = $('iSort').value.trim(); i.visible = $('iVis').checked;
+  [].forEach.call($('itemBox').querySelectorAll('[data-k]'), function (el) {
+    var v = i.variants[+el.getAttribute('data-k')]; v[el.getAttribute('data-f')] = el.type === 'checkbox' ? el.checked : el.value.trim();
+  });
+}
+function addVar() { readItem(); editing.variants.push({ name: '', price: '', is_retail: false, visible: true }); drawItem(); }
+function delVar(k) { readItem(); if (editing.variants.length <= 1) { $('iErr').textContent = '至少要有一個規格'; return; } editing.variants.splice(k, 1); drawItem(); }
+function saveItem() {
+  if (busy) return;
+  readItem(); var i = editing;
+  if (!i.name_zh.trim()) { $('iErr').textContent = '請填中文名稱'; return; }
+  if (i.sort_order !== '' && !/^\d+$/.test(String(i.sort_order))) { $('iErr').textContent = '排序要是數字'; return; }
+  for (var k = 0; k < i.variants.length; k++) {
+    if (!i.variants[k].name) { $('iErr').textContent = '規格名稱不能空白'; return; }
+    if (!/^\d+$/.test(String(i.variants[k].price))) { $('iErr').textContent = '價格要是 0 以上的整數'; return; }
+  }
+  var payload = { id: i.id, category_id: i.category_id, name_zh: i.name_zh, name_en: i.name_en, desc_zh: i.desc_zh, desc_en: i.desc_en,
+    sort_order: i.sort_order === '' ? null : +i.sort_order, visible: i.visible,
+    variants: i.variants.map(function (v) { return { id: v.id || null, name: v.name, price: +v.price, is_retail: !!v.is_retail, visible: !!v.visible }; }) };
+  busy = true; $('iErr').textContent = '儲存中…';
+  api('editItem', { item: payload }).then(function (r) {
+    busy = false;
+    if (r.error) { $('iErr').textContent = r.error; return; }
+    closeItem(); toast('已儲存：' + payload.name_zh); loadEdit();
+  }).catch(function (e) { busy = false; if ($('iErr')) $('iErr').textContent = e.message; });
+}
+function askDelete() {
+  readItem();
+  $('iErr').innerHTML = '確定要刪除「' + esc(editing.name_zh) + '」嗎？刪除後客人和櫃檯都看不到，只有負責人能在後台救回。 <button class="btn del" onclick="doDelete()">確定刪除</button>';
+}
+function doDelete() {
+  if (busy) return; busy = true;
+  api('deleteItem', { id: editing.id }).then(function (r) {
+    busy = false;
+    if (r.error) { $('iErr').textContent = r.error; return; }
+    closeItem(); toast('已刪除：' + r.name); loadEdit();
+  }).catch(function (e) { busy = false; toast(e.message); });
+}
+
 // ---------- 改密碼 ----------
 function openPin(old) { $('pOld').value = old || ''; $('pNew').value = ''; $('pNew2').value = ''; $('pErr').textContent = ''; $('mPin').classList.remove('hide'); }
 function closePin() { $('mPin').classList.add('hide'); }
@@ -310,7 +465,12 @@ function savePin() {
 // ---------- 啟動 ----------
 deviceToken = read(DKEY); op = read(OKEY);
 if (!deviceToken) toApprove(); else if (!op) toLogin(); else toMain();
-setInterval(function () { if (!document.hidden && op && !$('sMain').classList.contains('hide') && !busy) refresh(); }, 30000);
+setInterval(function () { if (!document.hidden && op && mode === 'sold' && !$('sMain').classList.contains('hide') && !busy) refresh(); }, 30000);
+// 改菜單：10 分鐘沒操作就退出
+['click', 'keydown', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, function () { if (editToken) lastAct = Date.now(); }, true); });
+setInterval(function () {
+  if (editToken && Date.now() - lastAct > EDIT_MIN * 60000) { lockEdit(); closeItem(); if (mode === 'edit' && !$('sMain').classList.contains('hide')) setMode('edit'); toast('超過 ' + EDIT_MIN + ' 分鐘沒有操作，請重新輸入密碼'); }
+}, 15000);
 </script>
 </body>
 </html>

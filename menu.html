@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：menu.html（菜單管理）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-04-01  23:10  新增「修改紀錄」分頁（誰、何時、哪台裝置、改前改後）；櫃檯刪除的品項顯示「已刪除」，可按「救回」。
  2026-12-01-02  17:55  櫃檯裝置說明改成「負責人或公司帳號」都可以核可。
  2026-12-01-01  18:55  新建（只有負責人）：品項（新增、修改名稱／說明／規格價格、隱藏）、分類（名稱、警語、排序）、
                        店內設定（規則、Wi-Fi）、員工櫃檯密碼（看誰還是 0000、重設）、櫃檯裝置（停用）、Sold Out 紀錄。
@@ -94,7 +95,7 @@ var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
 var GOOGLE_CLIENT_ID = '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com';
 var SKEY = 'mt_sched_session';
 var sess = null, D = null, tab = 'items', editing = null;
-var TABS = [['items', '品項'], ['cats', '分類'], ['settings', '店內設定'], ['pins', '員工櫃檯密碼'], ['devices', '櫃檯裝置'], ['log', 'Sold Out 紀錄']];
+var TABS = [['items', '品項'], ['cats', '分類'], ['settings', '店內設定'], ['pins', '員工櫃檯密碼'], ['devices', '櫃檯裝置'], ['edits', '修改紀錄'], ['log', 'Sold Out 紀錄']];
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -148,7 +149,7 @@ function load() {
 function draw() {
   $('tabs').innerHTML = TABS.map(function (t) { return '<button data-t="' + t[0] + '"' + (t[0] === tab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('');
   [].forEach.call($('tabs').children, function (b) { b.onclick = function () { tab = b.getAttribute('data-t'); draw(); }; });
-  $('view').innerHTML = ({ items: vItems, cats: vCats, settings: vSettings, pins: vPins, devices: vDevices, log: vLog })[tab]();
+  $('view').innerHTML = ({ items: vItems, cats: vCats, settings: vSettings, pins: vPins, devices: vDevices, edits: vEdits, log: vLog })[tab]();
 }
 function priceText(vs) { return vs.filter(function (v) { return v.visible; }).map(function (v) { return esc(v.name) + ' $' + v.price; }).join('・'); }
 function vItems() {
@@ -156,12 +157,12 @@ function vItems() {
     return '<div class="card"><h3><span>' + esc(c.name_zh) + ' <span class="muted">' + esc(c.name_en || '') + '</span>' + (c.visible ? '' : '<span class="tag">分類已隱藏</span>') + '</span>' +
       '<button class="btn s" onclick="editItem(null,\'' + c.id + '\')">＋ 新增品項</button></h3>' +
       (c.items.length ? '<table><tr><th>品項</th><th>價格</th><th style="width:90px"></th></tr>' + c.items.map(function (i) {
-        return '<tr' + (i.visible ? '' : ' class="hid"') + '><td><strong>' + esc(i.name_zh) + '</strong>' +
-          (i.visible ? '' : '<span class="tag">已隱藏</span>') + (i.sold_out ? '<span class="tag out">Sold Out</span>' : '') +
+        return '<tr' + (i.visible && !i.deleted_at ? '' : ' class="hid"') + '><td><strong>' + esc(i.name_zh) + '</strong>' +
+          (i.deleted_at ? '<span class="tag out">已刪除</span>' : i.visible ? '' : '<span class="tag">已隱藏</span>') + (i.sold_out ? '<span class="tag out">Sold Out</span>' : '') +
           '<div class="muted">' + esc(i.name_en || '') + (i.desc_zh ? '　' + esc(i.desc_zh) : '') + '</div></td><td>' + priceText(i.variants) + '</td>' +
-          '<td><button class="btn s" onclick="editItem(\'' + i.id + '\')">修改</button></td></tr>';
+          '<td>' + (i.deleted_at ? '<button class="btn s" onclick="restoreItem(\'' + i.id + '\')">救回</button>' : '<button class="btn s" onclick="editItem(\'' + i.id + '\')">修改</button>') + '</td></tr>';
       }).join('') + '</table>' : '<div class="muted">還沒有品項</div>') + '</div>';
-  }).join('') + '<p class="muted">Sold Out 請在櫃檯頁操作（會記錄是誰標的）。隱藏＝客人菜單和櫃檯都看不到，適合下架的品項。</p>';
+  }).join('') + '<p class="muted">Sold Out 請在櫃檯頁操作（會記錄是誰標的）。隱藏＝客人菜單看不到。員工也可以在櫃檯頁「改菜單」修改品項；櫃檯刪除的品項會標「已刪除」，按「救回」後回到菜單但維持隱藏，確認內容再打開顯示。</p>';
 }
 function vCats() {
   return '<div class="card"><h3><span>分類</span><button class="btn s" onclick="editCat(null)">＋ 新增分類</button></h3><table><tr><th>排序</th><th>名稱</th><th>警語／說明</th><th style="width:90px"></th></tr>' +
@@ -193,6 +194,29 @@ function vDevices() {
       return '<tr' + (d.active ? '' : ' class="hid"') + '><td>' + esc(d.name) + (d.active ? '' : '<span class="tag">已停用</span>') + '</td><td class="muted">' + dt(d.approved_at) + '<br>' + esc(d.approved_by || '') +
         '</td><td class="muted">' + dt(d.last_seen_at) + '</td><td>' + (d.active ? '<button class="btn s d" onclick="revoke(\'' + d.device_id + '\')">停用</button>' : '') + '</td></tr>';
     }).join('') + '</table>' : '<div class="muted">還沒有核可的櫃檯裝置。</div>') + '</div>';
+}
+function vtxt(d) {
+  if (!d) return '';
+  return esc(d.name_zh) + (d.visible === false ? '（隱藏）' : '') + '<br>' + esc(d.category || '') + (d.desc_zh ? '・' + esc(d.desc_zh) : '') + '<br>' +
+    (d.variants || []).map(function (v) { return esc(v.name) + ' $' + v.price + (v.visible === false ? '（隱藏）' : ''); }).join('・');
+}
+function vEdits() {
+  var L = D.edit_log || [];
+  return '<div class="card"><h3>品項修改紀錄（最近 100 筆）</h3>' + (L.length ? '<table><tr><th>時間</th><th>品項</th><th>動作</th><th>誰</th><th>改前</th><th>改後</th></tr>' + L.map(function (l) {
+    return '<tr><td class="muted">' + dt(l.created_at) + '</td><td>' + esc(l.item_name) + '</td><td><span class="tag' + (l.action === '刪除' ? ' out' : '') + '">' + esc(l.action) + '</span></td><td>' + esc(l.who) +
+      (l.device ? '<div class="muted">' + esc(l.device) + '</div>' : '') + '</td><td class="muted">' + vtxt(l.before) + '</td><td>' + vtxt(l.after) + '</td></tr>';
+  }).join('') + '</table>' : '<div class="muted">還沒有紀錄。</div>') + '</div>';
+}
+function restoreItem(id) {
+  var i = findItem(id);
+  openM('<h2>救回品項</h2><p>要救回「' + esc(i.name_zh) + '」嗎？救回後先維持隱藏，確認內容後再打開「顯示在菜單上」。</p>' +
+    '<div class="acts"><button class="btn" onclick="closeM()">取消</button><button class="btn p" id="okBtn">救回</button></div>');
+  $('okBtn').onclick = function () {
+    api('menuRestoreItem', { item_id: id }).then(function (r) {
+      if (r.error) return toast(r.error);
+      closeM(); toast('已救回：' + r.name); load();
+    }).catch(function (e) { toast(e.message); });
+  };
 }
 function vLog() {
   return '<div class="card"><h3>Sold Out 紀錄（最近 50 筆）</h3>' + (D.log.length ? '<table><tr><th>時間</th><th>項目</th><th>動作</th><th>員工</th></tr>' + D.log.map(function (l) {
