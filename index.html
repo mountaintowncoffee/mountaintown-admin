@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-04-01  23:40  帳務分頁的月報改為損益表：本月／上月／去年同月三欄（營收、生豆與原料、毛利、人事與占比、店租、營運費用明細、非經常性支出、營業利益、其他收入、稅後利益）、現金面提醒、近 12 個月走勢（後端 acct-api 2026-12-04-01 的 pnl）
  2026-12-03-02  15:40  薪資：選 2027 年 1 月起的月份，「產生草稿」「重新計算此人」改由 Supabase 新系統計算（雲端小程式 admin：payrollGenerate／payslipRegenerate，只有負責人）；2026 年的月份照舊走 Apps Script；其他按鈕不變
  2026-12-03-01  14:40  上方選單加「員工端 LIFF ↗」連結（開新分頁到 LIFF，電腦瀏覽器用 LINE 登入，約 30 天內不用再登入）
  2026-12-02-05  16:50  加班審核：打卡欄顯示上班卡、下班卡的打卡地點（黎明／工作室／補打卡），班表欄顯示班表應在的地點；打卡地點和班表不同時用紅字標「⚠ 地點和班表不同」
@@ -431,7 +432,8 @@
     </div>
 
     <div class="card">
-      <h3>月報</h3>
+      <h3>月報（損益）</h3>
+      <p class="muted">只算黎明店（貓燙有限公司）。點「營運費用」可展開明細。紅字＝虧損或人事超過 40%。</p>
       <div id="acReport" class="muted">載入中…</div>
     </div>
 
@@ -1740,37 +1742,122 @@
     var month = $('acMonth').value;
     $('acReport').textContent = '載入中…';
     $('acDays').innerHTML = '<tr><td colspan="6" class="muted">載入中…</td></tr>';
-    acct('report', { month: month }).then(renderReport).catch(function (e) { $('acReport').textContent = e.message; });
+    acct('pnl', { month: month }).then(renderReport).catch(function (e) { $('acReport').textContent = e.message; });
     acct('compare', { month: month }).then(function (res) { renderDays(res.days); })
       .catch(function (e) { $('acDays').innerHTML = ''; acMsg(e.message); });
   }
+
+  function pct(v) { return v === null || v === undefined ? '—' : (v * 100).toFixed(1) + '%'; }
 
   function renderReport(r) {
     var box = $('acReport');
     box.innerHTML = '';
     box.className = '';
-    if (!r.days_with_sales) { box.className = 'muted'; box.textContent = '這個月還沒有營業額資料，請先上傳 iCHEF 營業日報。'; return; }
+    var c = r.cur, p = r.prev, y = r.last_year;
+    if (!c || !c.gross) { box.className = 'muted'; box.textContent = '這個月還沒有營業額資料，請先上傳 iCHEF 營業日報。'; return; }
+    if (!c.has_entries) {
+      var w = document.createElement('p'); w.className = 'notice';
+      w.textContent = '這個月還沒有支出帳，下表只有營業額與估算的店租。';
+      box.appendChild(w);
+    }
+    var cols = [c, p, y];
     var t = document.createElement('table');
-    var rows = [
-      ['營業額（含稅）', r.gross_sales],
-      ['未稅營收', r.net_sales],
-      ['銷項稅額', r.output_vat],
-      ['店租', r.rent],
-      ['營業稅預留（估）', r.vat_accrual],
-      ['營所稅預提（估）', r.income_tax_accrual],
-      ['原料、人事、營運費用', null]
-    ];
-    rows.forEach(function (x) {
-      var tr = document.createElement('tr');
-      addCell(tr, x[0]);
-      addCell(tr, x[1] === null ? '待匯入（開始記帳或匯入歷史帳後才有）' : money(x[1]), x[1] === null ? 'detail' : 'num');
-      t.appendChild(tr);
+    var head = document.createElement('tr');
+    ['', '本月 ' + c.month, '上月' + (p ? ' ' + p.month : ''), '去年同月' + (y ? ' ' + y.month : '')].forEach(function (h, i) {
+      var th = document.createElement('th'); th.textContent = h; if (i) th.className = 'num'; head.appendChild(th);
     });
+    var thead = document.createElement('thead'); thead.appendChild(head); t.appendChild(thead);
+    var tb = document.createElement('tbody'); t.appendChild(tb);
+    function row(label, get, opt) {
+      opt = opt || {};
+      var tr = document.createElement('tr');
+      var td0 = addCell(tr, label);
+      if (opt.indent) td0.style.paddingLeft = '22px';
+      if (opt.bold) tr.style.fontWeight = '600';
+      cols.forEach(function (x) {
+        var v = x ? get(x) : null;
+        var td = addCell(tr, v === null || v === undefined ? '—' : (opt.pct ? pct(v) : money(v)) + (x && opt.mark && opt.mark(x) ? ' (估)' : ''), 'num');
+        if (opt.warn && x && opt.warn(x)) td.style.color = '#b3261e';
+        if (!opt.pct && typeof v === 'number' && v < 0) td.style.color = '#b3261e';
+      });
+      tb.appendChild(tr);
+      return tr;
+    }
+    row('營業額（含稅）', function (x) { return x.gross; });
+    row('未稅營收', function (x) { return x.net; }, { bold: true });
+    row('生豆成本（近 12 個月成本率 ' + pct(c.bean_rate) + '）', function (x) { return x.bean_cost; }, { indent: true });
+    row('其他原料', function (x) { return x.other_raw; }, { indent: true });
+    row('毛利', function (x) { return x.gross_profit; }, { bold: true });
+    row('人事成本（計入 40% 目標）', function (x) { return x.labor; }, { indent: true });
+    row('人事占營業額（含稅）', function (x) { return x.labor_pct; }, { indent: true, pct: true, warn: function (x) { return x.labor_pct > 0.4; } });
+    row('店租', function (x) { return x.rent; }, { indent: true, mark: function (x) { return x.rent_estimated; } });
+    var opexTr = row('營運費用 ▸', function (x) { return x.opex; }, { indent: true });
+    row('非經常性支出（設備等）', function (x) { return x.nonrecurring; }, { indent: true });
+    row('營業利益（未扣負責人薪資）', function (x) { return x.operating; }, { bold: true });
+    row('其他收入（市集、批發等）', function (x) { return x.other_income; }, { indent: true });
+    row('利息支出', function (x) { return x.interest; }, { indent: true });
+    row('稅前利益', function (x) { return x.pretax; }, { bold: true });
+    row('營所稅預提（估）', function (x) { return x.income_tax_accrual; }, { indent: true });
+    row('稅後利益（未扣負責人薪資）', function (x) { return x.after_tax; }, { bold: true });
     box.appendChild(t);
-    var p = document.createElement('p');
-    p.className = 'muted';
-    p.textContent = '有營業額 ' + r.days_with_sales + ' 天、公休 ' + r.days_closed + ' 天、需要注意 ' + r.days_attention + ' 天。' + (r.rent_rule ? '店租依：' + r.rent_rule + '。' : '');
-    box.appendChild(p);
+
+    // 營運費用明細（點一下展開，三欄並列）
+    var detailRows = [];
+    var codes = {};
+    cols.forEach(function (x) { if (x) x.opex_lines.forEach(function (l) { codes[l.code] = l.name; }); });
+    Object.keys(codes).sort().forEach(function (code) {
+      var tr = document.createElement('tr'); tr.className = 'hidden';
+      var td0 = addCell(tr, codes[code], 'detail'); td0.style.paddingLeft = '36px';
+      cols.forEach(function (x) {
+        var hit = x ? x.opex_lines.filter(function (l) { return l.code === code; })[0] : null;
+        addCell(tr, hit ? money(hit.amount) : '—', 'num detail');
+      });
+      detailRows.push(tr);
+    });
+    var anchor = opexTr;
+    detailRows.forEach(function (tr) { anchor.parentNode.insertBefore(tr, anchor.nextSibling); anchor = tr; });
+    opexTr.style.cursor = 'pointer';
+    opexTr.addEventListener('click', function () {
+      var open = detailRows.length && detailRows[0].classList.contains('hidden');
+      detailRows.forEach(function (tr) { tr.classList.toggle('hidden', !open); });
+      opexTr.firstChild.textContent = '營運費用 ' + (open ? '▾' : '▸');
+    });
+
+    var cash = document.createElement('p');
+    cash.className = 'muted';
+    cash.textContent = '現金面（不算費用）：營業稅預留（估）' + money(c.cash.vat_estimate) + '、本月實繳營業稅 ' + money(c.cash.vat_paid) +
+      '、實繳營所稅 ' + money(c.cash.income_tax_paid) + '、貸款本金還款 ' + money(c.cash.loan_principal) + '。' +
+      (c.owner_salary ? '負責人薪資 ' + money(c.owner_salary) + ' 未列入上表。' : '');
+    box.appendChild(cash);
+
+    var d = r.days || {};
+    var p2 = document.createElement('p');
+    p2.className = 'muted';
+    p2.textContent = '有營業額 ' + d.with_sales + ' 天、公休 ' + d.closed + ' 天、需要注意 ' + d.attention + ' 天。' + (d.rent_rule ? '店租估算依：' + d.rent_rule + '。' : '') +
+      '生豆以近 12 個月生豆進貨 ÷ 未稅營收的比率計算，本月實際生豆進貨 ' + money(c.bean_actual) + '。';
+    box.appendChild(p2);
+
+    if (r.trend && r.trend.length) {
+      var h = document.createElement('h3'); h.textContent = '近 12 個月'; h.style.marginTop = '18px';
+      box.appendChild(h);
+      var wrap = document.createElement('div'); wrap.className = 'table-wrap';
+      var t2 = document.createElement('table');
+      var hr = document.createElement('tr');
+      ['月份', '營業額（含稅）', '營業利益', '人事占比'].forEach(function (x, i) { var th = document.createElement('th'); th.textContent = x; if (i) th.className = 'num'; hr.appendChild(th); });
+      var th2 = document.createElement('thead'); th2.appendChild(hr); t2.appendChild(th2);
+      var b2 = document.createElement('tbody');
+      r.trend.slice().reverse().forEach(function (m) {
+        var tr = document.createElement('tr');
+        addCell(tr, m.month + (m.has_entries ? '' : '（無支出帳）'));
+        addCell(tr, money(m.gross), 'num');
+        var op = addCell(tr, money(m.operating) + (m.rent_estimated ? ' (店租估)' : ''), 'num');
+        if (m.operating < 0) op.style.color = '#b3261e';
+        var lp = addCell(tr, pct(m.labor_pct), 'num');
+        if (m.labor_pct > 0.4) lp.style.color = '#b3261e';
+        b2.appendChild(tr);
+      });
+      t2.appendChild(b2); wrap.appendChild(t2); box.appendChild(wrap);
+    }
   }
 
   var STATUS_TEXT = { ok: '一致', note: '請留意', diff: '對不上', missing: '缺資料', closed: '公休', closed_guess: '公休（推定）', resolved: '已確認' };
@@ -1927,6 +2014,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-03-02</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-04-01</div>
 </body>
 </html>
