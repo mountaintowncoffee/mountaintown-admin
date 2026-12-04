@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-05-02  02:50  帳務分頁新增「明細」：公司＋個人帳逐筆列出，可篩選帳別、搜尋、看合計、下載 CSV（Numbers 可直接開）；加「手機記帳頁 ↗」連結（ledger.html）
  2026-12-05-01  00:45  帳務分頁新增「本月固定支出」檢查表：公司／個人分開，每項顯示已記／沒記到／多筆、本月與上次金額、說明；可停用／啟用項目（後端 acct-api 2026-12-05-01 的 recurring）
  2026-12-04-02  23:25  帳務月報：人事占比改為占未稅營收
  2026-12-04-01  23:40  帳務分頁的月報改為損益表：本月／上月／去年同月三欄（營收、生豆與原料、毛利、人事與占比、店租、營運費用明細、非經常性支出、營業利益、其他收入、稅後利益）、現金面提醒、近 12 個月走勢（後端 acct-api 2026-12-04-01 的 pnl）
@@ -437,6 +438,23 @@
       <h3>月報（損益）</h3>
       <p class="muted">只算黎明店（貓燙有限公司）。點「營運費用」可展開明細。紅字＝虧損或人事超過 40%。</p>
       <div id="acReport" class="muted">載入中…</div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <h3 style="margin:0">明細</h3>
+        <select id="acDetBook" style="width:auto"><option value="">公司＋個人</option><option value="company">只看公司</option><option value="personal">只看個人</option></select>
+        <input id="acDetQ" placeholder="搜尋品名、科目、卡片" style="width:auto;flex:1;min-width:140px">
+        <button class="secondary small" id="acDetCsv">下載 CSV</button>
+        <a href="ledger.html" target="_blank" rel="noopener" style="font-size:14px;color:var(--brand);text-decoration:none">手機記帳頁 ↗</a>
+      </div>
+      <p class="muted" id="acDetSum"></p>
+      <div class="table-wrap" style="max-height:480px;overflow:auto">
+        <table>
+          <thead><tr><th>日期</th><th>帳別</th><th>品名</th><th>分類</th><th class="num">金額</th><th>付款</th><th>備註</th></tr></thead>
+          <tbody id="acDet"><tr><td colspan="7" class="muted">載入中…</td></tr></tbody>
+        </table>
+      </div>
     </div>
 
     <div class="card">
@@ -1751,6 +1769,7 @@
     $('acReport').textContent = '載入中…';
     $('acDays').innerHTML = '<tr><td colspan="6" class="muted">載入中…</td></tr>';
     $('acRecurring').textContent = '載入中…';
+    loadDetail(month);
     acct('recurring', { month: month }).then(renderRecurring).catch(function (e) { $('acRecurring').textContent = e.message; });
     acct('pnl', { month: month }).then(renderReport).catch(function (e) { $('acReport').textContent = e.message; });
     acct('compare', { month: month }).then(function (res) { renderDays(res.days); })
@@ -1869,6 +1888,61 @@
       t2.appendChild(b2); wrap.appendChild(t2); box.appendChild(wrap);
     }
   }
+
+  var acDetRows = [];
+  function loadDetail(month) {
+    var last = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+    $('acDet').innerHTML = '<tr><td colspan="7" class="muted">載入中…</td></tr>';
+    acct('entries', { from: month + '-01', to: month + '-' + String(last).padStart(2, '0') })
+      .then(function (res) { acDetRows = res.entries; renderDetail(); })
+      .catch(function (e) { $('acDet').innerHTML = ''; $('acDetSum').textContent = e.message; });
+  }
+  function detCat(x) { return x.book === 'company' ? (x.account_name || x.account_code || '') + (x.sub_name ? '／' + x.sub_name : '') + (x.entity_id === 'zhuanzhuan' ? '（轉轉）' : '') : (x.category_name || ''); }
+  function detPay(x) { return [x.payment_method, x.payment_channel, x.payment_account_name].filter(Boolean).join('・'); }
+  function detFiltered() {
+    var b = $('acDetBook').value, q = $('acDetQ').value.trim().toLowerCase();
+    return acDetRows.filter(function (x) {
+      if (b && x.book !== b) return false;
+      if (!q) return true;
+      return [x.description, x.note, detCat(x), detPay(x)].join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+  }
+  function renderDetail() {
+    var rows = detFiltered(), tb = $('acDet');
+    tb.innerHTML = '';
+    var inc = 0, exp = 0;
+    rows.forEach(function (x) {
+      if (x.direction === 'income') inc += x.amount; else exp += x.amount;
+      var tr = document.createElement('tr');
+      addCell(tr, x.entry_date.slice(5));
+      addCell(tr, x.book === 'company' ? '公司' : '個人');
+      addCell(tr, x.description || '');
+      addCell(tr, detCat(x), 'detail');
+      var a = addCell(tr, (x.direction === 'income' ? '+' : '') + money(x.amount), 'num');
+      if (x.direction === 'income') a.style.color = 'var(--ok)';
+      addCell(tr, detPay(x), 'detail');
+      addCell(tr, x.note || '', 'detail');
+      tb.appendChild(tr);
+    });
+    if (!rows.length) tb.innerHTML = '<tr><td colspan="7" class="muted">沒有資料</td></tr>';
+    $('acDetSum').textContent = rows.length + ' 筆；支出合計 ' + money(exp) + (inc ? '、收入合計 ' + money(inc) : '') + '（不含已作廢）';
+  }
+  $('acDetBook').addEventListener('change', renderDetail);
+  $('acDetQ').addEventListener('input', renderDetail);
+  $('acDetCsv').addEventListener('click', function () {
+    var rows = detFiltered();
+    var head = ['日期', '帳別', '收支', '品名', '科目或分類', '金額', '支付方式', '支付管道', '帳戶或卡片', '備註'];
+    var q = function (v) { v = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var lines = [head.join(',')].concat(rows.map(function (x) {
+      return [x.entry_date, x.book === 'company' ? '公司' : '個人', x.direction === 'income' ? '收入' : '支出', x.description, detCat(x), x.amount,
+        x.payment_method, x.payment_channel, x.payment_account_name, x.note].map(q).join(',');
+    }));
+    var blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '貓燙帳務明細_' + $('acMonth').value + ($('acDetBook').value === 'company' ? '_公司' : $('acDetBook').value === 'personal' ? '_個人' : '') + '.csv';
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  });
 
   var REC_TEXT = { ok: '✅ 已記', missing: '❌ 沒記到', multiple: '⚠ 多筆', not_due: '本月不用' };
 
@@ -2082,6 +2156,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-05-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-05-02</div>
 </body>
 </html>
