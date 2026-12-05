@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<!--
+ ===== 版本紀錄（最新在最上面）=====
+ 檔名：floor.html（座位平面圖）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-06-01  02:45  新建（只有負責人）：1F／2F／3F／戶外／備用分頁，拖拉桌子調整位置、拖右下角調大小；
+                       點桌子可改桌號、形狀（方桌／長方桌／圓桌）、座位數、客人選座位是否顯示、暫停開放；
+                       新增、刪除桌子；樓層說明（例如 3F 限儲值會員）；按「儲存」一次存整份平面圖。
+ 時間為 Claude 交付檔案的台灣時間。
+ ====================================
+ 這個檔案是公開的：不放員工姓名、薪資等資料，所有資料登入後由後端提供。
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>座位平面圖｜貓燙後台</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  :root { --ink:#2B2926; --bg:#EFECE7; --muted:#6B645B; --line:#D8D2C9; --rust:#8E4526; --ok:#2F6B4F; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',sans-serif; font-size:15px; }
+  button { font:inherit; cursor:pointer; color:inherit; }
+  .hide { display:none !important; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 22px; background:var(--ink); color:var(--bg); flex-wrap:wrap; }
+  header h1 { margin:0; font-size:18px; }
+  header .r { display:flex; gap:12px; align-items:center; font-size:13px; flex-wrap:wrap; }
+  header a { color:var(--bg); }
+  header .btn { color:var(--ink); }
+  main { max-width:1180px; margin:0 auto; padding:18px; }
+  .card { background:#fff; border-radius:12px; padding:16px 18px; }
+  .btn { min-height:40px; padding:0 14px; border-radius:8px; border:1px solid #B9B1A6; background:#fff; }
+  .btn.p { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .btn.d { color:var(--rust); border-color:#E1B7A7; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; }
+  .tabs button { min-height:40px; padding:0 16px; border-radius:999px; border:1px solid var(--line); background:#fff; }
+  .tabs button.on { background:var(--rust); color:#fff; border-color:var(--rust); }
+  .bar { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  .layout { display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; }
+  .stage-wrap { flex:999 1 600px; min-width:0; }
+  .stage { position:relative; width:100%; aspect-ratio:1000 / 700; background:#FBF9F5; border:1px solid var(--line); border-radius:10px;
+           background-image:linear-gradient(#EEE8DF 1px, transparent 1px), linear-gradient(90deg, #EEE8DF 1px, transparent 1px); background-size:5% 7.142857%; touch-action:none; overflow:hidden; }
+  .tb { position:absolute; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#6E4A33; color:#F6EEE4;
+        border:2px solid transparent; user-select:none; -webkit-user-select:none; cursor:grab; font-weight:600; line-height:1.2; text-align:center; }
+  .tb.round { border-radius:50%; }
+  .tb.sel { border-color:#F0A24E; box-shadow:0 0 0 3px rgba(240,162,78,.35); }
+  .tb.off { background:#B9AFA4; }
+  .tb.hidden { background-image:repeating-linear-gradient(45deg, rgba(255,255,255,.18) 0 6px, transparent 6px 12px); }
+  .tb small { font-weight:400; font-size:11px; opacity:.85; }
+  .tb .rs { position:absolute; right:-2px; bottom:-2px; width:16px; height:16px; background:#F0A24E; border-radius:3px; cursor:nwse-resize; }
+  .side { flex:1 1 260px; display:flex; flex-direction:column; gap:12px; }
+  label.f { display:flex; flex-direction:column; gap:5px; font-size:13px; color:var(--muted); }
+  label.c { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--ink); }
+  label.c input { width:20px; height:20px; }
+  input.i, select.i { font:inherit; font-size:15px; color:var(--ink); padding:9px 10px; border-radius:8px; border:1px solid var(--line); background:#fff; width:100%; }
+  .muted { color:var(--muted); font-size:13px; line-height:1.6; }
+  .e { color:var(--rust); font-size:13px; min-height:18px; }
+  .dirty { color:var(--rust); font-size:13px; }
+  #login { max-width:420px; margin:80px auto; text-align:center; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 18px; border-radius:10px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:30; }
+  #toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>貓燙後台・座位平面圖</h1>
+  <div class="r">
+    <a href="index.html">‹ 回後台</a>
+    <a href="menu.html">菜單管理</a>
+    <span id="who"></span>
+    <button id="btnOut" class="btn hide" style="min-height:32px" onclick="logout()">登出</button>
+  </div>
+</header>
+
+<div id="login" class="card">
+  <h3>請用 Google 帳號登入</h3>
+  <p class="muted">座位平面圖只有負責人可以使用。</p>
+  <div id="gbtn" style="display:flex;justify-content:center"></div>
+  <div id="loginErr" class="e" style="margin-top:10px"></div>
+</div>
+
+<main id="app" class="hide">
+  <div class="bar">
+    <div class="tabs" id="tabs"></div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span id="dirty" class="dirty hide">有尚未儲存的修改</span>
+      <button class="btn" onclick="addTable()">＋ 新增桌子</button>
+      <button class="btn p" onclick="save()">儲存</button>
+    </div>
+  </div>
+  <div class="layout">
+    <div class="stage-wrap">
+      <div class="stage" id="stage"></div>
+      <p class="muted">拖拉桌子移動位置，拖右下角的小方塊調整大小，點一下桌子在右邊修改。灰色＝暫停開放；斜線＝客人選座位時不顯示。</p>
+    </div>
+    <div class="side">
+      <div class="card">
+        <label class="f">這個樓層的說明（客人選座位時顯示，例如「限儲值會員」）<input class="i" id="floorNote" oninput="setNote()"></label>
+      </div>
+      <div class="card" id="panel"><div class="muted">點一張桌子來修改。</div></div>
+    </div>
+  </div>
+</main>
+<div id="toast"></div>
+
+<script>
+var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
+var GOOGLE_CLIENT_ID = '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com';
+var SKEY = 'mt_sched_session';
+var FLOORS = ['1F', '2F', '3F', '戶外', '備用'];
+var GRID = 10, W = 1000, H = 700;
+var sess = null, tables = [], deleted = [], notes = {}, floor = '1F', selId = null, dirty = false, seq = 0;
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function toast(t) { var e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(function () { e.classList.remove('show'); }, 2600); }
+function snap(v) { return Math.round(v / GRID) * GRID; }
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function setDirty(v) { dirty = v; $('dirty').classList.toggle('hide', !v); }
+window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- 登入（沿用排班頁的登入） ----------
+function api(action, data) {
+  var body = Object.assign({ action: action, token: sess && sess.token }, data || {});
+  return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (r) { if (r.code === 'AUTH') { logout(); throw new Error(r.error); } return r; });
+}
+function onCred(resp) {
+  $('loginErr').textContent = '登入中…';
+  api('login', { idToken: resp.credential }).then(function (r) {
+    if (r.error) { $('loginErr').textContent = r.error; return; }
+    sess = { token: r.token, exp: r.expiresAt, role: r.role, name: r.name, email: r.email };
+    try { sessionStorage.setItem(SKEY, JSON.stringify(sess)); } catch (e) {}
+    start();
+  }).catch(function (e) { $('loginErr').textContent = e.message || '登入失敗'; });
+}
+function logout() {
+  sess = null; try { sessionStorage.removeItem(SKEY); } catch (e) {}
+  $('app').classList.add('hide'); $('login').classList.remove('hide'); $('btnOut').classList.add('hide'); $('who').textContent = '';
+}
+window.onload = function () {
+  try { var s = JSON.parse(sessionStorage.getItem(SKEY) || 'null'); if (s && s.exp > Date.now()) sess = s; } catch (e) {}
+  var t = setInterval(function () {
+    if (!window.google || !google.accounts) return;
+    clearInterval(t);
+    google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: onCred });
+    google.accounts.id.renderButton($('gbtn'), { theme: 'outline', size: 'large', text: 'signin_with' });
+  }, 200);
+  if (sess) start();
+};
+function start() {
+  if (sess.role !== '負責人') { $('loginErr').textContent = '座位平面圖只有負責人可以使用'; return; }
+  $('login').classList.add('hide'); $('app').classList.remove('hide'); $('btnOut').classList.remove('hide');
+  $('who').textContent = (sess.name || sess.email) + '・' + sess.role;
+  load();
+}
+function load() {
+  api('seatGet').then(function (r) {
+    if (r.error) return toast(r.error);
+    tables = r.tables.map(function (t) { t.key = t.id; return t; }); deleted = []; notes = r.floor_notes || {}; selId = null; setDirty(false); draw();
+  }).catch(function (e) { toast(e.message); });
+}
+
+// ---------- 畫面 ----------
+function draw() {
+  $('tabs').innerHTML = FLOORS.map(function (f) {
+    var n = tables.filter(function (t) { return t.floor === f; }).length;
+    return '<button data-f="' + f + '"' + (f === floor ? ' class="on"' : '') + '>' + f + '（' + n + '）</button>';
+  }).join('');
+  [].forEach.call($('tabs').children, function (b) { b.onclick = function () { floor = b.getAttribute('data-f'); selId = null; draw(); }; });
+  $('floorNote').value = notes[floor] || '';
+  $('floorNote').disabled = floor === '備用';
+  drawStage(); drawPanel();
+}
+function drawStage() {
+  var st = $('stage');
+  st.innerHTML = tables.filter(function (t) { return t.floor === floor; }).map(function (t) {
+    var cls = 'tb' + (t.shape === '圓桌' ? ' round' : '') + (t.key === selId ? ' sel' : '') + (t.active ? '' : ' off') + (t.customer_visible ? '' : ' hidden');
+    return '<div class="' + cls + '" data-k="' + t.key + '" style="left:' + (t.x / W * 100) + '%;top:' + (t.y / H * 100) + '%;width:' + (t.w / W * 100) + '%;height:' + (t.h / H * 100) + '%">' +
+      '<span>' + esc(t.code) + '</span><small>' + t.seats + ' 位</small><div class="rs"></div></div>';
+  }).join('');
+  [].forEach.call(st.querySelectorAll('.tb'), function (el) { el.addEventListener('pointerdown', startDrag); });
+}
+function find(k) { return tables.find(function (t) { return t.key === k; }); }
+
+// 拖拉移動與調整大小（座標換算成 1000 × 700，吸附 10 格）
+function startDrag(ev) {
+  ev.preventDefault();
+  var el = ev.currentTarget, t = find(el.getAttribute('data-k')), rect = $('stage').getBoundingClientRect();
+  var resize = ev.target.classList.contains('rs');
+  var sx = ev.clientX, sy = ev.clientY, ox = t.x, oy = t.y, ow = t.w, oh = t.h, moved = false;
+  var kx = W / rect.width, ky = H / rect.height;
+  if (selId !== t.key) { selId = t.key; drawPanel(); [].forEach.call($('stage').children, function (c) { c.classList.toggle('sel', c === el); }); }
+  function mv(e) {
+    var dx = (e.clientX - sx) * kx, dy = (e.clientY - sy) * ky;
+    if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+    if (resize) {
+      t.w = clamp(snap(ow + dx), 30, W - t.x); t.h = clamp(snap(oh + dy), 30, H - t.y);
+      if (t.shape === '圓桌') t.h = t.w = Math.min(t.w, H - t.y);
+    } else {
+      t.x = clamp(snap(ox + dx), 0, W - t.w); t.y = clamp(snap(oy + dy), 0, H - t.h);
+    }
+    el.style.left = (t.x / W * 100) + '%'; el.style.top = (t.y / H * 100) + '%'; el.style.width = (t.w / W * 100) + '%'; el.style.height = (t.h / H * 100) + '%';
+  }
+  function up() {
+    document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up);
+    if (moved) { setDirty(true); drawPanel(); }
+  }
+  document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
+}
+
+function drawPanel() {
+  var t = selId && find(selId);
+  if (!t) { $('panel').innerHTML = '<div class="muted">點一張桌子來修改。</div>'; return; }
+  $('panel').innerHTML =
+    '<div style="display:flex;flex-direction:column;gap:10px">' +
+    '<label class="f">桌號（建議沿用 iCHEF）<input class="i" id="pCode" value="' + esc(t.code) + '"></label>' +
+    '<label class="f">樓層<select class="i" id="pFloor">' + FLOORS.map(function (f) { return '<option' + (f === t.floor ? ' selected' : '') + '>' + f + '</option>'; }).join('') + '</select></label>' +
+    '<label class="f">形狀<select class="i" id="pShape">' + ['方桌', '長方桌', '圓桌'].map(function (s) { return '<option' + (s === t.shape ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select></label>' +
+    '<label class="f">座位數<input class="i" id="pSeats" type="number" min="1" max="30" value="' + t.seats + '"></label>' +
+    '<label class="c"><input type="checkbox" id="pVis"' + (t.customer_visible ? ' checked' : '') + '> 客人選座位時顯示</label>' +
+    '<label class="c"><input type="checkbox" id="pAct"' + (t.active ? ' checked' : '') + '> 開放使用（取消＝暫停）</label>' +
+    '<label class="f">備註（只有後台看得到）<input class="i" id="pNote" value="' + esc(t.note || '') + '"></label>' +
+    '<div class="muted">位置 ' + t.x + ', ' + t.y + '　大小 ' + t.w + ' × ' + t.h + '</div>' +
+    '<button class="btn d" onclick="delTable()">刪除這張桌子</button></div>';
+  ['pCode', 'pFloor', 'pShape', 'pSeats', 'pVis', 'pAct', 'pNote'].forEach(function (id) {
+    $(id).addEventListener(id === 'pCode' || id === 'pNote' || id === 'pSeats' ? 'input' : 'change', readPanel);
+  });
+}
+function readPanel() {
+  var t = find(selId); if (!t) return;
+  t.code = $('pCode').value.trim(); t.seats = clamp(parseInt($('pSeats').value, 10) || 1, 1, 30);
+  t.customer_visible = $('pVis').checked; t.active = $('pAct').checked; t.note = $('pNote').value;
+  var sh = $('pShape').value;
+  if (sh !== t.shape) {
+    if (sh === '圓桌') { t.h = t.w = Math.min(t.w, H - t.y); }
+    if (sh === '長方桌' && t.w === t.h) { t.w = Math.min(t.w * 2, W - t.x); }
+    t.shape = sh;
+  }
+  var fl = $('pFloor').value;
+  setDirty(true);
+  if (fl !== t.floor) { t.floor = fl; floor = fl; draw(); return; }
+  drawStage();
+}
+function setNote() { var v = $('floorNote').value.trim(); if (v) notes[floor] = v; else delete notes[floor]; setDirty(true); }
+function addTable() {
+  var used = {}; tables.forEach(function (t) { used[t.code] = 1; });
+  var pre = { '1F': 'A', '2F': 'B', '3F': 'C', '戶外': 'O', '備用': 'Z' }[floor], i = 1;
+  while (used[pre + i]) i++;
+  var t = { key: 'new' + (++seq), id: null, code: pre + i, floor: floor, shape: '方桌', x: 40, y: 40, w: 90, h: 90, seats: 2, customer_visible: floor !== '備用', active: true, note: '' };
+  tables.push(t); selId = t.key; setDirty(true); draw();
+}
+function delTable() {
+  var t = find(selId); if (!t) return;
+  if (!confirmDel(t)) return;
+  if (t.id) deleted.push(t.id);
+  tables = tables.filter(function (x) { return x !== t; }); selId = null; setDirty(true); draw();
+}
+function confirmDel(t) { return window.confirm('確定要刪除桌子「' + t.code + '」嗎？按「儲存」後才會真的刪除。'); }
+function save() {
+  var codes = {};
+  for (var i = 0; i < tables.length; i++) {
+    var c = tables[i].code;
+    if (!c) return toast('有桌子沒有桌號');
+    if (codes[c]) return toast('桌號重複：' + c);
+    codes[c] = 1;
+  }
+  var plan = { tables: tables.map(function (t) { return { id: t.id, code: t.code, floor: t.floor, shape: t.shape, x: t.x, y: t.y, w: t.w, h: t.h, seats: t.seats, customer_visible: t.customer_visible, active: t.active, note: t.note }; }),
+    deleted: deleted, floor_notes: notes };
+  api('seatSave', { plan: plan }).then(function (r) {
+    if (r.error) return toast(r.error);
+    toast('平面圖已儲存'); load();
+  }).catch(function (e) { toast(e.message); });
+}
+</script>
+</body>
+</html>

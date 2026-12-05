@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：menu.html（菜單管理）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-06-01  02:50  上方加「座位平面圖」連結（floor.html）；修正右上角「登出」按鈕白底白字看不到。
  2026-12-04-01  23:10  新增「修改紀錄」分頁（誰、何時、哪台裝置、改前改後）；櫃檯刪除的品項顯示「已刪除」，可按「救回」。
  2026-12-01-02  17:55  櫃檯裝置說明改成「負責人或公司帳號」都可以核可。
  2026-12-01-01  18:55  新建（只有負責人）：品項（新增、修改名稱／說明／規格價格、隱藏）、分類（名稱、警語、排序）、
@@ -28,6 +29,7 @@
   header h1 { margin:0; font-size:18px; }
   header .r { display:flex; gap:12px; align-items:center; font-size:13px; flex-wrap:wrap; }
   header a { color:var(--bg); }
+  header .btn { color:var(--ink); }
   main { max-width:1000px; margin:0 auto; padding:18px 18px 60px; }
   .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
   .tabs button { min-height:40px; padding:0 14px; border-radius:999px; border:1px solid var(--line); background:#fff; }
@@ -68,6 +70,7 @@
   <h1>貓燙後台・菜單管理</h1>
   <div class="r">
     <a href="index.html">‹ 回後台</a>
+    <a href="floor.html">座位平面圖</a>
     <a href="counter.html" target="_blank">櫃檯頁</a>
     <a href="https://mountaintowncoffee.github.io/menu/" target="_blank">客人菜單</a>
     <span id="who"></span>
