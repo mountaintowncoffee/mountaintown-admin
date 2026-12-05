@@ -2,6 +2,7 @@
 <!--
 ===== 版本紀錄（最新在最上面）=====
 檔名：ledger.html（負責人手機記帳）｜放在 GitHub Pages：mountaintown-admin
+2026-12-06-02  02:40  加「跟太太一起的家庭支出」按鈕（個人帳支出才出現，點一下標記，明細顯示「家庭」）
 2026-12-06-01  02:20  電子支付順序 Apple Pay／LINE Pay／街口，預設 Apple Pay（國泰 Cube 卡）；店內零用金恢復可選
 2026-12-05-03  04:40  支付方式改為 現金／信用卡／轉帳／電子支付（電子支付選管道與扣款卡或帳戶；LINE Pay 預設台新 Richart、街口預設台新街口卡）；現金預設個人現金；下拉分類依常用排序；備註移到日期下方；iPhone 狀態列改成品牌色；加主畫面圖示
 2026-12-05-02  04:00  減少選單：常用品名按鈕（一按帶入分類與付款）、打字時先出現固定支出快捷（例如「電費」→黎明／工作室／3F）、分類自動帶入只顯示一行（要改才展開，常用分類用按鈕）、帳戶／卡片改成按鈕
@@ -59,6 +60,9 @@
   .tag { display:inline-block; font-size:11px; border-radius:4px; padding:1px 5px; margin-right:4px; vertical-align:1px; }
   .tag.c { background:var(--soft); color:var(--brand); }
   .tag.p { background:var(--bluesoft); color:var(--blue); }
+  .tag.f { background:#f3e3d8; color:#9a5a3a; }
+  .famBtn { width:100%; margin-top:14px; padding:12px; border:1.5px dashed #d9cfc8; border-radius:10px; background:#fff; font-size:15px; color:#6b625c; }
+  .famBtn.on { border:1.5px solid var(--brand); background:var(--soft); color:var(--brand); font-weight:600; }
   .btn { width:100%; border:0; border-radius:12px; background:var(--brand); color:#fff; font-size:18px; font-weight:600; padding:14px; margin-top:16px; }
   .btn.secondary { background:#fff; color:var(--text); border:1px solid var(--line); font-size:15px; font-weight:400; padding:10px; margin-top:8px; }
   .btn.danger { background:#fff; color:var(--danger); border:1px solid var(--danger); font-size:15px; font-weight:400; padding:10px; margin-top:8px; }
@@ -132,6 +136,7 @@
 
       <label for="date">日期</label><input type="date" id="date">
       <label for="note">備註（可不填）</label><input id="note" autocomplete="off">
+      <button type="button" class="famBtn hidden" id="famBtn">跟太太一起的家庭支出</button>
 
       <button class="btn" id="save">記一筆</button>
       <button class="btn secondary hidden" id="cancelEdit">取消修改</button>
@@ -145,7 +150,7 @@
     </div>
   </div>
 </main>
-<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-06-01</div>
+<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-06-02</div>
 
 <script>
 (function () {
@@ -162,7 +167,7 @@
 
   var meta = null, editing = null, suggTimer = null;
   // 目前的分類與付款（畫面上的選單只是它的顯示）
-  var st = { book: 'company', dir: 'expense', account: '', sub: '', cat: '', pm: '', acct: '', pc: '', classified: false };
+  var st = { book: 'company', dir: 'expense', account: '', sub: '', cat: '', pm: '', acct: '', pc: '', classified: false, fam: false };
 
   function session() {
     try { var s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.token && s.expiresAt > Date.now()) return s; } catch (e) {}
@@ -240,8 +245,15 @@
     seg('bookSeg', st.book); seg('dirSeg', st.dir);
     $('coFields').classList.toggle('hidden', st.book !== 'company');
     $('peFields').classList.toggle('hidden', st.book !== 'personal');
-    fillSelects(); renderTopCats(); ownerHint();
+    fillSelects(); renderTopCats(); ownerHint(); renderFam();
   }
+  function renderFam() {
+    var b = $('famBtn'), can = st.book === 'personal' && st.dir === 'expense';
+    if (!can) st.fam = false;
+    b.classList.toggle('hidden', !can); b.classList.toggle('on', st.fam);
+    b.textContent = st.fam ? '✓ 跟太太一起的家庭支出' : '跟太太一起的家庭支出';
+  }
+  $('famBtn').addEventListener('click', function () { st.fam = !st.fam; renderFam(); });
   function renderTopCats() {
     var box = $('topCats'); box.innerHTML = '';
     meta.top_categories.filter(function (t) { return t.book === st.book && t.direction === st.dir; }).slice(0, 10).forEach(function (t) {
@@ -386,7 +398,7 @@
   function resetForm() {
     editing = null;
     $('item').value = ''; $('amount').value = ''; $('note').value = ''; $('sugg').innerHTML = '';
-    st.classified = false; st.account = ''; st.sub = ''; st.cat = ''; st.entity = '';
+    st.classified = false; st.account = ''; st.sub = ''; st.cat = ''; st.entity = ''; st.fam = false;
     renderCls(); hide($('clsPicker'));
     $('save').textContent = '記一筆'; hide($('cancelEdit')); hide($('voidBtn'));
     $('quickBox').classList.toggle('hidden', !$('quick').children.length);
@@ -394,7 +406,7 @@
   $('save').addEventListener('click', function () {
     var e = { book: st.book, direction: st.dir, entry_date: $('date').value, description: $('item').value.trim(),
       amount: $('amount').value.replace(/[^\d]/g, ''), payment_method: savedMethod(), payment_channel: st.pc, payment_account_id: st.acct,
-      note: $('note').value.trim(), account_code: st.account, subcategory_id: st.sub, category_id: st.cat, entity_id: st.entity };
+      note: $('note').value.trim(), account_code: st.account, subcategory_id: st.sub, category_id: st.cat, entity_id: st.entity, family: st.book === 'personal' && st.fam };
     if (editing) e.id = editing.id;
     if (!e.description) return msg('請輸入品名');
     if (!e.amount || Number(e.amount) <= 0) return msg('請輸入金額');
@@ -420,6 +432,7 @@
     if (x.book === 'personal') { var m = desc.match(/^(.*?)（(.*)）$/); if (m) { desc = m[1]; note = m[2]; } }
     $('item').value = desc; $('note').value = note; $('amount').value = x.amount; $('date').value = x.entry_date;
     $('sugg').innerHTML = ''; hide($('quickBox'));
+    st.fam = !!x.family;
     setCls(x, '修改中：' + x.entry_date);
     setPay(uiMethod(x.payment_method || '', x.payment_channel), x.payment_account_id, x.payment_channel || '');
     $('save').textContent = '儲存修改'; show($('cancelEdit')); show($('voidBtn'));
@@ -436,7 +449,7 @@
       res.entries.slice(0, 200).forEach(function (x) {
         if (x.entry_date !== last) { last = x.entry_date; var h = document.createElement('div'); h.className = 'day'; h.textContent = x.entry_date.slice(5).replace('-', '/'); box.appendChild(h); }
         var it = document.createElement('div'); it.className = 'item';
-        it.innerHTML = '<div><div class="t">' + tagHtml(x.book) + esc(x.description) + '</div><div class="s">' +
+        it.innerHTML = '<div><div class="t">' + tagHtml(x.book) + (x.family ? '<span class="tag f">家庭</span>' : '') + esc(x.description) + '</div><div class="s">' +
           esc(x.book === 'company' ? (x.account_name || '') + (x.sub_name ? '／' + x.sub_name : '') : (x.category_name || '')) +
           (x.payment_account_name ? '・' + esc(x.payment_account_name) : '') + '</div></div><div class="a' + (x.direction === 'income' ? ' in' : '') + '">' +
           (x.direction === 'income' ? '+' : '') + money(x.amount) + '</div>';
