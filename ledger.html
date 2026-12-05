@@ -2,6 +2,7 @@
 <!--
 ===== 版本紀錄（最新在最上面）=====
 檔名：ledger.html（負責人手機記帳）｜放在 GitHub Pages：mountaintown-admin
+2026-12-06-01  02:20  電子支付順序 Apple Pay／LINE Pay／街口，預設 Apple Pay（國泰 Cube 卡）；店內零用金恢復可選
 2026-12-05-03  04:40  支付方式改為 現金／信用卡／轉帳／電子支付（電子支付選管道與扣款卡或帳戶；LINE Pay 預設台新 Richart、街口預設台新街口卡）；現金預設個人現金；下拉分類依常用排序；備註移到日期下方；iPhone 狀態列改成品牌色；加主畫面圖示
 2026-12-05-02  04:00  減少選單：常用品名按鈕（一按帶入分類與付款）、打字時先出現固定支出快捷（例如「電費」→黎明／工作室／3F）、分類自動帶入只顯示一行（要改才展開，常用分類用按鈕）、帳戶／卡片改成按鈕
 2026-12-05-01  02:40  第一版：公司帳／個人帳記帳、依過去紀錄自動帶入分類與付款、最近 30 天明細、修改與作廢；用 Google 登入，通行證 30 天只存在這支手機
@@ -124,7 +125,7 @@
 
       <span class="lbl">支付方式</span>
       <div class="seg" id="pmSeg"><button data-v="現金">現金</button><button data-v="信用卡">信用卡</button><button data-v="轉帳">轉帳</button><button data-v="電子支付">電子支付</button></div>
-      <div class="seg hidden" id="pcSeg" style="margin-top:8px"><button data-v="LINE Pay">LINE Pay</button><button data-v="街口">街口</button><button data-v="Apple Pay">Apple Pay</button></div>
+      <div class="seg hidden" id="pcSeg" style="margin-top:8px"><button data-v="Apple Pay">Apple Pay</button><button data-v="LINE Pay">LINE Pay</button><button data-v="街口">街口</button></div>
       <div class="hint hidden" id="pcHint">扣款的卡或帳戶：</div>
       <div class="grid" id="payBtns" style="margin-top:8px"></div>
       <div class="hint" id="ownerHint"></div>
@@ -144,7 +145,7 @@
     </div>
   </div>
 </main>
-<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-05-03</div>
+<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-06-01</div>
 
 <script>
 (function () {
@@ -284,10 +285,10 @@
   // ---------- 付款 ----------
   // 支付方式：畫面上「電子支付」＝有選支付管道；存檔時依扣款來源記成信用卡或轉帳
   var KIND = { '現金': ['cash'], '信用卡': ['credit_card'], '轉帳': ['bank'], '電子支付': ['credit_card', 'bank'] };
-  var CHANNEL_DEFAULT = { 'LINE Pay': 10, '街口': 11 };
+  var CHANNEL_DEFAULT = { 'Apple Pay': 5, 'LINE Pay': 10, '街口': 11 };
   function uiMethod(pm, pc) { return pc ? '電子支付' : (pm === '自動扣款' ? '轉帳' : pm); }
   function setPay(ui, acct, pc) {
-    st.ui = ui || ''; st.pc = st.ui === '電子支付' ? (pc || 'LINE Pay') : '';
+    st.ui = ui || ''; st.pc = st.ui === '電子支付' ? (pc || 'Apple Pay') : '';
     st.acct = acct ? String(acct) : '';
     if (st.ui === '電子支付' && !st.acct && CHANNEL_DEFAULT[st.pc] && payAcct(CHANNEL_DEFAULT[st.pc])) st.acct = String(CHANNEL_DEFAULT[st.pc]);
     seg('pmSeg', st.ui); seg('pcSeg', st.pc);
@@ -297,7 +298,7 @@
     var list = meta.payment_accounts.filter(function (a) { return kinds.indexOf(a.kind) >= 0; });
     var main = list.filter(function (a) { return a.sort_order < 90 || String(a.id) === st.acct; });
     var rare = list.filter(function (a) { return a.sort_order >= 90 && String(a.id) !== st.acct; });
-    if (!st.acct && st.ui === '現金') { var pc0 = find(list, function (a) { return a.owner === 'owner'; }) || list[0]; if (pc0) st.acct = String(pc0.id); }
+    if (!st.acct && st.ui === '現金') { var pc0 = find(list, function (a) { return a.owner === 'owner'; }) || list[0]; if (pc0) st.acct = String(pc0.id); }  // 現金預設個人現金，店內現金要自己點
     if (list.length === 1 && !st.acct) st.acct = String(list[0].id);
     main.forEach(function (a) { box.appendChild(payBtn(a)); });
     if (rare.length) {
