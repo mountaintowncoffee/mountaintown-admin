@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：menu.html（菜單管理）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-11-01  01:50  新增「甜點盤點」分頁：設定每樣甜點的來源（自製／廠商）和低庫存門檻、看最近 14 天每日盤點與異動紀錄。
+                       店長也能登入，但只看得到「甜點盤點」分頁。
  2026-12-06-01  02:50  上方加「座位平面圖」連結（floor.html）；修正右上角「登出」按鈕白底白字看不到。
  2026-12-04-01  23:10  新增「修改紀錄」分頁（誰、何時、哪台裝置、改前改後）；櫃檯刪除的品項顯示「已刪除」，可按「救回」。
  2026-12-01-02  17:55  櫃檯裝置說明改成「負責人或公司帳號」都可以核可。
@@ -80,7 +82,7 @@
 
 <div id="login" class="card">
   <h3 style="justify-content:center">請用 Google 帳號登入</h3>
-  <p class="muted">菜單管理只有負責人可以使用。</p>
+  <p class="muted">菜單管理只有負責人可以使用；店長登入後只能看「甜點盤點」。</p>
   <div id="gbtn" style="display:flex;justify-content:center"></div>
   <div id="loginErr" class="e" style="margin-top:10px"></div>
 </div>
@@ -97,8 +99,8 @@
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
 var GOOGLE_CLIENT_ID = '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com';
 var SKEY = 'mt_sched_session';
-var sess = null, D = null, tab = 'items', editing = null;
-var TABS = [['items', '品項'], ['cats', '分類'], ['settings', '店內設定'], ['pins', '員工櫃檯密碼'], ['devices', '櫃檯裝置'], ['edits', '修改紀錄'], ['log', 'Sold Out 紀錄']];
+var sess = null, D = null, SD = null, sdDays = null, tab = 'items', editing = null;
+var TABS = [['items', '品項'], ['cats', '分類'], ['settings', '店內設定'], ['pins', '員工櫃檯密碼'], ['devices', '櫃檯裝置'], ['edits', '修改紀錄'], ['log', 'Sold Out 紀錄'], ['stock', '甜點盤點']];
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -136,12 +138,14 @@ window.onload = function () {
   if (sess) start();
 };
 function start() {
-  if (sess.role !== '負責人') { $('loginErr').textContent = '菜單管理只有負責人可以使用'; return; }
+  if (sess.role !== '負責人' && sess.role !== '店長') { $('loginErr').textContent = '菜單管理只有負責人可以使用'; return; }
+  if (sess.role === '店長') { TABS = [['stock', '甜點盤點']]; tab = 'stock'; }
   $('login').classList.add('hide'); $('app').classList.remove('hide'); $('btnOut').classList.remove('hide');
   $('who').textContent = (sess.name || sess.email) + '・' + sess.role;
   load();
 }
 function load() {
+  if (sess.role !== '負責人') { draw(); return Promise.resolve(); }
   return api('menuGet').then(function (r) {
     if (r.error) return toast(r.error);
     D = r; draw();
@@ -152,7 +156,7 @@ function load() {
 function draw() {
   $('tabs').innerHTML = TABS.map(function (t) { return '<button data-t="' + t[0] + '"' + (t[0] === tab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('');
   [].forEach.call($('tabs').children, function (b) { b.onclick = function () { tab = b.getAttribute('data-t'); draw(); }; });
-  $('view').innerHTML = ({ items: vItems, cats: vCats, settings: vSettings, pins: vPins, devices: vDevices, edits: vEdits, log: vLog })[tab]();
+  $('view').innerHTML = ({ items: vItems, cats: vCats, settings: vSettings, pins: vPins, devices: vDevices, edits: vEdits, log: vLog, stock: vStock })[tab]();
 }
 function priceText(vs) { return vs.filter(function (v) { return v.visible; }).map(function (v) { return esc(v.name) + ' $' + v.price; }).join('・'); }
 function vItems() {
@@ -226,6 +230,62 @@ function vLog() {
     return '<tr><td class="muted">' + dt(l.created_at) + '</td><td>' + esc(l.target_name) + (l.target_type === '加選項目' ? '<span class="tag">加選</span>' : '') + '</td><td>' +
       (l.action === 'Sold Out' ? '<span class="tag out">Sold Out</span>' : '<span class="tag ok">恢復</span>') + '</td><td>' + esc(l.employee || '—') + '</td></tr>';
   }).join('') + '</table>' : '<div class="muted">還沒有紀錄。</div>') + '</div>';
+}
+
+// ---------- 甜點盤點 ----------
+var MT = { receive: '進貨', open_adjust: '開店調整', waste: '報廢', tasting: '試吃', sale: '賣出', close_adjust: '打烊修正', undo: '撤銷' };
+function loadStock() {
+  return api('stockAdminGet').then(function (r) {
+    if (r.error) return toast(r.error);
+    SD = r; if (tab === 'stock') draw();
+  }).catch(function (e) { toast(e.message); });
+}
+function vStock() {
+  if (!SD) { loadStock(); return '<div class="card muted">讀取中…</div>'; }
+  var vopts = function (sel) { return '<option value="">（選廠商）</option>' + SD.vendors.map(function (v) { return '<option value="' + v.id + '"' + (v.id === sel ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join(''); };
+  var html = '<div class="card"><h3><span>來源與低庫存門檻</span><button class="btn p" onclick="saveStock()">儲存</button></h3>' +
+    '<div class="muted" style="margin-bottom:8px">打烊盤點後，剩下數量小於或等於門檻的甜點會出現在櫃檯的叫貨清單：自製的寫「該做了」，廠商的寫「跟某某叫貨」。廠商名單和記帳系統共用。</div>' +
+    '<table><tr><th>甜點</th><th>目前</th><th>來源</th><th>廠商</th><th style="width:90px">門檻</th></tr>' + SD.items.map(function (i) {
+      return '<tr data-id="' + i.id + '"><td>' + esc(i.name) + '</td><td>' + i.on_hand + '</td>' +
+        '<td><select class="i" data-f="source" onchange="this.closest(\'tr\').querySelector(\'[data-f=vendor_id]\').disabled = this.value === \'self\'">' +
+        '<option value="self"' + (i.source === 'self' ? ' selected' : '') + '>自製</option><option value="vendor"' + (i.source !== 'self' ? ' selected' : '') + '>廠商</option></select></td>' +
+        '<td><select class="i" data-f="vendor_id"' + (i.source === 'self' ? ' disabled' : '') + '>' + vopts(i.vendor_id) + '</select></td>' +
+        '<td><input class="i" data-f="threshold" inputmode="numeric" value="' + i.threshold + '"></td></tr>';
+    }).join('') + '</table><div id="stErr" class="e"></div></div>';
+  // 每日盤點
+  var days = {}; SD.daily.forEach(function (d) { (days[d.date] = days[d.date] || []).push(d); });
+  var keys = Object.keys(days).sort().reverse();
+  html += '<div class="card"><h3>每日盤點（最近 14 天）</h3>' + (keys.length ? keys.map(function (k) {
+    var rows = days[k], sold = rows.reduce(function (a, d) { return a + (d.sold || 0); }, 0);
+    var who = rows.find(function (d) { return d.opened_by || d.closed_by; }) || {};
+    return '<details' + (k === keys[0] ? ' open' : '') + ' style="margin-bottom:8px"><summary style="cursor:pointer;padding:6px 0"><b>' + k + '</b>　賣出 ' + sold + ' 個' +
+      '<span class="muted">　開店：' + esc(who.opened_by || '—') + '・打烊：' + esc(who.closed_by || '—') + '</span></summary>' +
+      '<table><tr><th>甜點</th><th>開店</th><th>進貨</th><th>報廢</th><th>試吃</th><th>調整</th><th>賣出</th><th>打烊剩</th></tr>' + rows.map(function (d) {
+        var n = function (v) { return v == null ? '<span class="muted">—</span>' : v; };
+        return '<tr><td>' + esc(d.item) + (d.backfilled ? '<span class="tag">補盤</span>' : '') + '</td><td>' + n(d.open) + '</td><td>' + (d.received || '') + '</td><td>' + (d.waste || '') + '</td><td>' + (d.tasting || '') + '</td><td>' + (d.adjust ? (d.adjust > 0 ? '+' : '') + d.adjust : '') + '</td><td><b>' + n(d.sold) + '</b></td><td>' + n(d.close) + '</td></tr>';
+      }).join('') + '</table></details>';
+  }).join('') : '<div class="muted">還沒有盤點紀錄。店員在櫃檯做第一次開店確認後就會出現。</div>') + '</div>';
+  // 異動
+  html += '<div class="card"><h3>異動紀錄（最近 100 筆）</h3>' + (SD.moves.length ? '<table><tr><th>時間</th><th>甜點</th><th>動作</th><th>數量</th><th>批次</th><th>誰</th><th>備註</th></tr>' + SD.moves.map(function (m) {
+    return '<tr' + (m.undone ? ' class="hid"' : '') + '><td class="muted">' + dt(m.at) + '</td><td>' + esc(m.item) + '</td><td>' + (MT[m.type] || m.type) + (m.undone ? '<span class="tag">已撤銷</span>' : '') + '</td><td>' + (m.qty > 0 ? '+' : '') + m.qty + '</td><td class="muted">' + (m.batch_date || '日期不明') + '</td><td>' + esc(m.who || '—') + '</td><td class="muted">' + esc(m.reason || '') + '</td></tr>';
+  }).join('') + '</table>' : '<div class="muted">還沒有紀錄。</div>') + '</div>';
+  return html;
+}
+function saveStock() {
+  var items = [], err = '';
+  [].forEach.call(document.querySelectorAll('tr[data-id]'), function (tr) {
+    var g = function (f) { return tr.querySelector('[data-f=' + f + ']').value; };
+    var th = g('threshold').trim(), src = g('source'), vid = g('vendor_id');
+    if (!/^\d{1,2}$/.test(th)) err = '門檻要是 0 到 99 的數字';
+    if (src === 'vendor' && !vid) err = '選了「廠商」的甜點要指定是哪一家';
+    items.push({ item_id: tr.getAttribute('data-id'), source: src, vendor_id: src === 'vendor' ? +vid : null, threshold: +th });
+  });
+  if (err) { $('stErr').textContent = err; return; }
+  $('stErr').textContent = '儲存中…';
+  api('stockAdminSave', { items: items }).then(function (r) {
+    if (r.error) { $('stErr').textContent = r.error; return; }
+    toast('已儲存 ' + r.saved + ' 樣甜點的設定'); SD = null; loadStock();
+  }).catch(function (e) { $('stErr').textContent = e.message; });
 }
 
 // ---------- 視窗 ----------

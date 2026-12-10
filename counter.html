@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-11-01  01:30  新增「甜點盤點」：庫存總覽（剩幾個、最舊哪天進貨、叫貨清單分自製／各廠商）、開店確認、
+                       ＋進貨、報廢／試吃、打烊盤點（算出今天賣幾個，剩 0 自動 Sold Out）、撤銷今天的誤按。
  2026-12-04-01  23:05  新增「改菜單」：輸入目前員工的密碼後可新增、修改（名稱、說明、分類、排序、規格價格、上下架）、
                        刪除品項；離開改菜單、切換人員或 10 分鐘沒操作就要重新輸入密碼；每次修改都記錄是誰改的。
  2026-12-01-02  17:55  核可說明改成「負責人或公司帳號」都可以（後端已開放公司信箱核可）。
@@ -79,7 +81,7 @@
   .box .primary { background:var(--ink); color:#fff; border-color:var(--ink); }
   .box .e { color:var(--out); font-size:14px; min-height:18px; }
   .mode { display:flex; gap:6px; padding:0 4px 12px; }
-  .mode button { flex:1; min-height:44px; border-radius:10px; border:1px solid #6B645B; background:transparent; color:var(--bg); font-size:15px; }
+  .mode { flex-wrap:wrap; } .mode button { flex:1 1 auto; min-height:44px; border-radius:10px; border:1px solid #6B645B; background:transparent; color:var(--bg); font-size:14px; padding:0 6px; }
   .mode button.on { background:var(--brand); border-color:var(--brand); font-weight:700; }
   .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--muted); margin-left:6px; font-weight:400; }
   .row.hid .nm { color:#9a9188; }
@@ -96,6 +98,30 @@
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:12px 20px; border-radius:12px; font-size:15px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:30; }
   #toast.show { opacity:1; }
   .ver { position:fixed; right:8px; bottom:4px; font-size:11px; color:#9a9188; }
+  /* 甜點盤點 */
+  .lowbox { background:#FBE7CF; color:#5E3A0C; border-radius:12px; padding:14px 18px; display:flex; flex-direction:column; gap:8px; }
+  .lowbox h3 { margin:0; font-size:17px; }
+  .lowbox .grp { font-size:15px; line-height:1.6; }
+  .lowbox .grp b { margin-right:6px; }
+  .okbox { background:#E4EFE8; color:var(--ok); border-radius:12px; padding:12px 18px; }
+  .num { font-size:30px; font-weight:700; min-width:64px; text-align:right; font-variant-numeric:tabular-nums; }
+  .row.low .num { color:var(--out); }
+  .row .bt { min-width:96px; min-height:52px; border-radius:12px; border:1px solid #B9B1A6; background:#fff; font-size:16px; }
+  .row .bt.p { background:var(--ok); color:#fff; border-color:var(--ok); font-weight:700; }
+  .step { display:flex; align-items:center; gap:8px; }
+  .step button { width:56px; height:56px; border-radius:14px; border:1px solid #B9B1A6; background:#fff; font-size:26px; }
+  .step input { width:76px; height:56px; text-align:center; font-size:26px; font-weight:700; border-radius:12px; border:1px solid var(--line); font-family:inherit; color:var(--ink); }
+  .step input.blank { background:#FFF6EC; border-color:#E9B98A; }
+  .calc { font-size:14px; color:var(--muted); min-width:150px; text-align:right; }
+  .calc.warn { color:var(--out); font-weight:700; }
+  .submit { min-height:60px; border-radius:14px; border:0; background:var(--ink); color:#fff; font-size:18px; font-weight:700; padding:0 28px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chips button { min-height:44px; padding:0 14px; border-radius:999px; border:1px solid #B9B1A6; background:#fff; font-size:15px; }
+  .chips button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .pick { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; }
+  .pick button { min-height:56px; border-radius:12px; border:1px solid #B9B1A6; background:#fff; font-size:15px; }
+  .pick button.on { background:var(--ink); color:#fff; border-color:var(--ink); font-weight:700; }
+  .acts-list .row { padding:10px 16px; }
   @media (max-width:760px) { .g2 { grid-template-columns:1fr; } .vrow { grid-template-columns:1fr 80px 48px 48px 40px; } .main { flex-direction:column; } aside { width:auto; flex-direction:row; flex-wrap:wrap; } aside .t, aside .note { display:none; } .staff { grid-template-columns:repeat(2, minmax(0,1fr)); } .dark { padding:28px 20px; } }
 </style>
 </head>
@@ -134,7 +160,7 @@
 <!-- 3. Sold Out 管理 -->
 <section id="sMain" class="main hide">
   <aside>
-    <div class="mode"><button id="mSold" onclick="setMode('sold')">Sold Out</button><button id="mEdit" onclick="setMode('edit')">改菜單</button></div>
+    <div class="mode"><button id="mSold" onclick="setMode('sold')">Sold Out</button><button id="mStock" onclick="setMode('stock')">甜點盤點</button><button id="mEdit" onclick="setMode('edit')">改菜單</button></div>
     <div id="cats" style="display:contents"></div>
     <div class="note" id="sideNote"></div>
   </aside>
@@ -182,7 +208,10 @@
 <div id="mItem" class="editor hide"><div class="box" id="itemBox"></div></div>
 
 <div id="toast"></div>
-<div class="ver">櫃檯版本 2026-12-04-01</div>
+<!-- 甜點盤點：進貨／報廢試吃 -->
+<div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
+
+<div class="ver">櫃檯版本 2026-12-11-01</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -275,7 +304,7 @@ function doLogin() {
     if (r.default_pin) openPin('0000');
   }).catch(function (e) { busy = false; $('pinErr').textContent = e.message; pin = ''; drawPin(); });
 }
-function switchUser() { lockEdit(); mode = 'sold'; toLogin(true); }
+function switchUser() { lockEdit(); closeDlg(); mode = 'sold'; toLogin(true); }
 $('btnCancelSwitch').onclick = function () { if (op) toMain(); };
 
 // ---------- 3. Sold Out ----------
@@ -286,10 +315,12 @@ function toMain() {
 function setMode(m) {
   if (m !== 'edit') lockEdit();
   mode = m;
-  $('mSold').classList.toggle('on', m === 'sold'); $('mEdit').classList.toggle('on', m === 'edit');
+  $('mSold').classList.toggle('on', m === 'sold'); $('mEdit').classList.toggle('on', m === 'edit'); $('mStock').classList.toggle('on', m === 'stock');
   $('sideNote').textContent = m === 'sold' ? '標成 Sold Out 後會一直停售，要再點一次才會恢復供應。客人的菜單會在 30 秒內更新。'
     : '改好按「儲存」馬上生效，客人的菜單 30 秒內更新。離開這裡、切換人員或 ' + EDIT_MIN + ' 分鐘沒操作，要重新輸入密碼。';
+  if (m === 'stock') $('sideNote').textContent = '早上開店前做「開店確認」，進貨或出爐按「＋進貨」，打烊時做「打烊盤點」。白天賣完還是要到 Sold Out 手動標記。';
   if (m === 'sold') { $('editBar').classList.add('hide'); refresh(); return; }
+  if (m === 'stock') { $('editBar').classList.add('hide'); loadStock(); return; }
   if (!editToken) { $('cats').innerHTML = ''; $('catTitle').textContent = '改菜單'; $('rows').innerHTML = '<div class="empty">請輸入密碼進入改菜單。</div>'; $('editBar').classList.add('hide'); openUnlock(); return; }
   loadEdit();
 }
@@ -448,6 +479,199 @@ function doDelete() {
   }).catch(function (e) { busy = false; toast(e.message); });
 }
 
+// ---------- 甜點盤點 ----------
+var S = null, sview = 'list', counts = {}, sdlg = null;
+var SVIEWS = [['list', '庫存總覽'], ['open', '開店確認'], ['close', '打烊盤點']];
+var LOSS_REASONS = { waste: ['過期', '摔到／弄壞', '品質不好', '其他'], tasting: ['員工試吃', '客人試吃', '其他'] };
+function md(d) { if (!d) return ''; var p = String(d).split('-'); return (+p[1]) + '/' + (+p[2]); }
+function today() { return S ? S.today : new Date().toISOString().slice(0, 10); }
+function loadStock() {
+  return api('stockGet').then(function (r) {
+    if (r.error) return toast(r.error);
+    S = r; if (mode === 'stock') { drawSCats(); drawStock(); }
+  }).catch(function (e) { toast(e.message); });
+}
+function drawSCats() {
+  $('cats').innerHTML = SVIEWS.map(function (v) {
+    var badge = '';
+    if (v[0] === 'list') { var n = lowItems().length; if (n) badge = '<span class="cnt">' + n + ' 要叫貨</span>'; }
+    if (v[0] === 'open' && S && !S.opened_by) badge = '<span class="cnt">還沒做</span>';
+    if (v[0] === 'close' && S && S.closed_by) badge = '<span class="cnt" style="color:#9FD3B5">已完成</span>';
+    return '<button class="cat' + (v[0] === sview ? ' on' : '') + '" data-v="' + v[0] + '">' + v[1] + badge + '</button>';
+  }).join('');
+  [].forEach.call($('cats').children, function (b) { b.onclick = function () { sview = b.getAttribute('data-v'); counts = {}; drawSCats(); drawStock(); }; });
+}
+function lowItems() { return S ? S.items.filter(function (i) { return i.on_hand <= i.threshold; }) : []; }
+function srcText(i) { return i.source === 'self' ? '自製' : (i.vendor || '廠商未設定'); }
+function batchText(i) {
+  if (!i.batches.length) return '目前沒有庫存';
+  return i.batches.map(function (b) { return (b.date ? md(b.date) + ' 進貨 ' : '日期不明 ') + b.qty + ' 個'; }).join('・');
+}
+function drawStock() {
+  if (!S) return;
+  if (sview === 'list') return drawStockList();
+  return drawCount(sview);
+}
+function drawStockList() {
+  $('catTitle').textContent = '甜點庫存';
+  var low = lowItems(), html = '';
+  if (!S.opened_by) html += '<div class="banner"><span>今天還沒做開店確認。開店前請核對每樣甜點的數量。</span><button class="btn" onclick="goView(\'open\')">開店確認</button></div>';
+  if (low.length) {
+    var self = low.filter(function (i) { return i.source === 'self'; }), vend = {};
+    low.filter(function (i) { return i.source !== 'self'; }).forEach(function (i) { var k = i.vendor || '廠商未設定'; (vend[k] = vend[k] || []).push(i); });
+    var li = function (i) { return esc(i.name) + '（剩 ' + i.on_hand + '）'; };
+    html += '<div class="lowbox"><h3>叫貨清單：剩下數量到門檻以下的甜點</h3>' +
+      (self.length ? '<div class="grp"><b>該做了</b>' + self.map(li).join('、') + '</div>' : '') +
+      Object.keys(vend).map(function (k) { return '<div class="grp"><b>跟 ' + esc(k) + ' 叫貨</b>' + vend[k].map(li).join('、') + '</div>'; }).join('') + '</div>';
+  } else html += '<div class="okbox">每樣甜點的數量都在門檻以上，目前不用叫貨。</div>';
+  html += '<div><button class="btn" style="min-height:52px;font-size:16px" onclick="openReceive(null)">＋ 進貨／出爐</button></div>';
+  html += S.items.map(function (i) {
+    var isLow = i.on_hand <= i.threshold;
+    return '<div class="row' + (isLow ? ' low' : '') + (i.sold_out ? ' out' : '') + '"><div class="num">' + i.on_hand + '</div><div class="grow"><div class="nm">' + esc(i.name) +
+      (i.sold_out ? '<span class="tag">Sold Out</span>' : '') + (i.visible ? '' : '<span class="tag">已下架</span>') + '</div>' +
+      '<div class="meta">' + esc(srcText(i)) + '・門檻 ' + i.threshold + '</div><div class="meta">' + batchText(i) + '</div></div>' +
+      '<button class="bt p" onclick="openReceive(\'' + i.id + '\')">＋進貨</button><button class="bt" onclick="openLoss(\'' + i.id + '\')">報廢／試吃</button></div>';
+  }).join('');
+  if (S.today_actions.length) {
+    var TN = { receive: '進貨', waste: '報廢', tasting: '試吃' };
+    html += '<h3 style="margin:10px 0 0;font-size:17px">今天的進貨、報廢、試吃（按錯可以撤銷）</h3><div class="rows acts-list">' + S.today_actions.map(function (a) {
+      return '<div class="row"><div class="grow"><div class="nm" style="font-size:16px">' + TN[a.type] + ' ' + esc(a.item) + ' ' + a.qty + ' 個' + (a.type === 'receive' && a.date && a.date !== S.today ? '（' + md(a.date) + ' 進貨）' : '') + '</div>' +
+        '<div class="meta">' + hm(a.at) + '・' + esc(a.who || '—') + (a.reason ? '・' + esc(a.reason) : '') + '</div></div><button class="bt" onclick="undoStock(\'' + a.action_id + '\')">撤銷</button></div>';
+    }).join('') + '</div>';
+  }
+  $('rows').innerHTML = html;
+}
+function goView(v) { sview = v; counts = {}; drawSCats(); drawStock(); }
+function findS(id) { return S.items.find(function (i) { return i.id === id; }); }
+
+// 開店確認（預填系統數字）／打烊盤點（空白，每樣都要填）
+function drawCount(kind) {
+  var isOpen = kind === 'open';
+  $('catTitle').textContent = isOpen ? '開店確認' : '打烊盤點';
+  if (isOpen) S.items.forEach(function (i) { if (counts[i.id] === undefined) counts[i.id] = i.on_hand; });
+  var who = isOpen ? S.opened_by : S.closed_by;
+  var intro = isOpen ? '每樣甜點實際點一次。數字對就不用動，不對就改成實際的數量，最後按「確認」。'
+                     : '每樣甜點數一下現在剩幾個，全部填完後按「完成打烊盤點」。系統會算出今天賣了幾個，剩 0 的會自動標 Sold Out。';
+  var html = '<div class="meta" style="font-size:15px">' + intro + (who ? '<br>今天已由 ' + esc(who) + ' 做過，再做一次會用新的數字修正。' : '') + '</div>';
+  html += S.items.map(function (i) {
+    var v = counts[i.id], blank = v === undefined || v === '';
+    return '<div class="row"><div class="grow"><div class="nm">' + esc(i.name) + '</div><div class="meta">系統數字 ' + i.on_hand + '・' + batchText(i) + '</div></div>' +
+      '<div class="calc" id="calc_' + i.id + '"></div>' +
+      '<div class="step"><button onclick="bump(\'' + i.id + '\',-1)" aria-label="減一">−</button><input id="cnt_' + i.id + '" inputmode="numeric" class="' + (blank ? 'blank' : '') + '" value="' + (blank ? '' : v) + '" oninput="setCnt(\'' + i.id + '\', this.value)">' +
+      '<button onclick="bump(\'' + i.id + '\',1)" aria-label="加一">＋</button></div></div>';
+  }).join('');
+  html += '<div id="cntErr" class="err" style="color:var(--out);text-align:left"></div><div><button class="submit" onclick="submitCount(\'' + kind + '\')">' + (isOpen ? '確認開店數量' : '完成打烊盤點') + '</button></div>';
+  $('rows').innerHTML = html;
+  S.items.forEach(function (i) { calcRow(kind, i); });
+}
+function setCnt(id, v) {
+  v = String(v).replace(/\D/g, '').slice(0, 3);
+  counts[id] = v === '' ? '' : +v;
+  var el = $('cnt_' + id); if (el.value !== v) el.value = v; el.classList.toggle('blank', v === '');
+  calcRow(sview, findS(id));
+}
+function bump(id, d) {
+  var v = counts[id], empty = v === undefined || v === '';
+  v = empty ? (d > 0 ? 1 : 0) : Math.max(0, Math.min(999, v + d));
+  counts[id] = v; var el = $('cnt_' + id); el.value = v; el.classList.remove('blank'); calcRow(sview, findS(id));
+}
+function calcRow(kind, i) {
+  var el = $('calc_' + i.id); if (!el) return;
+  var v = counts[i.id];
+  if (v === undefined || v === '') { el.textContent = kind === 'close' ? '還沒填' : ''; el.className = 'calc'; return; }
+  var d = i.on_hand - v;
+  if (kind === 'close') {
+    if (d >= 0) { el.textContent = '今天賣出 ' + d; el.className = 'calc'; }
+    else { el.textContent = '比系統多 ' + (-d) + '，可能漏記進貨'; el.className = 'calc warn'; }
+  } else {
+    if (d === 0) { el.textContent = '和系統一樣'; el.className = 'calc'; }
+    else { el.textContent = (d > 0 ? '比系統少 ' + d : '比系統多 ' + (-d)); el.className = 'calc warn'; }
+  }
+}
+function submitCount(kind) {
+  if (busy) return;
+  var miss = S.items.filter(function (i) { return counts[i.id] === undefined || counts[i.id] === ''; });
+  if (miss.length) { $('cntErr').textContent = '還有 ' + miss.length + ' 樣沒填：' + miss.map(function (i) { return i.name; }).join('、'); return; }
+  var more = S.items.filter(function (i) { return counts[i.id] > i.on_hand; });
+  if (kind === 'close' && more.length && !submitCount.ok) {
+    $('cntErr').innerHTML = more.map(function (i) { return esc(i.name); }).join('、') + ' 的數量比系統多，可能有進貨忘了按。如果有，請先回「庫存總覽」補按＋進貨；確定數字沒錯，再按一次「完成打烊盤點」。';
+    submitCount.ok = true; return;
+  }
+  submitCount.ok = false;
+  busy = true; $('cntErr').textContent = '送出中…';
+  api(kind === 'open' ? 'stockOpen' : 'stockClose', { counts: S.items.map(function (i) { return { item_id: i.id, qty: counts[i.id] }; }) }).then(function (r) {
+    busy = false;
+    if (r.error) { $('cntErr').textContent = r.error; return; }
+    if (kind === 'open') toast('開店數量已確認' + (r.backfilled ? '（昨天沒有打烊盤點，已用今天的數字補算昨天賣出）' : ''));
+    else toast('打烊盤點完成：今天共賣出 ' + r.sold + ' 個' + (r.sold_out ? '，' + r.sold_out + ' 樣已自動標 Sold Out' : ''));
+    counts = {}; sview = 'list'; loadStock();
+  }).catch(function (e) { busy = false; $('cntErr').textContent = e.message; });
+}
+
+// ＋進貨
+function openReceive(id) {
+  sdlg = { kind: 'receive', item: id, qty: 1, date: today() };
+  drawDlg();
+}
+function openLoss(id) {
+  sdlg = { kind: 'loss', item: id, qty: 1, type: 'waste', reason: '' };
+  drawDlg();
+}
+function drawDlg() {
+  var g = sdlg, it = g.item ? findS(g.item) : null, html;
+  if (g.kind === 'receive') {
+    html = '<h3>＋ 進貨／出爐</h3>' +
+      '<div class="pick">' + S.items.map(function (i) { return '<button class="' + (i.id === g.item ? 'on' : '') + '" onclick="dlgSet(\'item\',\'' + i.id + '\')">' + esc(i.name) + '</button>'; }).join('') + '</div>' +
+      (it ? '<div class="meta">' + esc(srcText(it)) + '・目前 ' + it.on_hand + ' 個</div>' : '<div class="meta">先選甜點</div>') +
+      '<label>數量</label><div class="step"><button onclick="dlgQty(-1)">−</button><input id="dQty" inputmode="numeric" value="' + g.qty + '" oninput="dlgQtyIn(this.value)"><button onclick="dlgQty(1)">＋</button></div>' +
+      '<label>進貨日期（方便之後確認製造日期；預設今天）<input id="dDate" type="date" value="' + g.date + '" max="' + today() + '" style="font-size:18px;letter-spacing:0" onchange="sdlg.date=this.value"></label>';
+  } else {
+    html = '<h3>報廢／試吃：' + esc(it.name) + '</h3><div class="meta">目前 ' + it.on_hand + ' 個</div>' +
+      '<div class="chips"><button class="' + (g.type === 'waste' ? 'on' : '') + '" onclick="dlgSet(\'type\',\'waste\')">報廢</button><button class="' + (g.type === 'tasting' ? 'on' : '') + '" onclick="dlgSet(\'type\',\'tasting\')">試吃</button></div>' +
+      '<label>數量</label><div class="step"><button onclick="dlgQty(-1)">−</button><input id="dQty" inputmode="numeric" value="' + g.qty + '" oninput="dlgQtyIn(this.value)"><button onclick="dlgQty(1)">＋</button></div>' +
+      '<label>原因</label><div class="chips">' + LOSS_REASONS[g.type].map(function (x) { return '<button class="' + (g.reason === x ? 'on' : '') + '" onclick="dlgSet(\'reason\',\'' + x + '\')">' + x + '</button>'; }).join('') + '</div>';
+  }
+  html += '<div id="dErr" class="e"></div><div class="acts"><button class="btn" onclick="closeDlg()">取消</button><button class="btn primary" style="min-height:52px;padding:0 24px" onclick="saveDlg()">' + (g.kind === 'receive' ? '加進庫存' : '記錄') + '</button></div>';
+  $('stockBox').innerHTML = html; $('mStockBox').classList.remove('hide');
+}
+function dlgSet(k, v) { sdlg[k] = v; if (k === 'type') sdlg.reason = ''; drawDlg(); }
+function dlgQty(d) { sdlg.qty = Math.max(1, Math.min(500, (+sdlg.qty || 0) + d)); $('dQty').value = sdlg.qty; }
+function dlgQtyIn(v) { v = String(v).replace(/\D/g, '').slice(0, 3); sdlg.qty = v === '' ? '' : +v; $('dQty').value = v; }
+function closeDlg() { $('mStockBox').classList.add('hide'); sdlg = null; }
+function saveDlg() {
+  if (busy) return;
+  var g = sdlg;
+  if (!g.item) { $('dErr').textContent = '請先選甜點'; return; }
+  if (!(g.qty >= 1)) { $('dErr').textContent = '數量要至少 1'; return; }
+  var req;
+  if (g.kind === 'receive') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(g.date || '')) { $('dErr').textContent = '請選進貨日期'; return; }
+    req = api('stockReceive', { item_id: g.item, qty: g.qty, date: g.date });
+  } else {
+    if (!g.reason) { $('dErr').textContent = '請選原因'; return; }
+    req = api('stockLoss', { item_id: g.item, qty: g.qty, type: g.type, reason: g.reason });
+  }
+  busy = true; $('dErr').textContent = '儲存中…';
+  req.then(function (r) {
+    busy = false;
+    if (r.error) { $('dErr').textContent = r.error; return; }
+    closeDlg();
+    toast(g.kind === 'receive' ? '已進貨：' + r.name + '，現在 ' + r.on_hand + ' 個' + (r.restored ? '（已自動取消 Sold Out）' : '')
+                               : '已記錄' + (g.type === 'waste' ? '報廢' : '試吃') + '：' + r.name + '，剩 ' + r.on_hand + ' 個');
+    loadStock();
+  }).catch(function (e) { busy = false; $('dErr').textContent = e.message; });
+}
+function undoStock(aid) {
+  if (busy) return;
+  if (undoStock.pending !== aid) { undoStock.pending = aid; toast('再按一次「撤銷」確認'); return; }
+  undoStock.pending = null; busy = true;
+  api('stockUndo', { action_id: aid }).then(function (r) {
+    busy = false;
+    if (r.error) return toast(r.error);
+    toast('已撤銷：' + r.name); loadStock();
+  }).catch(function (e) { busy = false; toast(e.message); });
+}
+
 // ---------- 改密碼 ----------
 function openPin(old) { $('pOld').value = old || ''; $('pNew').value = ''; $('pNew2').value = ''; $('pErr').textContent = ''; $('mPin').classList.remove('hide'); }
 function closePin() { $('mPin').classList.add('hide'); }
@@ -465,7 +689,11 @@ function savePin() {
 // ---------- 啟動 ----------
 deviceToken = read(DKEY); op = read(OKEY);
 if (!deviceToken) toApprove(); else if (!op) toLogin(); else toMain();
-setInterval(function () { if (!document.hidden && op && mode === 'sold' && !$('sMain').classList.contains('hide') && !busy) refresh(); }, 30000);
+setInterval(function () {
+  if (document.hidden || !op || busy || $('sMain').classList.contains('hide')) return;
+  if (mode === 'sold') refresh();
+  else if (mode === 'stock' && sview === 'list' && !sdlg) loadStock();
+}, 30000);
 // 改菜單：10 分鐘沒操作就退出
 ['click', 'keydown', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, function () { if (editToken) lastAct = Date.now(); }, true); });
 setInterval(function () {
