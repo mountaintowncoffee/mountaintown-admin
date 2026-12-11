@@ -2,6 +2,7 @@
 <!--
 ===== 版本紀錄（最新在最上面）=====
 檔名：ledger.html（負責人手機記帳）｜放在 GitHub Pages：mountaintown-admin
+2026-12-11-01  02:10  統一名稱清單：打品項、廠商或舊寫法，下拉直接跳出完整名稱（例：打「生豆」出現源溯生豆、圓石生豆），選了帶入分類與付款；新的品項可另填廠商，自動組成「廠商＋品項」並加入清單；常用按鈕只有兩本帳都用過的名稱才標公司／個人
 2026-12-06-02  02:40  加「跟太太一起的家庭支出」按鈕（個人帳支出才出現，點一下標記，明細顯示「家庭」）
 2026-12-06-01  02:20  電子支付順序 Apple Pay／LINE Pay／街口，預設 Apple Pay（國泰 Cube 卡）；店內零用金恢復可選
 2026-12-05-03  04:40  支付方式改為 現金／信用卡／轉帳／電子支付（電子支付選管道與扣款卡或帳戶；LINE Pay 預設台新 Richart、街口預設台新街口卡）；現金預設個人現金；下拉分類依常用排序；備註移到日期下方；iPhone 狀態列改成品牌色；加主畫面圖示
@@ -98,9 +99,13 @@
         <div class="chips" id="quick"></div>
       </div>
 
-      <label for="item">品名／店家</label>
-      <input id="item" autocomplete="off" placeholder="例如：家樂福、牛奶、電費">
+      <label for="item">品名</label>
+      <input id="item" autocomplete="off" placeholder="打品項或廠商，例如：生豆、牛奶、電費、源溯">
       <div class="chips" id="sugg" style="margin-top:8px"></div>
+      <div id="vendorBox" class="hidden">
+        <label for="vendor">廠商（新的品項才要填，例：源溯；會存成「源溯生豆」）</label>
+        <input id="vendor" autocomplete="off" placeholder="可不填">
+      </div>
 
       <label for="amount">金額</label>
       <input id="amount" inputmode="numeric" pattern="[0-9]*" placeholder="0">
@@ -150,7 +155,7 @@
     </div>
   </div>
 </main>
-<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-06-02</div>
+<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-11-01</div>
 
 <script>
 (function () {
@@ -350,7 +355,7 @@
     var box = $('quick'); box.innerHTML = '';
     (meta.frequent || []).slice(0, 12).forEach(function (f) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'chip';
-      b.innerHTML = esc(f.description) + ' <small>' + (f.book === 'company' ? '公司' : '個人') + '</small>';
+      b.innerHTML = esc(f.description) + (f.both_books ? ' <small>' + (f.book === 'company' ? '公司' : '個人') + '</small>' : '');
       b.addEventListener('click', function () {
         $('item').value = f.description; $('sugg').innerHTML = '';
         applyItem(f, '常用品名，依過去紀錄帶入');
@@ -363,11 +368,28 @@
   function suggest() {
     var q = $('item').value.trim();
     $('quickBox').classList.toggle('hidden', !!q || !$('quick').children.length);
-    if (!q || editing) { $('sugg').innerHTML = ''; return; }
+    if (!q || editing) { $('sugg').innerHTML = ''; hide($('vendorBox')); return; }
     call('suggest', { q: q }).then(function (res) {
       if ($('item').value.trim() !== q) return;
       var box = $('sugg'); box.innerHTML = '';
-      var presets = res.presets || [], items = res.items || [];
+      var names = res.names || [], presets = names.length ? [] : (res.presets || []), items = names.length ? [] : (res.items || []);
+      // 統一名稱：同一個名稱兩本帳都有時才標公司／個人
+      var cnt = {}; names.forEach(function (n) { cnt[n.full_name] = (cnt[n.full_name] || 0) + 1; });
+      names.forEach(function (n, i) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'chip';
+        b.innerHTML = (cnt[n.full_name] > 1 ? tagHtml(n.book) : '') + esc(n.full_name);
+        var pick = function (auto) {
+          $('item').value = n.full_name; $('vendor').value = ''; hide($('vendorBox'));
+          applyItem({ book: n.book, direction: n.direction, account_code: n.account_code, subcategory_id: n.subcategory_id, category_id: n.category_id, entity_id: n.entity_id,
+            payment_method: n.payment_method, payment_channel: n.payment_channel, payment_account_id: n.payment_account_id },
+            auto || ('依過去紀錄帶入' + (n.last_amount ? '（上次 ' + money(n.last_amount) + '）' : '')));
+          markOn(b);
+        };
+        b.addEventListener('click', function () { pick(); });
+        box.appendChild(b);
+        if (i === 0 && n.exact && cnt[n.full_name] === 1) pick();
+      });
+      $('vendorBox').classList.toggle('hidden', !!find(names, function (n) { return n.exact; }));
       presets.forEach(function (p) {
         var b = document.createElement('button'); b.type = 'button'; b.className = 'chip preset';
         b.innerHTML = esc(p.name) + ' <small>' + (p.book === 'company' ? '公司' : '個人') + '</small>';
@@ -387,7 +409,8 @@
         box.appendChild(b);
         if (i === 0 && !presets.length && s.exact && s.times >= 2) { applyItem(s, '依過去 ' + s.times + ' 筆帶入（上次 ' + money(s.last_amount) + '）'); markOn(b); }
       });
-      if (!presets.length && !items.length) { st.classified = false; renderCls('過去沒有這個品名，請選分類'); }
+      if (names.length) { if (!st.classified) renderCls('請點上面一個名稱；新的品項請填廠商並選分類'); }
+      else if (!presets.length && !items.length) { st.classified = false; renderCls('過去沒有這個品名，請選分類（可填廠商）'); }
       else if (!presets.length && !(items[0].exact && items[0].times >= 2) && !st.classified) renderCls('請點上面一個分類，或自己選');
     }).catch(function () {});
   }
@@ -397,14 +420,14 @@
   // ---------- 存檔 ----------
   function resetForm() {
     editing = null;
-    $('item').value = ''; $('amount').value = ''; $('note').value = ''; $('sugg').innerHTML = '';
+    $('item').value = ''; $('vendor').value = ''; hide($('vendorBox')); $('amount').value = ''; $('note').value = ''; $('sugg').innerHTML = '';
     st.classified = false; st.account = ''; st.sub = ''; st.cat = ''; st.entity = ''; st.fam = false;
     renderCls(); hide($('clsPicker'));
     $('save').textContent = '記一筆'; hide($('cancelEdit')); hide($('voidBtn'));
     $('quickBox').classList.toggle('hidden', !$('quick').children.length);
   }
   $('save').addEventListener('click', function () {
-    var e = { book: st.book, direction: st.dir, entry_date: $('date').value, description: $('item').value.trim(),
+    var e = { book: st.book, direction: st.dir, entry_date: $('date').value, description: $('item').value.trim(), vendor: editing ? '' : $('vendor').value.trim(),
       amount: $('amount').value.replace(/[^\d]/g, ''), payment_method: savedMethod(), payment_channel: st.pc, payment_account_id: st.acct,
       note: $('note').value.trim(), account_code: st.account, subcategory_id: st.sub, category_id: st.cat, entity_id: st.entity, family: st.book === 'personal' && st.fam };
     if (editing) e.id = editing.id;
@@ -416,7 +439,8 @@
     $('save').disabled = true;
     call('entry_save', { entry: e }).then(function () {
       try { localStorage.setItem(LAST_PAY, JSON.stringify({ pm: e.payment_method, pc: e.payment_channel, acct: e.payment_account_id })); } catch (x) {}
-      msg((editing ? '已修改：' : '已記：') + e.description + ' ' + money(e.amount), true);
+      var shown = e.vendor && e.description.indexOf(e.vendor) < 0 ? e.vendor + e.description : e.description;
+      msg((editing ? '已修改：' : '已記：') + shown + ' ' + money(e.amount), true);
       resetForm(); loadList();
     }).catch(function (err) { msg(err.message); }).then(function () { $('save').disabled = false; });
   });
