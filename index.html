@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-12-01  04:00  帳務分頁上傳區可放台新收單後台的「收據/發票金額」和「日對帳單明細」：預覽後寫入台新手續費、刷卡機費用（照發票）和撥款轉帳（後端 acct-api 2026-12-12-04 的 taishin_import）；其他台新報表會提示不用上傳
  2026-12-08-01  12:10  加班審核：班表欄顯示代班時間（已核准的代班視為班表）；說明文字改成沒有 10 分鐘門檻
  2026-12-05-02  02:50  帳務分頁新增「明細」：公司＋個人帳逐筆列出，可篩選帳別、搜尋、看合計、下載 CSV（Numbers 可直接開）；加「手機記帳頁 ↗」連結（ledger.html）
  2026-12-05-01  00:45  帳務分頁新增「本月固定支出」檢查表：公司／個人分開，每項顯示已記／沒記到／多筆、本月與上次金額、說明；可停用／啟用項目（後端 acct-api 2026-12-05-01 的 recurring）
@@ -422,7 +423,7 @@
         <input type="month" id="acMonth">
         <button class="secondary small" id="acReload">重新載入</button>
       </div>
-      <p class="muted">每月上傳 iCHEF 的「營業日報」和「關帳紀錄」匯出檔（xlsx），可以一次選兩個。系統會先列出會改變的內容，按「確認寫入」才會存進去。</p>
+      <p class="muted">每月上傳 iCHEF 的「營業日報」和「關帳紀錄」匯出檔（xlsx），以及台新收單後台的「收據/發票金額」和「日對帳單明細」（xls），可以一次選好幾個。系統會先列出會改變的內容，按「確認寫入」才會存進去。</p>
       <div class="toolbar">
         <input type="file" id="acFiles" accept=".xlsx,.xls,.csv" multiple style="width:auto">
       </div>
@@ -2048,6 +2049,7 @@
     return file.arrayBuffer().then(function (buf) {
       var wb = XLSX.read(buf, { type: 'array', cellDates: true });
       var rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null });
+      if (String((rows[0] || [])[0] || '').indexOf('台新銀行') === 0) return parseTaishinRows(rows, file.name);
       var hi = rows.findIndex(function (r) { return r && (r.indexOf('營業額') >= 0 || r.indexOf('營業淨額') >= 0); });
       if (hi < 0) throw new Error(file.name + '：看不出是哪一種 iCHEF 檔（找不到「營業額」或「營業淨額」欄）');
       var h = rows[hi], col = function (name) { return h.indexOf(name); };
@@ -2072,8 +2074,60 @@
     });
   }
 
+  // 讀台新收單後台匯出檔：只收「收據/發票金額」和「日對帳單明細」
+  function parseTaishinRows(rows, fileName) {
+    var title = String((rows[0] || [])[0] || '');
+    var txt = function (v) { return v === null || v === undefined ? '' : String(v).trim(); };
+    var isEnd = function (r) { return !r || txt(r[0]) === '總計' || txt(r[0]).indexOf('註') === 0; };
+    if (title.indexOf('收據/發票金額') >= 0) {
+      var hi = rows.findIndex(function (r) { return r && r.indexOf('發票號碼') >= 0; });
+      if (hi < 0) throw new Error(fileName + '：找不到「發票號碼」欄');
+      var h = rows[hi], c = function (n) { return h.indexOf(n); };
+      var out = [];
+      for (var i = hi + 1; i < rows.length && !isEnd(rows[i]); i++) {
+        var r = rows[i];
+        if (!txt(r[c('付款日')])) continue;
+        out.push({ pay_date: txt(r[c('付款日')]), gross: r[c('請款金額')], paid: r[c('付款金額')], amount: r[c('發票金額')], invoice_no: txt(r[c('發票號碼')]), tax: r[c('稅額')] });
+      }
+      return { kind: 'taishin', part: 'invoices', fileName: fileName, rows: out };
+    }
+    if (title.indexOf('日對帳單明細') >= 0) {
+      var hj = rows.findIndex(function (r) { return r && r.indexOf('結帳日') >= 0 && r.indexOf('付款日') >= 0; });
+      if (hj < 0) throw new Error(fileName + '：找不到「付款日」「結帳日」欄');
+      var H = rows[hj], tot = H.indexOf('總交易'), adj = H.indexOf('調整交易');
+      if (tot < 0) throw new Error(fileName + '：找不到「總交易」欄');
+      var days = [];
+      for (var k = hj + 2; k < rows.length && !isEnd(rows[k]); k++) {
+        var d = rows[k];
+        if (!txt(d[1])) continue;
+        days.push({ pay_date: txt(d[0]), settle_date: txt(d[1]), count: d[tot], gross: d[tot + 1], fee: d[tot + 2], adjust: adj >= 0 ? d[adj] : 0 });
+      }
+      return { kind: 'taishin', part: 'days', fileName: fileName, rows: days };
+    }
+    throw new Error(fileName + '：這份台新報表不用上傳，只要「收據/發票金額」和「日對帳單明細」兩份');
+  }
+
+  // 台新的兩份檔合成一次匯入
+  function mergeTaishin(parsed) {
+    var t = parsed.filter(function (p) { return p.kind === 'taishin'; });
+    if (!t.length) return parsed;
+    var job = { kind: 'taishin', fileName: t.map(function (p) { return p.fileName; }).join('; '), invoices: [], days: [] };
+    t.forEach(function (p) { job[p.part] = job[p.part].concat(p.rows); });
+    return parsed.filter(function (p) { return p.kind !== 'taishin'; }).concat([job]);
+  }
+  function acctImport(p, dryRun) {
+    if (p.kind === 'taishin') return acct('taishin_import', { invoices: p.invoices, days: p.days, fileName: p.fileName, dryRun: dryRun });
+    return acct(p.kind === 'daily' ? 'import_daily' : 'import_closings', { rows: p.rows, fileName: p.fileName, dryRun: dryRun });
+  }
+
   function previewText(kind, res) {
     var s = res.summary;
+    if (kind === 'taishin') {
+      var t2 = '台新刷卡：新增費用 ' + s.fees_new + ' 筆、補發票號碼 ' + s.fees_filled + ' 筆、已記過 ' + s.fees_skipped + ' 筆；結帳日新增 ' + s.settle_new + ' 天（已記過 ' + s.settle_skipped + ' 天），撥款轉帳 ' + s.transfers + ' 筆。';
+      (res.lines || []).slice(0, 40).forEach(function (l) { t2 += '\n　' + l; });
+      (res.warnings || []).forEach(function (w) { t2 += '\n⚠ ' + w; });
+      return t2;
+    }
     if (kind === 'daily') {
       var t = '營業日報（' + s.from + ' ～ ' + s.to + '）：共 ' + s.rows + ' 天，合計 ' + money(s.total) + '；新增 ' + s.new + ' 天、數字改變 ' + s.changed + ' 天。';
       (res.changes || []).filter(function (c) { return c.kind === 'changed'; }).slice(0, 20).forEach(function (c) {
@@ -2090,8 +2144,9 @@
     if (!files.length) return;
     if (!window.XLSX) { acMsg('讀檔元件還沒載入，請稍候再試。'); return; }
     Promise.all(files.map(parseIchef)).then(function (parsed) {
+      parsed = mergeTaishin(parsed);
       return Promise.all(parsed.map(function (p) {
-        return acct(p.kind === 'daily' ? 'import_daily' : 'import_closings', { rows: p.rows, fileName: p.fileName, dryRun: true })
+        return acctImport(p, true)
           .then(function (res) { return { p: p, text: previewText(p.kind, res) }; });
       }));
     }).then(function (list) {
@@ -2105,9 +2160,10 @@
   $('acConfirm').addEventListener('click', function () {
     if (!acctPending) return;
     var btn = this; btn.disabled = true;
-    var jobs = acctPending.slice().sort(function (a, b) { return a.kind === 'daily' ? -1 : 1; });
+    var order = { daily: 0, closings: 1, taishin: 2 };
+    var jobs = acctPending.slice().sort(function (a, b) { return order[a.kind] - order[b.kind]; });
     jobs.reduce(function (pr, p) {
-      return pr.then(function () { return acct(p.kind === 'daily' ? 'import_daily' : 'import_closings', { rows: p.rows, fileName: p.fileName }); });
+      return pr.then(function () { return acctImport(p, false); });
     }, Promise.resolve()).then(function () {
       acctPending = null; hide($('acPreview')); hide($('acPreviewActions')); $('acFiles').value = '';
       acMsg(null, '已寫入。'); loadAcct();
@@ -2157,6 +2213,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-08-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-12-01</div>
 </body>
 </html>
