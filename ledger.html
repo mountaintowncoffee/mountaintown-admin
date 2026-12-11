@@ -2,7 +2,7 @@
 <!--
 ===== 版本紀錄（最新在最上面）=====
 檔名：ledger.html（負責人手機記帳）｜放在 GitHub Pages：mountaintown-admin
-2026-12-12-04  未付款：拍單據可按「未付款（月結或之後匯款）」，先記支出、不選支付方式；最上面顯示「未付款單據 N 張」，打廠商名稱（例：永誠行）時自動跳出這家的未付單據，勾選後用選好的支付方式、帳戶、日期「付款」，只改成已付、不另記一筆；明細裡未付的標「未付」
+2026-12-12-04  未付款：拍單據可按「未付款（月結或之後匯款）」，先記支出、不選支付方式；最上面顯示「未付款單據 N 張」，打廠商名稱（例：永誠行）時自動跳出這家的未付單據，清單按廠商分組（小計、全選這家），點品名可以直接改；勾選後用選好的支付方式、帳戶、日期「付款」，只改成已付、不另記一筆；明細裡未付的標「未付」、已付的標付款日，匯款那天多一行「付款：廠商 N 張 金額・帳戶」方便對銀行明細
 2026-12-12-03  03:20  按「記一筆」「存這張單據」「作廢」之後的通知（成功、沒填好、失敗）改顯示在按鈕正下方，不用滑回最上面看
 2026-12-12-02  先選照片再辨識：按「📷 拍單據」可拍照或從相簿選（一次可選多張），看縮圖、可刪、可「＋ 再加一張」（單據太長分段拍，最多 4 張），按「開始辨識」才送出，多張當同一張單據讀；每一行多了規格、數量、單價，存帳時記進品項明細（之後統計叫貨量、單價用）
 2026-12-12-01  04:20  拍單據：按「📷 拍單據」拍照或選照片 → 辨識出每一行品名、金額（對到統一名稱）→ 每行可改品名、金額、公司／個人、分類，運費折扣可分攤或另記 → 明細加總等於總額才能存，公司帳、個人帳各記幾筆。照片上傳前先縮小並去掉位置資訊
@@ -77,6 +77,12 @@
   .up-row .d { flex:1; min-width:0; }
   .up-row .d small { color:var(--muted); display:block; font-size:12px; }
   .up-row .a { font-weight:600; }
+  .up-row .lk { color:var(--brand); text-decoration:underline; }
+  .up-grp { display:flex; align-items:center; gap:10px; padding:9px 2px 5px; border-top:1.5px solid #e9c27a; font-weight:600; }
+  .up-grp input { width:22px; height:22px; flex:none; }
+  .up-grp .d { flex:1; }
+  .item.pay .t { color:var(--muted); }
+  .item.pay .a { color:var(--muted); font-weight:400; }
   .famBtn { width:100%; margin-top:14px; padding:12px; border:1.5px dashed #d9cfc8; border-radius:10px; background:#fff; font-size:15px; color:#6b625c; }
   .famBtn.on { border:1.5px solid var(--brand); background:var(--soft); color:var(--brand); font-weight:600; }
   .btn { width:100%; border:0; border-radius:12px; background:var(--brand); color:#fff; font-size:18px; font-weight:600; padding:14px; margin-top:16px; }
@@ -704,17 +710,30 @@
     if (!items.length) { closeUp(); return; }
     var tot = items.reduce(function (a, x) { return a + x.amount; }, 0);
     var picked = items.filter(function (x) { return upSel[x.id]; }), ps = picked.reduce(function (a, x) { return a + x.amount; }, 0);
+    // 按廠商分組：每家有小計和「全選這家」
+    var groups = [], gi = {};
+    items.forEach(function (x) { var k = x.vendor || '其他'; if (!(k in gi)) { gi[k] = groups.length; groups.push({ name: k, items: [] }); } groups[gi[k]].items.push(x); });
     box.innerHTML = '<div class="ttl">' + esc(upFilter ? (items[0].vendor || upFilter) + ' 有 ' + items.length + ' 張未付，共 ' + money(tot) : '未付款單據 ' + items.length + ' 張，共 ' + money(tot)) + '</div>' +
-      items.map(function (x) {
-        return '<label class="up-row"><input type="checkbox" data-id="' + x.id + '"' + (upSel[x.id] ? ' checked' : '') + '><span class="d">' + esc(x.description) +
-          '<small>' + esc(x.entry_date) + ' 收貨</small></span><span class="a">' + money(x.amount) + '</span></label>';
+      groups.map(function (g, n) {
+        var gt = g.items.reduce(function (a, x) { return a + x.amount; }, 0), all = g.items.every(function (x) { return upSel[x.id]; });
+        return '<label class="up-grp"><input type="checkbox" data-g="' + n + '"' + (all ? ' checked' : '') + '><span class="d">' + esc(g.name) + '（' + g.items.length + ' 張）全選</span><span>' + money(gt) + '</span></label>' +
+          g.items.map(function (x) {
+            return '<div class="up-row"><input type="checkbox" data-id="' + x.id + '"' + (upSel[x.id] ? ' checked' : '') + '><span class="d"><span class="lk" data-edit="' + x.id + '">' + esc(x.description) + '</span>' +
+              '<small>' + esc(x.entry_date) + ' 收貨・點品名可以改</small></span><span class="a">' + money(x.amount) + '</span></div>';
+          }).join('');
       }).join('') +
-      '<div class="hint">勾選這次匯款付的單據，會用下面選的支付方式、帳戶和日期記成「已付」。不會另外記一筆支出，所以付這些錢時不要再按「記一筆」。</div>' +
+      '<div class="hint">勾選這次匯款付的單據，會用下面選的支付方式、帳戶和日期（匯款日）記成「已付」。帳的日期還是收貨日；不會另外記一筆支出，所以付這些錢時不要再按「記一筆」。</div>' +
       '<div class="row" style="margin-top:8px"><button type="button" class="btn" id="upPay"' + (picked.length ? '' : ' disabled') + '>付款（' + picked.length + ' 張，共 ' + money(ps) + '）</button>' +
       '<button type="button" class="btn secondary" id="upClose" style="flex:0 0 90px">關閉</button></div><div class="hint" id="upErr" style="color:var(--danger)"></div>';
     show(box);
-    Array.prototype.forEach.call(box.querySelectorAll('input[type=checkbox]'), function (c) {
+    Array.prototype.forEach.call(box.querySelectorAll('input[data-id]'), function (c) {
       c.addEventListener('change', function () { upSel[c.dataset.id] = c.checked; renderUp(); });
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('input[data-g]'), function (c) {
+      c.addEventListener('change', function () { groups[Number(c.dataset.g)].items.forEach(function (x) { upSel[x.id] = c.checked; }); renderUp(); });
+    });
+    Array.prototype.forEach.call(box.querySelectorAll('[data-edit]'), function (el) {
+      el.addEventListener('click', function () { var x = find(items, function (y) { return String(y.id) === el.dataset.edit; }); if (x) { closeUp(); edit(x); } });
     });
     $('upClose').addEventListener('click', closeUp);
     $('upPay').addEventListener('click', function () {
@@ -782,7 +801,9 @@
     if (!e.description) return saveMsg('請輸入品名');
     if (!e.amount || Number(e.amount) <= 0) return saveMsg('請輸入金額');
     if (!st.classified) { show($('clsPicker')); return saveMsg('請選分類'); }
-    if (!e.payment_method || !e.payment_account_id) return saveMsg('請選支付方式和帳戶／卡片');
+    var stillUnpaid = editing && editing.pay_status === 'unpaid';
+    if (stillUnpaid) { e.payment_method = ''; e.payment_channel = ''; e.payment_account_id = ''; }
+    else if (!e.payment_method || !e.payment_account_id) return saveMsg('請選支付方式和帳戶／卡片');
     if (editing && editing.book !== e.book) return saveMsg('修改時不能換公司帳／個人帳；請作廢後重記');
     $('save').disabled = true;
     call('entry_save', { entry: e }).then(function () {
@@ -818,11 +839,15 @@
   function loadList() {
     call('entries', { from: dayStr(30), to: today() }).then(function (res) {
       var box = $('list'); box.innerHTML = '';
-      var entries = (res.entries || []).slice(0, 300), sales = res.sales || [];
+      var entries = (res.entries || []).slice(0, 300), sales = res.sales || [], pays = res.payments || [];
       if (!entries.length && !sales.length) { box.innerHTML = '<div class="hint">最近 30 天沒有帳。</div>'; return; }
       var byDay = {};
       sales.forEach(function (x) { (byDay[x.business_date] = byDay[x.business_date] || { s: [], e: [] }).s.push(x); });
       entries.forEach(function (x) { (byDay[x.entry_date] = byDay[x.entry_date] || { s: [], e: [] }).e.push(x); });
+      // 未付單據的付款：放在付款那天，同一天同帳戶同廠商合成一行
+      var pg = {};
+      pays.forEach(function (p) { var k = p.paid_date + '|' + p.account + '|' + (p.vendor || p.description); (pg[k] = pg[k] || { d: p.paid_date, account: p.account, vendor: p.vendor || p.description, n: 0, sum: 0 }); pg[k].n++; pg[k].sum += p.amount; });
+      Object.keys(pg).forEach(function (k) { var g = pg[k]; var day = byDay[g.d] = byDay[g.d] || { s: [], e: [] }; (day.p = day.p || []).push(g); });
       var days = Object.keys(byDay).sort().reverse(), cut = dayStr(6);
       var older = document.createElement('details'), olderBox = document.createElement('div'), olderN = 0;
       days.forEach(function (d) {
@@ -834,11 +859,16 @@
             '</div><div class="s">' + esc(x.source || '') + '</div></div><div class="a in">' + (x.is_closed_day ? '—' : '+' + money(x.gross_sales)) + '</div>';
           host.appendChild(it);
         });
+        (byDay[d].p || []).forEach(function (g) {
+          var it = document.createElement('div'); it.className = 'item pay';
+          it.innerHTML = '<div><div class="t"><span class="tag u">付款</span>' + esc(g.vendor) + ' ' + g.n + ' 張</div><div class="s">' + esc(g.account) + '（之前記的未付款，這天付款）</div></div><div class="a">' + money(g.sum) + '</div>';
+          host.appendChild(it);
+        });
         byDay[d].e.forEach(function (x) {
           var it = document.createElement('div'); it.className = 'item';
           it.innerHTML = '<div><div class="t">' + tagHtml(x.book) + (x.family ? '<span class="tag f">家庭</span>' : '') + (x.pay_status === 'unpaid' ? '<span class="tag u">未付</span>' : '') + esc(x.description) + '</div><div class="s">' +
             esc(x.book === 'company' ? (x.account_name || '') + (x.sub_name ? '／' + x.sub_name : '') : (x.category_name || '')) +
-            (x.payment_account_name ? '・' + esc(x.payment_account_name) : '') + '</div></div><div class="a' + (x.direction === 'income' ? ' in' : '') + '">' +
+            (x.paid_date ? '・' + esc(x.paid_date.slice(5).replace('-', '/')) + ' 已付' : '') + (x.payment_account_name ? '・' + esc(x.payment_account_name) : '') + '</div></div><div class="a' + (x.direction === 'income' ? ' in' : '') + '">' +
             (x.direction === 'income' ? '+' : '') + money(x.amount) + '</div>';
           it.addEventListener('click', function () { edit(x); });
           host.appendChild(it);
