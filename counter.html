@@ -2,6 +2,9 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-12-01  新增「拍單據」：拍照或選照片（一張單據最多 4 張）→ 開始辨識 → 對照單據確認品名、規格、數量、單價、金額 →
+                       選「現金」或「未付款」→ 確認上傳；付現的畫面寫出 iCHEF 臨時支出要記的項目和金額；看得到今天上傳的單據，可刪自己還沒配對的。
+                       照片上傳前先縮小並去掉位置資訊。店員看不到分類和其他帳。
  2026-12-11-01  01:30  新增「甜點盤點」：庫存總覽（剩幾個、最舊哪天進貨、叫貨清單分自製／各廠商）、開店確認、
                        ＋進貨、報廢／試吃、打烊盤點（算出今天賣幾個，剩 0 自動 Sold Out）、撤銷今天的誤按。
  2026-12-04-01  23:05  新增「改菜單」：輸入目前員工的密碼後可新增、修改（名稱、說明、分類、排序、規格價格、上下架）、
@@ -122,6 +125,27 @@
   .pick button { min-height:56px; border-radius:12px; border:1px solid #B9B1A6; background:#fff; font-size:15px; }
   .pick button.on { background:var(--ink); color:#fff; border-color:var(--ink); font-weight:700; }
   .acts-list .row { padding:10px 16px; }
+  /* 拍單據 */
+  .bt { min-width:96px; min-height:52px; padding:0 16px; border-radius:12px; border:1px solid #B9B1A6; background:#fff; font-size:16px; }
+  .bt:disabled { opacity:.45; }
+  .rc-th { width:56px; height:72px; object-fit:cover; border-radius:8px; background:var(--soft); flex:none; }
+  .rc-thumbs { display:flex; flex-wrap:wrap; gap:10px; }
+  .rc-thumb { position:relative; width:120px; height:160px; border-radius:10px; overflow:hidden; background:var(--soft); }
+  .rc-thumb img { width:100%; height:100%; object-fit:cover; }
+  .rc-thumb .n { position:absolute; left:6px; top:6px; background:rgba(0,0,0,.55); color:#fff; font-size:13px; border-radius:6px; padding:0 6px; }
+  .rc-thumb .x { position:absolute; right:4px; top:4px; width:34px; height:34px; border-radius:17px; border:0; background:rgba(0,0,0,.6); color:#fff; }
+  .rc-head { display:flex; gap:12px; flex-wrap:wrap; }
+  .rc-head label { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--muted); flex:1 1 200px; }
+  .rc-head input, .rc-grid input { font:inherit; font-size:16px; padding:10px 10px; border-radius:10px; border:1px solid var(--line); background:#fff; width:100%; min-width:0; }
+  .rc-grid { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,1.3fr) 70px 90px 100px 48px; gap:8px; align-items:start; background:#fff; border-radius:12px; padding:10px; }
+  .rc-grid.rc-cap { background:transparent; padding:0 10px; font-size:12px; color:var(--muted); }
+  .rc-grid .pn { font-size:12px; color:var(--muted); margin-top:4px; }
+  .rc-grid .bt.x { min-width:0; min-height:44px; padding:0; }
+  input.r { text-align:right; }
+  .rc-sum { padding:12px 16px; border-radius:12px; font-weight:700; background:#E4EFE8; color:var(--ok); }
+  .rc-sum.bad { background:#FBE2DA; color:var(--out); }
+  .submit:disabled { opacity:.45; }
+  @media (max-width:760px) { .rc-grid { grid-template-columns:1fr 1fr; } .rc-grid.rc-cap { display:none; } }
   @media (max-width:760px) { .g2 { grid-template-columns:1fr; } .vrow { grid-template-columns:1fr 80px 48px 48px 40px; } .main { flex-direction:column; } aside { width:auto; flex-direction:row; flex-wrap:wrap; } aside .t, aside .note { display:none; } .staff { grid-template-columns:repeat(2, minmax(0,1fr)); } .dark { padding:28px 20px; } }
 </style>
 </head>
@@ -160,7 +184,7 @@
 <!-- 3. Sold Out 管理 -->
 <section id="sMain" class="main hide">
   <aside>
-    <div class="mode"><button id="mSold" onclick="setMode('sold')">Sold Out</button><button id="mStock" onclick="setMode('stock')">甜點盤點</button><button id="mEdit" onclick="setMode('edit')">改菜單</button></div>
+    <div class="mode"><button id="mSold" onclick="setMode('sold')">Sold Out</button><button id="mStock" onclick="setMode('stock')">甜點盤點</button><button id="mRcpt" onclick="setMode('rcpt')">拍單據</button><button id="mEdit" onclick="setMode('edit')">改菜單</button></div>
     <div id="cats" style="display:contents"></div>
     <div class="note" id="sideNote"></div>
   </aside>
@@ -211,7 +235,8 @@
 <!-- 甜點盤點：進貨／報廢試吃 -->
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
-<div class="ver">櫃檯版本 2026-12-11-01</div>
+<input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
+<div class="ver">櫃檯版本 2026-12-12-01</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -315,12 +340,13 @@ function toMain() {
 function setMode(m) {
   if (m !== 'edit') lockEdit();
   mode = m;
-  $('mSold').classList.toggle('on', m === 'sold'); $('mEdit').classList.toggle('on', m === 'edit'); $('mStock').classList.toggle('on', m === 'stock');
+  $('mSold').classList.toggle('on', m === 'sold'); $('mEdit').classList.toggle('on', m === 'edit'); $('mStock').classList.toggle('on', m === 'stock'); $('mRcpt').classList.toggle('on', m === 'rcpt');
   $('sideNote').textContent = m === 'sold' ? '標成 Sold Out 後會一直停售，要再點一次才會恢復供應。客人的菜單會在 30 秒內更新。'
     : '改好按「儲存」馬上生效，客人的菜單 30 秒內更新。離開這裡、切換人員或 ' + EDIT_MIN + ' 分鐘沒操作，要重新輸入密碼。';
   if (m === 'stock') $('sideNote').textContent = '早上開店前做「開店確認」，進貨或出爐按「＋進貨」，打烊時做「打烊盤點」。白天賣完還是要到 Sold Out 手動標記。';
   if (m === 'sold') { $('editBar').classList.add('hide'); refresh(); return; }
   if (m === 'stock') { $('editBar').classList.add('hide'); loadStock(); return; }
+  if (m === 'rcpt') { $('sideNote').textContent = '買東西回來拍單據：確認品名、規格、數量、金額，選現金或未付款。現金的要照畫面寫的項目和金額記 iCHEF 臨時支出。'; $('editBar').classList.add('hide'); loadReceipts(); return; }
   if (!editToken) { $('cats').innerHTML = ''; $('catTitle').textContent = '改菜單'; $('rows').innerHTML = '<div class="empty">請輸入密碼進入改菜單。</div>'; $('editBar').classList.add('hide'); openUnlock(); return; }
   loadEdit();
 }
@@ -687,6 +713,154 @@ function savePin() {
 }
 
 // ---------- 啟動 ----------
+
+// ---------- 拍單據 ----------
+// 店員：拍照或選照片 → 開始辨識 → 對照單據改品名、規格、數量、單價、金額 → 選「現金」或「未付款」→ 確認上傳。
+// 店員看不到分類；付現的畫面會寫出 iCHEF 臨時支出要記的項目和金額。
+var R = { view: 'home', pend: [], doc: null, d: null, pay: '', today: [], done: null, busy: false }, RMAX = 4;
+function rShrink(file) {
+  return new Promise(function (ok, bad) {
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      var k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      var c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); bad(new Error('讀不到這張照片')); };
+    img.src = url;
+  });
+}
+function rMoney(n) { return Number(n || 0).toLocaleString('zh-TW'); }
+function rNum(v) { var n = Number(String(v == null ? '' : v).replace(/[^\d.]/g, '')); return isFinite(n) ? n : 0; }
+function loadReceipts() {
+  $('cats').innerHTML = ''; $('catTitle').textContent = '拍單據';
+  if (R.view === 'home') rDraw();
+  api('receiptToday').then(function (r) { if (r.error) return toast(r.error); R.today = r.items || []; if (R.view === 'home') rDraw(); }).catch(function (e) { toast(e.message); });
+}
+function rPick() { var f = $('rcFile'); f.value = ''; f.click(); }
+function rFiles(input) {
+  var fs = [].slice.call(input.files || []); if (!fs.length) return;
+  var room = RMAX - R.pend.length;
+  if (fs.length > room) toast('一張單據最多 ' + RMAX + ' 張照片，多的沒有加進來');
+  fs.slice(0, Math.max(0, room)).reduce(function (p, f) { return p.then(function () { return rShrink(f).then(function (x) { R.pend.push(x); }); }); }, Promise.resolve())
+    .catch(function (e) { toast(e.message); }).then(function () { if (R.pend.length) { R.view = 'pend'; rDraw(); } });
+}
+function rDelPend(i) { R.pend.splice(i, 1); if (!R.pend.length) R.view = 'home'; rDraw(); }
+function rScan() {
+  if (R.busy || !R.pend.length) return;
+  R.busy = true; R.view = 'scan'; rDraw();
+  api('receiptScan', { images: R.pend.map(function (p) { return p.split(',')[1]; }) }).then(function (r) {
+    R.busy = false;
+    if (r.error) { R.view = 'pend'; rDraw(); return toast(r.error); }
+    R.doc = r.doc_id; R.d = r.draft; R.pay = ''; R.view = 'confirm'; rDraw();
+  }).catch(function (e) { R.busy = false; R.view = 'pend'; rDraw(); toast(e.message); });
+}
+function rLinesSum() { return R.d.lines.reduce(function (a, l) { return a + (Math.round(rNum(l.amount)) || 0); }, 0); }
+function rIchefName() {
+  var names = {}; R.d.lines.forEach(function (l) { if (l.name) names[l.name] = 1; });
+  var k = Object.keys(names); return k.length === 1 ? k[0] : (R.d.vendor || k[0] || '');
+}
+function rCheck() {
+  var sum = rLinesSum(), ship = Math.round(rNum(R.d.shipping)), disc = Math.round(rNum(R.d.discount)), total = Math.round(rNum(R.d.total));
+  return { ok: R.d.lines.length > 0 && sum + ship - disc === total, sum: sum, ship: ship, disc: disc, total: total };
+}
+function rUpdateSum() {
+  var c = rCheck(), el = $('rcSum'); if (!el) return;
+  el.className = 'rc-sum' + (c.ok ? '' : ' bad');
+  el.textContent = c.ok ? '✓ 明細加總 ＝ 總額 ' + rMoney(c.total) : '明細加總 ' + rMoney(c.sum) + (c.ship ? ' ＋運費 ' + rMoney(c.ship) : '') + (c.disc ? ' －折扣 ' + rMoney(c.disc) : '') + ' ≠ 總額 ' + rMoney(c.total) + '，請對照單據修改';
+  var h = $('rcHint'); if (h) h.innerHTML = rHintHtml();
+  var go = $('rcGo'); if (go) go.disabled = !(c.ok && R.pay);
+}
+function rHintHtml() {
+  if (R.pay === 'cash') return '<b>iCHEF 臨時支出請記：</b>項目「' + esc(rIchefName()) + '」，金額 <b>' + rMoney(Math.round(rNum(R.d.total))) + '</b>';
+  if (R.pay === 'unpaid') return '<b>未付款不用記 iCHEF。</b>單據上傳就好，負責人匯款時會處理。';
+  return '請選這張是「現金」（從收銀機拿錢付）還是「未付款」（月結或之後匯款）。';
+}
+function rSet(i, k, v) { R.d.lines[i][k] = v; rUpdateSum(); }
+function rAddLine() { R.d.lines.push({ src: null, name: '', spec: '', qty: 1, unit_price: '', amount: '' }); rDraw(); }
+function rDelLine(i) { R.d.lines.splice(i, 1); rDraw(); }
+function rSetPay(p) { R.pay = p; [].forEach.call(document.querySelectorAll('#rcPay button'), function (b) { b.classList.toggle('on', b.getAttribute('data-v') === p); }); rUpdateSum(); }
+function rConfirm() {
+  var c = rCheck();
+  if (!c.ok) return toast('明細加總要等於總額');
+  if (!R.pay) return toast('請選「現金」或「未付款」');
+  if (R.d.lines.some(function (l) { return !String(l.name || '').trim(); })) return toast('每一行都要有品名');
+  if (R.busy) return; R.busy = true; $('rcGo').disabled = true;
+  api('receiptConfirm', { doc_id: R.doc, pay: R.pay, vendor: R.d.vendor, total: c.total, shipping: c.ship, discount: c.disc,
+    lines: R.d.lines.map(function (l) { return { src: l.src, name: String(l.name || '').trim(), spec: l.spec, qty: rNum(l.qty) || null, unit_price: rNum(l.unit_price) || null, amount: Math.round(rNum(l.amount)) }; })
+  }).then(function (r) {
+    R.busy = false;
+    if (r.error) { rUpdateSum(); return toast(r.error); }
+    R.done = r; R.pend = []; R.doc = null; R.d = null; R.view = 'done'; rDraw();
+  }).catch(function (e) { R.busy = false; rUpdateSum(); toast(e.message); });
+}
+function rDiscard() {
+  if (!confirm('刪掉這張單據？照片也會刪除。')) return;
+  var id = R.doc; R.doc = null; R.d = null; R.pend = []; R.view = 'home';
+  if (id) api('receiptDelete', { doc_id: id }).then(function () { loadReceipts(); }).catch(function () { loadReceipts(); }); else rDraw();
+}
+function rDelToday(id) {
+  if (!confirm('刪掉這張單據？')) return;
+  api('receiptDelete', { doc_id: id }).then(function (r) { if (r.error) return toast(r.error); toast('已刪除'); loadReceipts(); }).catch(function (e) { toast(e.message); });
+}
+function rHome() { R.view = 'home'; R.done = null; loadReceipts(); }
+function rDraw() {
+  if (mode !== 'rcpt') return;
+  var h = '';
+  if (R.view === 'home') {
+    h += '<div><button class="submit" onclick="rPick()">📷 拍單據（拍照或選照片）</button></div>';
+    h += '<div class="meta" style="color:var(--muted)">單據太長可以分段拍，一張單據最多 ' + RMAX + ' 張照片。拍完會先辨識，請對照單據確認品名、規格、數量和金額。</div>';
+    h += '<h3 style="margin:8px 0 0">今天已上傳 ' + R.today.length + ' 張</h3>';
+    h += R.today.length ? R.today.map(function (d) {
+      return '<div class="row">' + (d.thumb ? '<img src="' + esc(d.thumb) + '" alt="" class="rc-th">' : '<div class="rc-th"></div>') +
+        '<div class="grow"><div class="nm">' + esc(d.vendor || '單據') + ' ' + (d.total != null ? rMoney(d.total) : '') + '<span class="tag">' + (d.pay === 'unpaid' ? '未付款' : d.pay === 'cash' ? '現金' : '') + '</span></div>' +
+        '<div class="meta">' + esc(d.time) + '・' + esc(d.who || '') + '・' + esc(d.status) + (d.pay === 'cash' && d.ichef_name ? '・iCHEF 記「' + esc(d.ichef_name) + '」' : '') + '</div></div>' +
+        (d.can_delete ? '<button class="bt" onclick="rDelToday(' + d.id + ')">刪除</button>' : '') + '</div>';
+    }).join('') : '<div class="empty">今天還沒有上傳單據。</div>';
+  } else if (R.view === 'pend') {
+    h += '<div class="meta">單據照片（' + R.pend.length + '／' + RMAX + ' 張，會當成同一張單據）</div><div class="rc-thumbs">' + R.pend.map(function (p, i) {
+      return '<div class="rc-thumb"><img src="' + p + '" alt=""><span class="n">' + (i + 1) + '</span><button class="x" onclick="rDelPend(' + i + ')">✕</button></div>';
+    }).join('') + '</div><div style="display:flex;gap:10px;flex-wrap:wrap">' +
+      '<button class="bt" onclick="rPick()"' + (R.pend.length >= RMAX ? ' disabled' : '') + '>＋ 再加一張</button>' +
+      '<button class="submit" onclick="rScan()">開始辨識' + (R.pend.length > 1 ? '（' + R.pend.length + ' 張）' : '') + '</button>' +
+      '<button class="bt" onclick="R.pend=[];rHome()">取消</button></div>';
+  } else if (R.view === 'scan') {
+    h += '<div class="okbox">辨識中…（約 10–40 秒），請稍等。</div>';
+  } else if (R.view === 'confirm') {
+    var d = R.d;
+    h += (d.issues || []).map(function (x) { return '<div class="banner"><span>' + esc(x) + '</span></div>'; }).join('');
+    h += '<div class="meta">請對照手上的單據：品名、規格、數量、單價、金額有讀錯就直接改。</div>';
+    h += '<div class="rc-head"><label>店家<input value="' + esc(d.vendor || '') + '" oninput="R.d.vendor=this.value;rUpdateSum()"></label>' +
+      '<label>總額<input inputmode="numeric" class="r" value="' + esc(d.total || '') + '" oninput="R.d.total=this.value;rUpdateSum()"></label></div>';
+    h += '<div class="rc-grid rc-cap"><span>品名</span><span>規格</span><span>數量</span><span>單價</span><span>金額</span><span></span></div>';
+    h += d.lines.map(function (l, i) {
+      return '<div class="rc-grid">' +
+        '<div><input value="' + esc(l.name || '') + '" oninput="rSet(' + i + ',\'name\',this.value)">' + (l.printed_name ? '<div class="pn">單據上：' + esc(l.printed_name) + '</div>' : '') + '</div>' +
+        '<input value="' + esc(l.spec || '') + '" placeholder="例 1kg" oninput="rSet(' + i + ',\'spec\',this.value)">' +
+        '<input inputmode="decimal" class="r" value="' + esc(l.qty || '') + '" oninput="rSet(' + i + ',\'qty\',this.value)">' +
+        '<input inputmode="decimal" class="r" value="' + esc(l.unit_price || '') + '" oninput="rSet(' + i + ',\'unit_price\',this.value)">' +
+        '<input inputmode="numeric" class="r" value="' + esc(l.amount || '') + '" oninput="rSet(' + i + ',\'amount\',this.value)">' +
+        '<button class="bt x" onclick="rDelLine(' + i + ')">✕</button></div>';
+    }).join('');
+    h += '<div><button class="bt" onclick="rAddLine()">＋ 加一行</button></div>';
+    h += '<div class="rc-head"><label>運費<input inputmode="numeric" class="r" value="' + esc(d.shipping || '') + '" oninput="R.d.shipping=this.value;rUpdateSum()"></label>' +
+      '<label>折扣<input inputmode="numeric" class="r" value="' + esc(d.discount || '') + '" oninput="R.d.discount=this.value;rUpdateSum()"></label></div>';
+    h += '<div id="rcSum" class="rc-sum"></div>';
+    h += '<div class="pick" id="rcPay" style="grid-template-columns:1fr 1fr"><button data-v="cash" onclick="rSetPay(\'cash\')">現金</button><button data-v="unpaid" onclick="rSetPay(\'unpaid\')">未付款</button></div>';
+    h += '<div id="rcHint" class="lowbox" style="display:block;font-size:17px;line-height:1.6"></div>';
+    h += '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="submit" id="rcGo" onclick="rConfirm()">確認上傳</button><button class="bt" onclick="rDiscard()">刪掉這張</button></div>';
+  } else if (R.view === 'done') {
+    var r = R.done;
+    h += r.pay === 'cash'
+      ? '<div class="okbox" style="font-size:18px;line-height:1.7">已上傳 ✓<br>請到 iCHEF 記臨時支出：<br>項目「<b>' + esc(r.ichef_name) + '</b>」，金額 <b>' + rMoney(r.total) + '</b></div>'
+      : '<div class="okbox" style="font-size:18px;line-height:1.7">已上傳 ✓（未付款）<br>不用記 iCHEF。</div>';
+    h += '<div><button class="submit" onclick="rHome()">好</button></div>';
+  }
+  $('rows').innerHTML = h;
+  if (R.view === 'confirm') { rSetPay(R.pay); rUpdateSum(); }
+}
+
 deviceToken = read(DKEY); op = read(OKEY);
 if (!deviceToken) toApprove(); else if (!op) toLogin(); else toMain();
 setInterval(function () {
