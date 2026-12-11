@@ -2,6 +2,7 @@
 <!--
 ===== 版本紀錄（最新在最上面）=====
 檔名：ledger.html（負責人手機記帳）｜放在 GitHub Pages：mountaintown-admin
+2026-12-12-01  04:20  拍單據：按「📷 拍單據」拍照或選照片 → 辨識出每一行品名、金額（對到統一名稱）→ 每行可改品名、金額、公司／個人、分類，運費折扣可分攤或另記 → 明細加總等於總額才能存，公司帳、個人帳各記幾筆。照片上傳前先縮小並去掉位置資訊
 2026-12-11-02  17:40  明細只展開近 7 天，更早的摺疊、點開才看；明細加入每日營業額（iCHEF 關帳或手動），看得出有沒有記到
 2026-12-11-01  02:10  統一名稱清單：打品項、廠商或舊寫法，下拉直接跳出完整名稱（例：打「生豆」出現源溯生豆、圓石生豆），選了帶入分類與付款；新的品項可另填廠商，自動組成「廠商＋品項」並加入清單；常用按鈕只有兩本帳都用過的名稱才標公司／個人
 2026-12-06-02  02:40  加「跟太太一起的家庭支出」按鈕（個人帳支出才出現，點一下標記，明細顯示「家庭」）
@@ -82,6 +83,20 @@
   .list .a.in { color:var(--ok); }
   .day { font-size:13px; color:var(--muted); margin:12px 0 2px; font-weight:600; }
   #login { text-align:center; padding:40px 10px; }
+  .camBtn { width:100%; border:1.5px solid var(--brand); color:var(--brand); background:#fff; border-radius:12px; padding:12px; font-size:16px; font-weight:600; margin-bottom:4px; }
+  .rc-photo { width:100%; max-height:220px; object-fit:contain; background:#f1ece8; border-radius:10px; }
+  .rc-line { border:1px solid var(--line); border-radius:10px; padding:8px; margin-top:8px; }
+  .rc-line.bad { border-color:var(--danger); }
+  .rc-line .row { gap:6px; }
+  .rc-line input, .rc-line select { font-size:15px; padding:8px 10px; }
+  .rc-line .amt { flex:0 0 96px; text-align:right; }
+  .rc-line .bk { flex:0 0 104px; }
+  .rc-line .bk button { padding:7px 2px; font-size:14px; }
+  .rc-line .del { flex:0 0 36px; border:1px solid var(--line); background:#fff; border-radius:8px; padding:7px 0; color:var(--muted); }
+  .rc-line .pn { font-size:12px; color:var(--muted); margin:2px 2px 6px; }
+  .rc-sum { display:flex; justify-content:space-between; font-weight:600; margin-top:12px; padding:10px 12px; border-radius:10px; background:#e8f3ec; color:var(--ok); }
+  .rc-sum.bad { background:#fbeaea; color:var(--danger); }
+  .rc-issue { background:#fff8e6; color:var(--warn); border-radius:10px; padding:8px 10px; font-size:14px; margin-top:8px; }
 </style>
 </head>
 <body>
@@ -96,6 +111,29 @@
   <div id="app" class="hidden">
     <div id="msg" class="msg hidden"></div>
     <div class="card">
+      <button type="button" class="camBtn" id="camBtn">📷 拍單據（一張單據拆成好幾筆）</button>
+      <input type="file" id="camFile" accept="image/*" class="hidden">
+      <div id="rcptBox" class="hidden">
+        <img id="rcPhoto" class="rc-photo" alt="單據照片">
+        <div id="rcIssues"></div>
+        <div class="row">
+          <div><label for="rcVendor">店家</label><input id="rcVendor" autocomplete="off"></div>
+          <div style="flex:0 0 130px"><label for="rcTotal">總額</label><input id="rcTotal" inputmode="numeric" style="text-align:right;font-weight:600"></div>
+        </div>
+        <div class="hint" id="rcInvoice"></div>
+        <span class="lbl">明細（每一行可改品名、金額，切換公司／個人）</span>
+        <div id="rcLines"></div>
+        <button type="button" class="btn secondary" id="rcAdd">＋ 加一行</button>
+        <div id="rcExtraBox" class="hidden">
+          <div class="row">
+            <div><label for="rcShip">運費</label><input id="rcShip" inputmode="numeric" style="text-align:right"></div>
+            <div><label for="rcDisc">折扣</label><input id="rcDisc" inputmode="numeric" style="text-align:right"></div>
+          </div>
+          <div class="seg" id="rcSpread" style="margin-top:8px"><button data-v="spread">按金額分攤到各行</button><button data-v="line">運費另記一筆</button></div>
+        </div>
+        <div class="rc-sum" id="rcSum"></div>
+      </div>
+      <div id="singleBox">
       <div id="quickBox">
         <span class="lbl" style="margin-top:0">常用（一按就帶入分類和付款）</span>
         <div class="chips" id="quick"></div>
@@ -133,6 +171,7 @@
           </div>
         </details>
       </div>
+      </div>
 
       <span class="lbl">支付方式</span>
       <div class="seg" id="pmSeg"><button data-v="現金">現金</button><button data-v="信用卡">信用卡</button><button data-v="轉帳">轉帳</button><button data-v="電子支付">電子支付</button></div>
@@ -157,7 +196,7 @@
     </div>
   </div>
 </main>
-<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-11-02</div>
+<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-12-01</div>
 
 <script>
 (function () {
@@ -172,7 +211,7 @@
   function money(v) { return Number(v).toLocaleString('zh-TW'); }
   function today() { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
 
-  var meta = null, editing = null, suggTimer = null;
+  var meta = null, editing = null, suggTimer = null, rc = null;
   // 目前的分類與付款（畫面上的選單只是它的顯示）
   var st = { book: 'company', dir: 'expense', account: '', sub: '', cat: '', pm: '', acct: '', pc: '', classified: false, fam: false };
 
@@ -255,7 +294,7 @@
     fillSelects(); renderTopCats(); ownerHint(); renderFam();
   }
   function renderFam() {
-    var b = $('famBtn'), can = st.book === 'personal' && st.dir === 'expense';
+    var b = $('famBtn'), can = !rc && st.book === 'personal' && st.dir === 'expense';
     if (!can) st.fam = false;
     b.classList.toggle('hidden', !can); b.classList.toggle('on', st.fam);
     b.textContent = st.fam ? '✓ 跟太太一起的家庭支出' : '跟太太一起的家庭支出';
@@ -339,7 +378,8 @@
   }
   function ownerHint() {
     var a = payAcct(st.acct);
-    $('ownerHint').textContent = st.book === 'company' && a && a.owner === 'owner' ? '公司的支出用您個人的帳戶或卡付款，會記為公司欠您（股東往來）。' : '';
+    var co = rc ? rc.lines.some(function (l) { return l.book === 'company'; }) : st.book === 'company';
+    $('ownerHint').textContent = co && a && a.owner === 'owner' ? '公司的支出用您個人的帳戶或卡付款，會記為公司欠您（股東往來）。' : '';
   }
 
   function seg(id, value, onPick) {
@@ -419,16 +459,163 @@
   function markOn(btn) { Array.prototype.forEach.call($('sugg').children, function (b) { b.classList.toggle('on', b === btn); }); }
   $('item').addEventListener('input', function () { clearTimeout(suggTimer); suggTimer = setTimeout(suggest, 300); });
 
+  // ---------- 拍單據 ----------
+  // 照片先在手機上縮成長邊 1600 像素的 JPG（重畫一次，照片裡的位置資訊就不會帶出去）
+  function shrink(file) {
+    return new Promise(function (ok, bad) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        ok(c.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); bad(new Error('讀不到這張照片')); };
+      img.src = url;
+    });
+  }
+  function rcOptions(book) {
+    var o = [];
+    if (book === 'company') {
+      meta.accounts.filter(function (a) { return /^(5|6)/.test(a.code); }).forEach(function (a) {
+        var subs = meta.subcategories.filter(function (x) { return x.account_code === a.code; });
+        if (!subs.length) o.push({ v: a.code + '|', t: a.name });
+        subs.forEach(function (x) { o.push({ v: a.code + '|' + x.id, t: a.name + '／' + x.name }); });
+      });
+    } else {
+      meta.categories.filter(function (c) { return c.parent_id && c.direction === 'expense'; }).forEach(function (c) { o.push({ v: String(c.id), t: catName(c.id) }); });
+    }
+    return o;
+  }
+  function lineCls(l) { return l.book === 'company' ? (l.account_code ? l.account_code + '|' + (l.subcategory_id || '') : '') : (l.category_id ? String(l.category_id) : ''); }
+  function setLineCls(l, v) {
+    if (l.book === 'company') { var p = v.split('|'); l.account_code = p[0] || null; l.subcategory_id = p[1] ? Number(p[1]) : null; l.category_id = null; }
+    else { l.category_id = v ? Number(v) : null; l.account_code = null; l.subcategory_id = null; }
+  }
+  function num(el) { var n = Number(String(el.value).replace(/[^\d-]/g, '')); return isFinite(n) ? n : 0; }
+  // 運費、折扣按金額比例分到各行（四捨五入後的零頭給金額最大的那行）
+  function finalLines() {
+    var lines = rc.lines.filter(function (l) { return l.amount; }).map(function (l) { return Object.assign({}, l); });
+    var ship = num($('rcShip')), disc = num($('rcDisc'));
+    if (rc.mode === 'line' && ship) {
+      var co = lines.reduce(function (a, l) { return a + (l.book === 'company' ? l.amount : 0); }, 0), all = lines.reduce(function (a, l) { return a + l.amount; }, 0);
+      var bk = co * 2 >= all ? 'company' : 'personal';
+      lines.push({ book: bk, description: (rc.vendor ? rc.vendor : '') + '運費', vendor: '', amount: ship,
+        account_code: bk === 'company' ? '6050' : null, subcategory_id: null, category_id: bk === 'company' ? null : 58 });
+      ship = 0;
+    }
+    var extra = ship - disc, base = lines.reduce(function (a, l) { return a + l.amount; }, 0);
+    if (extra && base) {
+      var given = 0, big = 0;
+      lines.forEach(function (l, i) { var add = Math.round(extra * l.amount / base); l.amount += add; given += add; if (Math.abs(l.amount) > Math.abs(lines[big].amount)) big = i; });
+      lines[big].amount += extra - given;
+    }
+    return lines;
+  }
+  function rcRenderSum() {
+    var total = num($('rcTotal')), lines = finalLines(), sum = lines.reduce(function (a, l) { return a + l.amount; }, 0);
+    var el = $('rcSum'), ok = sum === total && lines.length > 0;
+    var co = 0, pe = 0; lines.forEach(function (l) { if (l.book === 'company') co += l.amount; else pe += l.amount; });
+    el.className = 'rc-sum' + (ok ? '' : ' bad');
+    el.innerHTML = '<span>' + (ok ? '✓ 明細加總 ＝ 總額' : '明細加總 ' + money(sum) + ' ≠ 總額 ' + money(total)) + '</span><span>公司 ' + money(co) + '・個人 ' + money(pe) + '</span>';
+    $('save').textContent = '存這張單據（' + groupCount(lines) + ' 筆）';
+    ownerHint();
+    return ok;
+  }
+  function groupCount(lines) { var k = {}; lines.forEach(function (l) { k[[l.book, l.description, lineCls(l)].join('|')] = 1; }); return Object.keys(k).length; }
+  function rcRenderLines() {
+    var box = $('rcLines'); box.innerHTML = '';
+    rc.lines.forEach(function (l, i) {
+      var d = document.createElement('div'); d.className = 'rc-line' + (lineCls(l) && l.description ? '' : ' bad');
+      d.innerHTML = '<div class="row"><input class="ds" autocomplete="off"><input class="amt" inputmode="numeric"></div>' +
+        (l.printed_name ? '<div class="pn">單據上：' + esc(l.printed_name) + (l.qty > 1 ? ' ×' + l.qty : '') + '</div>' : '') +
+        '<div class="row" style="margin-top:6px"><div class="seg bk"><button data-v="company">公司</button><button data-v="personal">個人</button></div><select class="cl"></select><button type="button" class="del">✕</button></div>';
+      var ds = d.querySelector('.ds'), amt = d.querySelector('.amt'), cl = d.querySelector('.cl');
+      ds.value = l.description; amt.value = l.amount || '';
+      Array.prototype.forEach.call(d.querySelectorAll('.bk button'), function (b) { b.classList.toggle('on', b.dataset.v === l.book); });
+      var o0 = document.createElement('option'); o0.value = ''; o0.textContent = '請選分類'; cl.appendChild(o0);
+      rcOptions(l.book).forEach(function (o) { var op = document.createElement('option'); op.value = o.v; op.textContent = o.t; cl.appendChild(op); });
+      cl.value = lineCls(l);
+      ds.addEventListener('input', function () { l.description = ds.value.trim(); l.vendor = ''; d.classList.toggle('bad', !(lineCls(l) && l.description)); rcRenderSum(); });
+      amt.addEventListener('input', function () { l.amount = num(amt); rcRenderSum(); });
+      cl.addEventListener('change', function () { setLineCls(l, cl.value); d.classList.toggle('bad', !(lineCls(l) && l.description)); rcRenderSum(); });
+      d.querySelector('.bk').addEventListener('click', function (ev) {
+        var b = ev.target.closest('button'); if (!b || b.dataset.v === l.book) return;
+        l['prev_' + l.book] = lineCls(l); l.book = b.dataset.v;
+        setLineCls(l, l['prev_' + l.book] || ''); rcRenderLines(); rcRenderSum();
+      });
+      d.querySelector('.del').addEventListener('click', function () { rc.lines.splice(i, 1); rcRenderLines(); rcRenderSum(); });
+      box.appendChild(d);
+    });
+  }
+  function rcOpen(res, photo) {
+    var d = res.draft;
+    rc = { doc_id: res.doc_id, vendor: d.vendor, invoice_no: d.invoice_no, buyer_tax_id_ok: d.buyer_tax_id_ok, mode: 'spread',
+      lines: d.lines.map(function (l) { return { printed_name: l.printed_name, qty: l.qty, description: l.description, vendor: l.vendor, amount: l.amount,
+        book: l.book, account_code: l.account_code, subcategory_id: l.subcategory_id, category_id: l.category_id }; }) };
+    resetForm();
+    $('rcPhoto').src = photo; $('rcVendor').value = d.vendor || ''; $('rcTotal').value = d.total || '';
+    $('rcShip').value = d.shipping || ''; $('rcDisc').value = d.discount || '';
+    $('rcExtraBox').classList.toggle('hidden', !(d.shipping || d.discount));
+    seg('rcSpread', 'spread');
+    if (d.date) $('date').value = d.date;
+    $('rcInvoice').innerHTML = (d.invoice_no ? '發票 ' + esc(d.invoice_no) : '沒有讀到發票號碼') + (d.buyer_tax_id_ok ? '・<span class="tag s">有打公司統編</span>' : (d.buyer_tax_id ? '・統編 ' + esc(d.buyer_tax_id) + '（不是公司的）' : '・沒有打統編')) +
+      (d.tax_amount ? '・稅額 ' + money(d.tax_amount) : '');
+    $('rcIssues').innerHTML = (d.issues || []).map(function (x) { return '<div class="rc-issue">' + esc(x) + '</div>'; }).join('');
+    hide($('singleBox')); hide($('famBtn')); show($('rcptBox')); hide($('camBtn'));
+    $('cancelEdit').textContent = '取消這張單據'; show($('cancelEdit'));
+    rcRenderLines(); rcRenderSum();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function rcClose(discard) {
+    if (rc && discard) call('receipt_discard', { doc_id: rc.doc_id }).catch(function () {});
+    rc = null; hide($('rcptBox')); show($('singleBox')); show($('camBtn')); $('cancelEdit').textContent = '取消修改';
+    $('rcLines').innerHTML = ''; $('rcPhoto').removeAttribute('src');
+    resetForm(); $('date').value = today();
+  }
+  $('camBtn').addEventListener('click', function () { if (editing) resetForm(); $('camFile').value = ''; $('camFile').click(); });
+  $('camFile').addEventListener('change', function () {
+    var f = $('camFile').files[0]; if (!f) return;
+    var btn = $('camBtn'); btn.disabled = true; btn.textContent = '辨識中…（約 10–30 秒）';
+    shrink(f).then(function (photo) {
+      return call('receipt_scan', { image: photo.split(',')[1] }).then(function (res) { rcOpen(res, photo); });
+    }).catch(function (err) { msg(err.message); })
+      .then(function () { btn.disabled = false; btn.textContent = '📷 拍單據（一張單據拆成好幾筆）'; });
+  });
+  $('rcAdd').addEventListener('click', function () { rc.lines.push({ description: '', vendor: '', amount: 0, book: 'company', account_code: null, subcategory_id: null, category_id: null }); rcRenderLines(); rcRenderSum(); });
+  ['rcTotal', 'rcShip', 'rcDisc'].forEach(function (id) { $(id).addEventListener('input', rcRenderSum); });
+  $('rcVendor').addEventListener('input', function () { rc.vendor = $('rcVendor').value.trim(); });
+  seg('rcSpread', 'spread', function (v) { rc.mode = v; seg('rcSpread', v); rcRenderSum(); });
+  function saveReceipt() {
+    var lines = finalLines();
+    if (!rcRenderSum()) return msg('明細加總要等於總額');
+    var badLine = find(lines, function (l) { return !l.description || !lineCls(l); });
+    if (badLine) return msg('每一行都要有品名和分類');
+    if (!savedMethod() || !st.acct) return msg('請選支付方式和帳戶／卡片');
+    $('save').disabled = true;
+    var header = { entry_date: $('date').value, total: num($('rcTotal')), vendor: rc.vendor, invoice_no: rc.invoice_no, buyer_tax_id_ok: rc.buyer_tax_id_ok,
+      payment_method: savedMethod(), payment_channel: st.pc, payment_account_id: st.acct, note: $('note').value.trim() };
+    call('receipt_save', { doc_id: rc.doc_id, header: header, lines: lines.map(function (l) {
+      return { book: l.book, description: l.description, vendor: l.vendor || '', amount: l.amount, account_code: l.account_code, subcategory_id: l.subcategory_id, category_id: l.category_id };
+    }) }).then(function (res) {
+      try { localStorage.setItem(LAST_PAY, JSON.stringify({ pm: header.payment_method, pc: header.payment_channel, acct: header.payment_account_id })); } catch (x) {}
+      var n = (res.saved || []).length;
+      rcClose(false); msg('已記：' + (header.vendor || '單據') + ' ' + money(header.total) + '（' + n + ' 筆）', true); loadList();
+    }).catch(function (err) { msg(err.message); }).then(function () { $('save').disabled = false; if (rc) rcRenderSum(); });
+  }
+
   // ---------- 存檔 ----------
   function resetForm() {
     editing = null;
     $('item').value = ''; $('vendor').value = ''; hide($('vendorBox')); $('amount').value = ''; $('note').value = ''; $('sugg').innerHTML = '';
     st.classified = false; st.account = ''; st.sub = ''; st.cat = ''; st.entity = ''; st.fam = false;
     renderCls(); hide($('clsPicker'));
-    $('save').textContent = '記一筆'; hide($('cancelEdit')); hide($('voidBtn'));
+    $('save').textContent = '記一筆'; if (!rc) hide($('cancelEdit')); hide($('voidBtn'));
     $('quickBox').classList.toggle('hidden', !$('quick').children.length);
   }
   $('save').addEventListener('click', function () {
+    if (rc) return saveReceipt();
     var e = { book: st.book, direction: st.dir, entry_date: $('date').value, description: $('item').value.trim(), vendor: editing ? '' : $('vendor').value.trim(),
       amount: $('amount').value.replace(/[^\d]/g, ''), payment_method: savedMethod(), payment_channel: st.pc, payment_account_id: st.acct,
       note: $('note').value.trim(), account_code: st.account, subcategory_id: st.sub, category_id: st.cat, entity_id: st.entity, family: st.book === 'personal' && st.fam };
@@ -446,13 +633,14 @@
       resetForm(); loadList();
     }).catch(function (err) { msg(err.message); }).then(function () { $('save').disabled = false; });
   });
-  $('cancelEdit').addEventListener('click', resetForm);
+  $('cancelEdit').addEventListener('click', function () { if (rc) { if (confirm('取消這張單據？照片會刪掉。')) rcClose(true); } else resetForm(); });
   $('voidBtn').addEventListener('click', function () {
     if (!editing || !confirm('作廢「' + editing.description + ' ' + money(editing.amount) + '」？')) return;
     call('entry_void', { book: editing.book, id: editing.id }).then(function () { msg('已作廢', true); resetForm(); loadList(); })
       .catch(function (err) { msg(err.message); });
   });
   function edit(x) {
+    if (rc) return msg('請先存好或取消這張單據');
     editing = x;
     var desc = x.description || '', note = x.note || '';
     if (x.book === 'personal') { var m = desc.match(/^(.*?)（(.*)）$/); if (m) { desc = m[1]; note = m[2]; } }
