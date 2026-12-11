@@ -2,6 +2,7 @@
 <!--
 ===== 版本紀錄（最新在最上面）=====
 檔名：ledger.html（負責人手機記帳）｜放在 GitHub Pages：mountaintown-admin
+2026-12-11-02  17:40  明細只展開近 7 天，更早的摺疊、點開才看；明細加入每日營業額（iCHEF 關帳或手動），看得出有沒有記到
 2026-12-11-01  02:10  統一名稱清單：打品項、廠商或舊寫法，下拉直接跳出完整名稱（例：打「生豆」出現源溯生豆、圓石生豆），選了帶入分類與付款；新的品項可另填廠商，自動組成「廠商＋品項」並加入清單；常用按鈕只有兩本帳都用過的名稱才標公司／個人
 2026-12-06-02  02:40  加「跟太太一起的家庭支出」按鈕（個人帳支出才出現，點一下標記，明細顯示「家庭」）
 2026-12-06-01  02:20  電子支付順序 Apple Pay／LINE Pay／街口，預設 Apple Pay（國泰 Cube 卡）；店內零用金恢復可選
@@ -62,6 +63,7 @@
   .tag.c { background:var(--soft); color:var(--brand); }
   .tag.p { background:var(--bluesoft); color:var(--blue); }
   .tag.f { background:#f3e3d8; color:#9a5a3a; }
+  .tag.s { background:#e8f3ec; color:var(--ok); }
   .famBtn { width:100%; margin-top:14px; padding:12px; border:1.5px dashed #d9cfc8; border-radius:10px; background:#fff; font-size:15px; color:#6b625c; }
   .famBtn.on { border:1.5px solid var(--brand); background:var(--soft); color:var(--brand); font-weight:600; }
   .btn { width:100%; border:0; border-radius:12px; background:var(--brand); color:#fff; font-size:18px; font-weight:600; padding:14px; margin-top:16px; }
@@ -150,12 +152,12 @@
 
     <div class="card">
       <div class="row"><strong>最近 30 天</strong><button class="btn secondary" id="reload" style="margin:0;flex:0 0 auto;width:auto;padding:6px 12px">重新整理</button></div>
-      <div class="hint">點一筆可以修改或作廢。</div>
+      <div class="hint">近 7 天直接顯示，更早的在最下面點開。點一筆可以修改或作廢（營業額不能在這裡改）。</div>
       <div class="list" id="list"><div class="hint">載入中…</div></div>
     </div>
   </div>
 </main>
-<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-11-01</div>
+<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-11-02</div>
 
 <script>
 (function () {
@@ -463,23 +465,43 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  // ---------- 最近 30 天 ----------
+  // ---------- 最近 30 天（近 7 天展開，其餘摺疊；含每日營業額） ----------
+  function dayStr(n) { var d = new Date(); d.setDate(d.getDate() - n); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+  var ENT = { maotang: '貓燙', zhuanzhuan: '轉轉' };
   function loadList() {
-    var d = new Date(); d.setDate(d.getDate() - 30);
-    call('entries', { from: d.toISOString().slice(0, 10), to: today() }).then(function (res) {
+    call('entries', { from: dayStr(30), to: today() }).then(function (res) {
       var box = $('list'); box.innerHTML = '';
-      if (!res.entries.length) { box.innerHTML = '<div class="hint">最近 30 天沒有帳。</div>'; return; }
-      var last = '';
-      res.entries.slice(0, 200).forEach(function (x) {
-        if (x.entry_date !== last) { last = x.entry_date; var h = document.createElement('div'); h.className = 'day'; h.textContent = x.entry_date.slice(5).replace('-', '/'); box.appendChild(h); }
-        var it = document.createElement('div'); it.className = 'item';
-        it.innerHTML = '<div><div class="t">' + tagHtml(x.book) + (x.family ? '<span class="tag f">家庭</span>' : '') + esc(x.description) + '</div><div class="s">' +
-          esc(x.book === 'company' ? (x.account_name || '') + (x.sub_name ? '／' + x.sub_name : '') : (x.category_name || '')) +
-          (x.payment_account_name ? '・' + esc(x.payment_account_name) : '') + '</div></div><div class="a' + (x.direction === 'income' ? ' in' : '') + '">' +
-          (x.direction === 'income' ? '+' : '') + money(x.amount) + '</div>';
-        it.addEventListener('click', function () { edit(x); });
-        box.appendChild(it);
+      var entries = (res.entries || []).slice(0, 300), sales = res.sales || [];
+      if (!entries.length && !sales.length) { box.innerHTML = '<div class="hint">最近 30 天沒有帳。</div>'; return; }
+      var byDay = {};
+      sales.forEach(function (x) { (byDay[x.business_date] = byDay[x.business_date] || { s: [], e: [] }).s.push(x); });
+      entries.forEach(function (x) { (byDay[x.entry_date] = byDay[x.entry_date] || { s: [], e: [] }).e.push(x); });
+      var days = Object.keys(byDay).sort().reverse(), cut = dayStr(6);
+      var older = document.createElement('details'), olderBox = document.createElement('div'), olderN = 0;
+      days.forEach(function (d) {
+        var host = d >= cut ? box : olderBox; if (d < cut) olderN++;
+        var h = document.createElement('div'); h.className = 'day'; h.textContent = d.slice(5).replace('-', '/'); host.appendChild(h);
+        byDay[d].s.forEach(function (x) {
+          var it = document.createElement('div'); it.className = 'item';
+          it.innerHTML = '<div><div class="t"><span class="tag s">營業額</span>' + esc((ENT[x.entity_id] || x.entity_id) + (x.is_closed_day ? ' 公休' : ' 營業額')) +
+            '</div><div class="s">' + esc(x.source || '') + '</div></div><div class="a in">' + (x.is_closed_day ? '—' : '+' + money(x.gross_sales)) + '</div>';
+          host.appendChild(it);
+        });
+        byDay[d].e.forEach(function (x) {
+          var it = document.createElement('div'); it.className = 'item';
+          it.innerHTML = '<div><div class="t">' + tagHtml(x.book) + (x.family ? '<span class="tag f">家庭</span>' : '') + esc(x.description) + '</div><div class="s">' +
+            esc(x.book === 'company' ? (x.account_name || '') + (x.sub_name ? '／' + x.sub_name : '') : (x.category_name || '')) +
+            (x.payment_account_name ? '・' + esc(x.payment_account_name) : '') + '</div></div><div class="a' + (x.direction === 'income' ? ' in' : '') + '">' +
+            (x.direction === 'income' ? '+' : '') + money(x.amount) + '</div>';
+          it.addEventListener('click', function () { edit(x); });
+          host.appendChild(it);
+        });
       });
+      if (!box.children.length) box.innerHTML = '<div class="hint">最近 7 天沒有帳。</div>';
+      if (olderN) {
+        var sm = document.createElement('summary'); sm.textContent = '更早的 ' + olderN + ' 天（點開看）';
+        older.appendChild(sm); older.appendChild(olderBox); box.appendChild(older);
+      }
     }).catch(function (e) { $('list').innerHTML = '<div class="hint">' + esc(e.message) + '</div>'; });
   }
   $('reload').addEventListener('click', loadList);
