@@ -2,6 +2,7 @@
 <!--
 ===== 版本紀錄（最新在最上面）=====
 檔名：ledger.html（負責人手機記帳）｜放在 GitHub Pages：mountaintown-admin
+2026-12-12-02  先選照片再辨識：按「📷 拍單據」可拍照或從相簿選（一次可選多張），看縮圖、可刪、可「＋ 再加一張」（單據太長分段拍，最多 4 張），按「開始辨識」才送出，多張當同一張單據讀；每一行多了規格、數量、單價，存帳時記進品項明細（之後統計叫貨量、單價用）
 2026-12-12-01  04:20  拍單據：按「📷 拍單據」拍照或選照片 → 辨識出每一行品名、金額（對到統一名稱）→ 每行可改品名、金額、公司／個人、分類，運費折扣可分攤或另記 → 明細加總等於總額才能存，公司帳、個人帳各記幾筆。照片上傳前先縮小並去掉位置資訊
 2026-12-11-02  17:40  明細只展開近 7 天，更早的摺疊、點開才看；明細加入每日營業額（iCHEF 關帳或手動），看得出有沒有記到
 2026-12-11-01  02:10  統一名稱清單：打品項、廠商或舊寫法，下拉直接跳出完整名稱（例：打「生豆」出現源溯生豆、圓石生豆），選了帶入分類與付款；新的品項可另填廠商，自動組成「廠商＋品項」並加入清單；常用按鈕只有兩本帳都用過的名稱才標公司／個人
@@ -85,6 +86,20 @@
   #login { text-align:center; padding:40px 10px; }
   .camBtn { width:100%; border:1.5px solid var(--brand); color:var(--brand); background:#fff; border-radius:12px; padding:12px; font-size:16px; font-weight:600; margin-bottom:4px; }
   .rc-photo { width:100%; max-height:220px; object-fit:contain; background:#f1ece8; border-radius:10px; }
+  .rc-photos { display:flex; gap:6px; overflow-x:auto; }
+  .rc-photos .rc-photo { flex:0 0 auto; width:auto; max-width:100%; }
+  .rc-thumbs { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 10px; }
+  .rc-thumb { position:relative; width:84px; height:112px; border-radius:8px; overflow:hidden; background:#f1ece8; border:1px solid var(--line); }
+  .rc-thumb img { width:100%; height:100%; object-fit:cover; }
+  .rc-thumb .n { position:absolute; left:4px; top:4px; background:rgba(0,0,0,.55); color:#fff; font-size:12px; border-radius:6px; padding:0 5px; }
+  .rc-thumb .x { position:absolute; right:3px; top:3px; width:26px; height:26px; border-radius:13px; border:0; background:rgba(0,0,0,.6); color:#fff; font-size:14px; padding:0; }
+  .rc-line .sq input { font-size:14px; padding:6px 8px; }
+  .rc-line .sq .sp { flex:1 1 auto; }
+  .rc-line .sq .qt { flex:0 0 64px; text-align:right; }
+  .rc-line .sq .up { flex:0 0 84px; text-align:right; }
+  .rc-line .sq.cap { font-size:11px; color:var(--muted); margin:0 2px 2px; }
+  .rc-line .sq.cap span { padding:0 8px; }
+  .rc-line .sq .c1 { flex:1 1 auto; } .rc-line .sq .c2 { flex:0 0 64px; text-align:right; } .rc-line .sq .c3 { flex:0 0 84px; text-align:right; }
   .rc-line { border:1px solid var(--line); border-radius:10px; padding:8px; margin-top:8px; }
   .rc-line.bad { border-color:var(--danger); }
   .rc-line .row { gap:6px; }
@@ -112,9 +127,18 @@
     <div id="msg" class="msg hidden"></div>
     <div class="card">
       <button type="button" class="camBtn" id="camBtn">📷 拍單據（一張單據拆成好幾筆）</button>
-      <input type="file" id="camFile" accept="image/*" class="hidden">
+      <input type="file" id="camFile" accept="image/*" multiple class="hidden">
+      <div id="rcPend" class="hidden">
+        <span class="lbl" style="margin-top:0">單據照片（單據太長可以分段拍，最多 4 張，會當成同一張單據）</span>
+        <div class="rc-thumbs" id="rcThumbs"></div>
+        <div class="row">
+          <button type="button" class="btn secondary" id="rcMore">＋ 再加一張</button>
+          <button type="button" class="btn" id="rcGo">開始辨識</button>
+        </div>
+        <button type="button" class="btn secondary" id="rcPendCancel" style="margin-top:8px">取消</button>
+      </div>
       <div id="rcptBox" class="hidden">
-        <img id="rcPhoto" class="rc-photo" alt="單據照片">
+        <div class="rc-photos" id="rcPhotos"></div>
         <div id="rcIssues"></div>
         <div class="row">
           <div><label for="rcVendor">店家</label><input id="rcVendor" autocomplete="off"></div>
@@ -196,7 +220,7 @@
     </div>
   </div>
 </main>
-<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-12-01</div>
+<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-12-02</div>
 
 <script>
 (function () {
@@ -493,6 +517,7 @@
     if (l.book === 'company') { var p = v.split('|'); l.account_code = p[0] || null; l.subcategory_id = p[1] ? Number(p[1]) : null; l.category_id = null; }
     else { l.category_id = v ? Number(v) : null; l.account_code = null; l.subcategory_id = null; }
   }
+  function dec(el) { var n = Number(String(el.value).replace(/[^\d.]/g, '')); return isFinite(n) && n > 0 ? n : null; }
   function num(el) { var n = Number(String(el.value).replace(/[^\d-]/g, '')); return isFinite(n) ? n : 0; }
   // 運費、折扣按金額比例分到各行（四捨五入後的零頭給金額最大的那行）
   function finalLines() {
@@ -529,10 +554,17 @@
     rc.lines.forEach(function (l, i) {
       var d = document.createElement('div'); d.className = 'rc-line' + (lineCls(l) && l.description ? '' : ' bad');
       d.innerHTML = '<div class="row"><input class="ds" autocomplete="off"><input class="amt" inputmode="numeric"></div>' +
-        (l.printed_name ? '<div class="pn">單據上：' + esc(l.printed_name) + (l.qty > 1 ? ' ×' + l.qty : '') + '</div>' : '') +
+        (l.printed_name ? '<div class="pn">單據上：' + esc(l.printed_name) + '</div>' : '') +
+        '<div class="row sq cap"><span class="c1">規格</span><span class="c2">數量</span><span class="c3">單價</span></div>' +
+        '<div class="row sq"><input class="sp" placeholder="規格（例 1kg）" autocomplete="off"><input class="qt" inputmode="decimal" placeholder="數量"><input class="up" inputmode="decimal" placeholder="單價"></div>' +
         '<div class="row" style="margin-top:6px"><div class="seg bk"><button data-v="company">公司</button><button data-v="personal">個人</button></div><select class="cl"></select><button type="button" class="del">✕</button></div>';
       var ds = d.querySelector('.ds'), amt = d.querySelector('.amt'), cl = d.querySelector('.cl');
       ds.value = l.description; amt.value = l.amount || '';
+      var sp = d.querySelector('.sp'), qt = d.querySelector('.qt'), up = d.querySelector('.up');
+      sp.value = l.spec || ''; qt.value = l.qty || ''; up.value = l.unit_price || '';
+      sp.addEventListener('input', function () { l.spec = sp.value.trim(); });
+      qt.addEventListener('input', function () { l.qty = dec(qt); });
+      up.addEventListener('input', function () { l.unit_price = dec(up); });
       Array.prototype.forEach.call(d.querySelectorAll('.bk button'), function (b) { b.classList.toggle('on', b.dataset.v === l.book); });
       var o0 = document.createElement('option'); o0.value = ''; o0.textContent = '請選分類'; cl.appendChild(o0);
       rcOptions(l.book).forEach(function (o) { var op = document.createElement('option'); op.value = o.v; op.textContent = o.t; cl.appendChild(op); });
@@ -549,13 +581,15 @@
       box.appendChild(d);
     });
   }
-  function rcOpen(res, photo) {
+  function rcOpen(res, photos) {
     var d = res.draft;
     rc = { doc_id: res.doc_id, vendor: d.vendor, invoice_no: d.invoice_no, buyer_tax_id_ok: d.buyer_tax_id_ok, mode: 'spread',
-      lines: d.lines.map(function (l) { return { printed_name: l.printed_name, qty: l.qty, description: l.description, vendor: l.vendor, amount: l.amount,
+      lines: d.lines.map(function (l) { return { printed_name: l.printed_name, spec: l.spec || '', qty: l.qty, unit_price: l.unit_price, description: l.description, vendor: l.vendor, amount: l.amount,
         book: l.book, account_code: l.account_code, subcategory_id: l.subcategory_id, category_id: l.category_id }; }) };
     resetForm();
-    $('rcPhoto').src = photo; $('rcVendor').value = d.vendor || ''; $('rcTotal').value = d.total || '';
+    $('rcPhotos').innerHTML = '';
+    photos.forEach(function (p) { var im = document.createElement('img'); im.className = 'rc-photo'; im.alt = '單據照片'; im.src = p; $('rcPhotos').appendChild(im); });
+    $('rcVendor').value = d.vendor || ''; $('rcTotal').value = d.total || '';
     $('rcShip').value = d.shipping || ''; $('rcDisc').value = d.discount || '';
     $('rcExtraBox').classList.toggle('hidden', !(d.shipping || d.discount));
     seg('rcSpread', 'spread');
@@ -571,17 +605,46 @@
   function rcClose(discard) {
     if (rc && discard) call('receipt_discard', { doc_id: rc.doc_id }).catch(function () {});
     rc = null; hide($('rcptBox')); show($('singleBox')); show($('camBtn')); $('cancelEdit').textContent = '取消修改';
-    $('rcLines').innerHTML = ''; $('rcPhoto').removeAttribute('src');
+    $('rcLines').innerHTML = ''; $('rcPhotos').innerHTML = '';
     resetForm(); $('date').value = today();
   }
-  $('camBtn').addEventListener('click', function () { if (editing) resetForm(); $('camFile').value = ''; $('camFile').click(); });
+  // 先選照片（拍照或從相簿，可多張），看過縮圖再按「開始辨識」
+  var pend = [], MAX_PH = 4;
+  function pendRender() {
+    var box = $('rcThumbs'); box.innerHTML = '';
+    pend.forEach(function (p, i) {
+      var t = document.createElement('div'); t.className = 'rc-thumb';
+      t.innerHTML = '<img alt="第 ' + (i + 1) + ' 張"><span class="n">' + (i + 1) + '</span><button type="button" class="x" aria-label="刪掉這張">✕</button>';
+      t.querySelector('img').src = p;
+      t.querySelector('.x').addEventListener('click', function () { pend.splice(i, 1); pendRender(); });
+      box.appendChild(t);
+    });
+    $('rcMore').disabled = pend.length >= MAX_PH;
+    $('rcGo').disabled = !pend.length;
+    $('rcGo').textContent = pend.length > 1 ? '開始辨識（' + pend.length + ' 張）' : '開始辨識';
+  }
+  function pendOpen() { hide($('camBtn')); hide($('singleBox')); hide($('famBtn')); hide($('save')); show($('rcPend')); pendRender(); }
+  function pendClose() { pend = []; hide($('rcPend')); show($('camBtn')); show($('save')); if (!rc) { show($('singleBox')); renderFam(); } }
+  function pick() { $('camFile').value = ''; $('camFile').click(); }
+  $('camBtn').addEventListener('click', function () { if (editing) resetForm(); pick(); });
+  $('rcMore').addEventListener('click', pick);
+  $('rcPendCancel').addEventListener('click', pendClose);
   $('camFile').addEventListener('change', function () {
-    var f = $('camFile').files[0]; if (!f) return;
-    var btn = $('camBtn'); btn.disabled = true; btn.textContent = '辨識中…（約 10–30 秒）';
-    shrink(f).then(function (photo) {
-      return call('receipt_scan', { image: photo.split(',')[1] }).then(function (res) { rcOpen(res, photo); });
-    }).catch(function (err) { msg(err.message); })
-      .then(function () { btn.disabled = false; btn.textContent = '📷 拍單據（一張單據拆成好幾筆）'; });
+    var fs = Array.prototype.slice.call($('camFile').files || []); if (!fs.length) return;
+    var room = MAX_PH - pend.length;
+    if (fs.length > room) msg('一張單據最多 ' + MAX_PH + ' 張照片，多的沒有加進來');
+    fs = fs.slice(0, Math.max(0, room));
+    fs.reduce(function (p, f) { return p.then(function () { return shrink(f).then(function (ph) { pend.push(ph); }); }); }, Promise.resolve())
+      .catch(function (err) { msg(err.message); })
+      .then(function () { if (pend.length) pendOpen(); });
+  });
+  $('rcGo').addEventListener('click', function () {
+    if (!pend.length) return;
+    var btn = $('rcGo'), photos = pend.slice(); btn.disabled = true; $('rcMore').disabled = true;
+    btn.textContent = '辨識中…（約 10–40 秒）';
+    call('receipt_scan', { images: photos.map(function (p) { return p.split(',')[1]; }) }).then(function (res) {
+      pend = []; hide($('rcPend')); show($('save')); rcOpen(res, photos);
+    }).catch(function (err) { msg(err.message); pendRender(); });
   });
   $('rcAdd').addEventListener('click', function () { rc.lines.push({ description: '', vendor: '', amount: 0, book: 'company', account_code: null, subcategory_id: null, category_id: null }); rcRenderLines(); rcRenderSum(); });
   ['rcTotal', 'rcShip', 'rcDisc'].forEach(function (id) { $(id).addEventListener('input', rcRenderSum); });
@@ -597,7 +660,8 @@
     var header = { entry_date: $('date').value, total: num($('rcTotal')), vendor: rc.vendor, invoice_no: rc.invoice_no, buyer_tax_id_ok: rc.buyer_tax_id_ok,
       payment_method: savedMethod(), payment_channel: st.pc, payment_account_id: st.acct, note: $('note').value.trim() };
     call('receipt_save', { doc_id: rc.doc_id, header: header, lines: lines.map(function (l) {
-      return { book: l.book, description: l.description, vendor: l.vendor || '', amount: l.amount, account_code: l.account_code, subcategory_id: l.subcategory_id, category_id: l.category_id };
+      return { book: l.book, description: l.description, vendor: l.vendor || '', amount: l.amount, account_code: l.account_code, subcategory_id: l.subcategory_id, category_id: l.category_id,
+        printed_name: l.printed_name || '', spec: l.spec || '', qty: l.qty || null, unit_price: l.unit_price || null };
     }) }).then(function (res) {
       try { localStorage.setItem(LAST_PAY, JSON.stringify({ pm: header.payment_method, pc: header.payment_channel, acct: header.payment_account_id })); } catch (x) {}
       var n = (res.saved || []).length;
@@ -616,6 +680,7 @@
   }
   $('save').addEventListener('click', function () {
     if (rc) return saveReceipt();
+    if (pend.length) return msg('請先按「開始辨識」，或按「取消」');
     var e = { book: st.book, direction: st.dir, entry_date: $('date').value, description: $('item').value.trim(), vendor: editing ? '' : $('vendor').value.trim(),
       amount: $('amount').value.replace(/[^\d]/g, ''), payment_method: savedMethod(), payment_channel: st.pc, payment_account_id: st.acct,
       note: $('note').value.trim(), account_code: st.account, subcategory_id: st.sub, category_id: st.cat, entity_id: st.entity, family: st.book === 'personal' && st.fam };
