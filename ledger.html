@@ -2,6 +2,7 @@
 <!--
 ===== 版本紀錄（最新在最上面）=====
 檔名：ledger.html（負責人手機記帳）｜放在 GitHub Pages：mountaintown-admin
+2026-12-12-03  03:20  按「記一筆」「存這張單據」「作廢」之後的通知（成功、沒填好、失敗）改顯示在按鈕正下方，不用滑回最上面看
 2026-12-12-02  先選照片再辨識：按「📷 拍單據」可拍照或從相簿選（一次可選多張），看縮圖、可刪、可「＋ 再加一張」（單據太長分段拍，最多 4 張），按「開始辨識」才送出，多張當同一張單據讀；每一行多了規格、數量、單價，存帳時記進品項明細（之後統計叫貨量、單價用）
 2026-12-12-01  04:20  拍單據：按「📷 拍單據」拍照或選照片 → 辨識出每一行品名、金額（對到統一名稱）→ 每行可改品名、金額、公司／個人、分類，運費折扣可分攤或另記 → 明細加總等於總額才能存，公司帳、個人帳各記幾筆。照片上傳前先縮小並去掉位置資訊
 2026-12-11-02  17:40  明細只展開近 7 天，更早的摺疊、點開才看；明細加入每日營業額（iCHEF 關帳或手動），看得出有沒有記到
@@ -209,6 +210,7 @@
       <button type="button" class="famBtn hidden" id="famBtn">跟太太一起的家庭支出</button>
 
       <button class="btn" id="save">記一筆</button>
+      <div id="msg2" class="msg hidden" style="margin:10px 0 0"></div>
       <button class="btn secondary hidden" id="cancelEdit">取消修改</button>
       <button class="btn danger hidden" id="voidBtn">作廢這筆</button>
     </div>
@@ -220,7 +222,7 @@
     </div>
   </div>
 </main>
-<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-12-02</div>
+<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-12-03</div>
 
 <script>
 (function () {
@@ -255,9 +257,15 @@
       });
   }
   function msg(text, ok) {
-    var m = $('msg'); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'err');
+    var m = $('msg'); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'err'); hide($('msg2'));
     clearTimeout(msg.t); if (ok) msg.t = setTimeout(function () { hide(m); }, 3000);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  // 記帳、存單據、作廢的結果：顯示在「記一筆」按鈕正下方（按完不用滑回最上面）
+  function saveMsg(text, ok) {
+    var m = $('msg2'); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'err'); hide($('msg'));
+    clearTimeout(msg.t); if (ok) msg.t = setTimeout(function () { hide(m); }, 4000);
+    setTimeout(function () { m.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50);
   }
 
   // ---------- 登入 ----------
@@ -652,10 +660,10 @@
   seg('rcSpread', 'spread', function (v) { rc.mode = v; seg('rcSpread', v); rcRenderSum(); });
   function saveReceipt() {
     var lines = finalLines();
-    if (!rcRenderSum()) return msg('明細加總要等於總額');
+    if (!rcRenderSum()) return saveMsg('明細加總要等於總額');
     var badLine = find(lines, function (l) { return !l.description || !lineCls(l); });
-    if (badLine) return msg('每一行都要有品名和分類');
-    if (!savedMethod() || !st.acct) return msg('請選支付方式和帳戶／卡片');
+    if (badLine) return saveMsg('每一行都要有品名和分類');
+    if (!savedMethod() || !st.acct) return saveMsg('請選支付方式和帳戶／卡片');
     $('save').disabled = true;
     var header = { entry_date: $('date').value, total: num($('rcTotal')), vendor: rc.vendor, invoice_no: rc.invoice_no, buyer_tax_id_ok: rc.buyer_tax_id_ok,
       payment_method: savedMethod(), payment_channel: st.pc, payment_account_id: st.acct, note: $('note').value.trim() };
@@ -665,8 +673,8 @@
     }) }).then(function (res) {
       try { localStorage.setItem(LAST_PAY, JSON.stringify({ pm: header.payment_method, pc: header.payment_channel, acct: header.payment_account_id })); } catch (x) {}
       var n = (res.saved || []).length;
-      rcClose(false); msg('已記：' + (header.vendor || '單據') + ' ' + money(header.total) + '（' + n + ' 筆）', true); loadList();
-    }).catch(function (err) { msg(err.message); }).then(function () { $('save').disabled = false; if (rc) rcRenderSum(); });
+      rcClose(false); saveMsg('已記：' + (header.vendor || '單據') + ' ' + money(header.total) + '（' + n + ' 筆）', true); loadList();
+    }).catch(function (err) { saveMsg(err.message); }).then(function () { $('save').disabled = false; if (rc) rcRenderSum(); });
   }
 
   // ---------- 存檔 ----------
@@ -680,29 +688,29 @@
   }
   $('save').addEventListener('click', function () {
     if (rc) return saveReceipt();
-    if (pend.length) return msg('請先按「開始辨識」，或按「取消」');
+    if (pend.length) return saveMsg('請先按「開始辨識」，或按「取消」');
     var e = { book: st.book, direction: st.dir, entry_date: $('date').value, description: $('item').value.trim(), vendor: editing ? '' : $('vendor').value.trim(),
       amount: $('amount').value.replace(/[^\d]/g, ''), payment_method: savedMethod(), payment_channel: st.pc, payment_account_id: st.acct,
       note: $('note').value.trim(), account_code: st.account, subcategory_id: st.sub, category_id: st.cat, entity_id: st.entity, family: st.book === 'personal' && st.fam };
     if (editing) e.id = editing.id;
-    if (!e.description) return msg('請輸入品名');
-    if (!e.amount || Number(e.amount) <= 0) return msg('請輸入金額');
-    if (!st.classified) { show($('clsPicker')); return msg('請選分類'); }
-    if (!e.payment_method || !e.payment_account_id) return msg('請選支付方式和帳戶／卡片');
-    if (editing && editing.book !== e.book) return msg('修改時不能換公司帳／個人帳；請作廢後重記');
+    if (!e.description) return saveMsg('請輸入品名');
+    if (!e.amount || Number(e.amount) <= 0) return saveMsg('請輸入金額');
+    if (!st.classified) { show($('clsPicker')); return saveMsg('請選分類'); }
+    if (!e.payment_method || !e.payment_account_id) return saveMsg('請選支付方式和帳戶／卡片');
+    if (editing && editing.book !== e.book) return saveMsg('修改時不能換公司帳／個人帳；請作廢後重記');
     $('save').disabled = true;
     call('entry_save', { entry: e }).then(function () {
       try { localStorage.setItem(LAST_PAY, JSON.stringify({ pm: e.payment_method, pc: e.payment_channel, acct: e.payment_account_id })); } catch (x) {}
       var shown = e.vendor && e.description.indexOf(e.vendor) < 0 ? e.vendor + e.description : e.description;
-      msg((editing ? '已修改：' : '已記：') + shown + ' ' + money(e.amount), true);
+      saveMsg((editing ? '已修改：' : '已記：') + shown + ' ' + money(e.amount), true);
       resetForm(); loadList();
-    }).catch(function (err) { msg(err.message); }).then(function () { $('save').disabled = false; });
+    }).catch(function (err) { saveMsg(err.message); }).then(function () { $('save').disabled = false; });
   });
   $('cancelEdit').addEventListener('click', function () { if (rc) { if (confirm('取消這張單據？照片會刪掉。')) rcClose(true); } else resetForm(); });
   $('voidBtn').addEventListener('click', function () {
     if (!editing || !confirm('作廢「' + editing.description + ' ' + money(editing.amount) + '」？')) return;
-    call('entry_void', { book: editing.book, id: editing.id }).then(function () { msg('已作廢', true); resetForm(); loadList(); })
-      .catch(function (err) { msg(err.message); });
+    call('entry_void', { book: editing.book, id: editing.id }).then(function () { saveMsg('已作廢', true); resetForm(); loadList(); })
+      .catch(function (err) { saveMsg(err.message); });
   });
   function edit(x) {
     if (rc) return msg('請先存好或取消這張單據');
