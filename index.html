@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-12-02  13:50  薪資：核准、發布、退回修改、重新發布、結案、手動項目、PDF 明細和讀取整月草稿，所有月份改走 Supabase（雲端小程式 admin 2026-12-12-02）；2026 年月份的「產生草稿」「重新計算此人」仍走 Apps Script
  2026-12-12-01  04:00  帳務分頁上傳區可放台新收單後台的「收據/發票金額」和「日對帳單明細」：預覽後寫入台新手續費、刷卡機費用（照發票）和撥款轉帳（後端 acct-api 2026-12-12-04 的 taishin_import）；其他台新報表會提示不用上傳
  2026-12-08-01  12:10  加班審核：班表欄顯示代班時間（已核准的代班視為班表）；說明文字改成沒有 10 分鐘門檻
  2026-12-05-02  02:50  帳務分頁新增「明細」：公司＋個人帳逐筆列出，可篩選帳別、搜尋、看合計、下載 CSV（Numbers 可直接開）；加「手機記帳頁 ↗」連結（ledger.html）
@@ -1349,7 +1350,7 @@
     if (!keepSelection) { hide($('prMsg')); prSelected = null; hide($('slipCard')); }
     tbody.innerHTML = '<tr><td colspan="10" class="muted">載入中…</td></tr>';
     $('prFoot').innerHTML = '';
-    return authed('payroll_get', { month: $('prMonth').value })
+    return newPayroll('payrollGet', { month: $('prMonth').value })
       .then(function (res) {
         if (!res.ok) throw new Error(res.error);
         prData = res;
@@ -1541,7 +1542,8 @@
     hide($('prError'));
     (action === 'payslip_regenerate' && isNewPayroll()
       ? newPayroll('payslipRegenerate', { payslip_id: s.payslip_id })
-      : authed(action, { data: { payslip_id: s.payslip_id } }))
+      : action === 'payslip_regenerate' ? authed(action, { data: { payslip_id: s.payslip_id } })
+      : newPayroll(action === 'payslip_return' ? 'payslipReturn' : 'payslipRepublish', { data: { payslip_id: s.payslip_id } }))
       .then(function (res) {
         if (!res.ok) { showErr('prError', res.error || '操作失敗'); loadPayroll(true); return; }
         return loadPayroll(true).then(function () { var m = $('prMsg'); m.textContent = okText; show(m); });
@@ -1552,7 +1554,7 @@
   function monthAction(action, btn, okText) {
     btn.disabled = true;
     hide($('prError')); hide($('prMsg'));
-    authed(action, { month: $('prMonth').value })
+    newPayroll(action === 'payroll_publish' ? 'payrollPublish' : action === 'payroll_close' ? 'payrollClose' : 'payrollApprove', { month: $('prMonth').value })
       .then(function (res) {
         if (!res.ok) { showErr('prError', res.error || '操作失敗'); loadPayroll(true); return; }
         var t = okText + (res.total !== undefined ? '（LINE 通知送出 ' + res.sent + '／' + res.total + ' 位；沒收到的請確認他有加官方帳號好友）' : '');
@@ -1575,7 +1577,7 @@
     var w = window.open('', '_blank');
     if (!w) { showErr('prError', '瀏覽器擋住了新視窗，請允許彈出視窗後再試'); return; }
     w.document.write('<p style="font-family:sans-serif">載入中…</p>');
-    authed('payslip_view', { payslip_id: s.payslip_id })
+    newPayroll('payslipView', { payslip_id: s.payslip_id })
       .then(function (res) {
         if (!res.ok) { w.document.body.textContent = res.error || '載入失敗'; return; }
         var x = res.slip, v = res.view;
@@ -1608,7 +1610,7 @@
   function deleteItem(i, btn) {
     if (btn.getAttribute('data-confirm') !== '1') { btn.setAttribute('data-confirm', '1'); btn.textContent = '確定刪除？'; return; }
     btn.disabled = true;
-    authed('payroll_item_delete', { data: { item_id: i.item_id } })
+    newPayroll('payrollItemDelete', { data: { item_id: i.item_id } })
       .then(function (res) {
         if (!res.ok) { btn.disabled = false; showErr('prError', res.error || '刪除失敗'); return; }
         loadPayroll(true);
@@ -1625,7 +1627,7 @@
     if (!data.category) { msg.className = 'error'; msg.textContent = '請填寫項目名稱'; show(msg); return; }
     if (!/^\d+$/.test(data.amount) || Number(data.amount) < 1) { msg.className = 'error'; msg.textContent = '金額需為正整數'; show(msg); return; }
     $('mAdd').disabled = true;
-    authed('payroll_item_add', { data: data })
+    newPayroll('payrollItemAdd', { data: data })
       .then(function (res) {
         $('mAdd').disabled = false;
         if (!res.ok) { msg.className = 'error'; msg.textContent = res.error || '新增失敗'; show(msg); return; }
@@ -1689,7 +1691,7 @@
       return;
     }
     btn.disabled = true;
-    authed('payroll_approve', { month: $('prMonth').value })
+    newPayroll('payrollApprove', { month: $('prMonth').value })
       .then(function (res) {
         if (!res.ok) { resetBtn(btn, '核准本月薪資'); btn.disabled = false; showErr('prError', res.error || '核准失敗'); return; }
         loadPayroll(true).then(function () { var m = $('prMsg'); m.textContent = '已核准。'; show(m); });
@@ -2213,6 +2215,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-12-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-12-02</div>
 </body>
 </html>
