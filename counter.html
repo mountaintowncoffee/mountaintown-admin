@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-15-04  05:10  負責人 12/15 決定：整台櫃檯閒置 10 分鐘就鎖住，回到選名字＋輸入密碼；輸入一次後「菜單」不用再輸入第二次密碼。
+                       員工通行證改成 10 分鐘（每次操作延長，30 秒自動更新不會延長）。後端 counter 2026-12-15-03。
  2026-12-15-03  04:50  負責人 12/15 決定：「Sold Out」和「改菜單」合併成「菜單」分頁，進入時輸入密碼（10 分鐘沒操作要重新輸入）。
                        每個品項一行：≡ 拖拉、Sold Out／供應中、下架／上架、修改；加選項目的 Sold Out 在最後一個分類。
                        後端 counter 2026-12-15-02 起 Sold Out 也要修改通行證。
@@ -198,7 +200,7 @@
 <!-- 3. 主畫面：菜單（Sold Out、上下架、修改）、甜點盤點、拍單據 -->
 <section id="sMain" class="main hide">
   <aside>
-    <div class="mode"><button id="mEdit" onclick="setMode('edit', true)">菜單</button><button id="mStock" onclick="setMode('stock')">甜點盤點</button><button id="mRcpt" onclick="setMode('rcpt')">拍單據</button></div>
+    <div class="mode"><button id="mEdit" onclick="setMode('edit')">菜單</button><button id="mStock" onclick="setMode('stock')">甜點盤點</button><button id="mRcpt" onclick="setMode('rcpt')">拍單據</button></div>
     <div id="cats" style="display:contents"></div>
     <div class="note" id="sideNote"></div>
   </aside>
@@ -231,16 +233,6 @@
   </div>
 </div>
 
-<!-- 進入菜單：輸入密碼 -->
-<div id="mUnlock" class="modal hide">
-  <div class="box">
-    <h3>進入菜單</h3>
-    <div style="font-size:15px">請 <strong id="unWho"></strong> 輸入自己的密碼。修改會記錄在你的名下；如果是別人要改，請先按「切換人員」。</div>
-    <label>密碼<input id="unPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label>
-    <div id="unErr" class="e"></div>
-    <div class="acts"><button class="btn" onclick="cancelUnlock()">取消</button><button class="btn primary" onclick="doUnlock()">進入</button></div>
-  </div>
-</div>
 
 <!-- 品項編輯 -->
 <div id="mItem" class="editor hide"><div class="box" id="itemBox"></div></div>
@@ -250,14 +242,14 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-15-03</div>
+<div class="ver">櫃檯版本 2026-12-15-04</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
 var GOOGLE_CLIENT_ID = '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com';
 var DKEY = 'mt_counter_device', OKEY = 'mt_counter_op';
 var deviceToken = null, op = null, staffList = [], pickEmp = null, pin = '', data = null, catIdx = 0, busy = false;
-var mode = 'edit', editToken = null, edata = null, ecat = 0, editing = null, lastAct = 0, EDIT_MIN = 10;
+var mode = 'edit', edata = null, ecat = 0, editing = null, lastAct = Date.now(), IDLE_MIN = 10;
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -268,14 +260,13 @@ function show(id) { ['sApprove', 'sLogin', 'sMain'].forEach(function (s) { $(s).
 function hm(t) { if (!t) return ''; var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
 
 function api(action, extra) {
-  var body = Object.assign({ action: action, deviceToken: deviceToken, opToken: op && op.token, editToken: editToken }, extra || {});
+  var body = Object.assign({ action: action, deviceToken: deviceToken, opToken: op && op.token }, extra || {});
   return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body) })
     .then(function (r) { return r.json(); })
     .then(function (r) {
       if (r.code === 'DEVICE') { deviceToken = null; store(DKEY, null); op = null; store(OKEY, null); toApprove(); throw new Error(r.error); }
       if (r.code === 'OP') { op = null; store(OKEY, null); lockEdit(); toLogin(); throw new Error(r.error); }
-      if (r.code === 'EDIT') { lockEdit(); closeItem(); setMode('edit'); throw new Error(r.error); }
-      if (r.editToken) { editToken = r.editToken; lastAct = Date.now(); }
+      if (r.opToken && op) { op.token = r.opToken; store(OKEY, op); }
       return r;
     });
 }
@@ -348,27 +339,23 @@ $('btnCancelSwitch').onclick = function () { if (op) toMain(); };
 
 // ---------- 3. 主畫面 ----------
 function toMain() {
+  lastAct = Date.now();
   show('sMain'); $('opName').textContent = op.name; $('pinBanner').classList.toggle('hide', !op.default_pin);
   setMode(mode);
 }
-function setMode(m, ask) {
+function setMode(m) {
   if (m !== 'edit') lockEdit();
+  $('editBar').classList.add('hide');
   mode = m;
   $('mEdit').classList.toggle('on', m === 'edit'); $('mStock').classList.toggle('on', m === 'stock'); $('mRcpt').classList.toggle('on', m === 'rcpt');
-  $('sideNote').textContent = '今天賣完按「供應中」變成 Sold Out，再按一次恢復。這陣子不賣按「下架」，會移到備用品項。客人的菜單 30 秒內更新。離開這裡、切換人員或 ' + EDIT_MIN + ' 分鐘沒操作，要重新輸入密碼。';
+  $('sideNote').textContent = '今天賣完按「供應中」變成 Sold Out，再按一次恢復。這陣子不賣按「下架」，會移到備用品項。客人的菜單 30 秒內更新。每次修改都會記在目前操作的人名下。';
   if (m === 'stock') { $('sideNote').textContent = '早上開店前做「開店確認」，進貨或出爐按「＋進貨」，打烊時做「打烊盤點」。白天賣完還是要到「菜單」手動標 Sold Out。'; $('editBar').classList.add('hide'); loadStock(); return; }
   if (m === 'rcpt') { $('sideNote').textContent = '買東西回來拍單據：確認品名、規格、數量、金額，選現金或未付款。現金的要照畫面寫的項目和金額記 iCHEF 臨時支出。'; $('editBar').classList.add('hide'); loadReceipts(); return; }
-  if (!editToken) {
-    $('cats').innerHTML = ''; $('catTitle').textContent = '菜單'; $('editBar').classList.add('hide');
-    $('rows').innerHTML = '<div class="empty">標 Sold Out、上架下架、修改品項，都要先輸入自己的密碼。<br><br><button class="btn" style="min-height:52px;font-size:17px" onclick="openUnlock()">輸入密碼進入菜單</button></div>';
-    if (ask) openUnlock();
-    return;
-  }
   loadEdit();
 }
 // 品項與加選項目的 Sold Out 狀態（誰、幾點標的）；每 30 秒更新，不會延長密碼的 10 分鐘
-function refresh() {
-  return api('items').then(function (r) {
+function refresh(poll) {
+  return api('items', poll ? { poll: true } : null).then(function (r) {
     if (r.error) return toast(r.error);
     data = r;
     if (mode === 'edit' && edata && !editing && !busy) { drawECats(); drawERows(); }
@@ -409,26 +396,12 @@ function drawOptRows() {
 }
 
 // ---------- 改菜單 ----------
-function lockEdit() { editToken = null; edata = null; }
-function openUnlock() { $('unWho').textContent = op.name; $('unPin').value = ''; $('unErr').textContent = ''; $('mUnlock').classList.remove('hide'); setTimeout(function () { $('unPin').focus(); }, 50); }
-function cancelUnlock() { $('mUnlock').classList.add('hide'); }
-$('unPin').addEventListener('keydown', function (e) { if (e.key === 'Enter') doUnlock(); });
-function doUnlock() {
-  var p = $('unPin').value;
-  if (!/^\d{4}$/.test(p)) { $('unErr').textContent = '請輸入 4 位數密碼'; return; }
-  $('unErr').textContent = '確認中…';
-  api('editUnlock', { pin: p }).then(function (r) {
-    if (r.error) { $('unErr').textContent = r.error; $('unPin').value = ''; return; }
-    EDIT_MIN = r.minutes || EDIT_MIN; $('mUnlock').classList.add('hide'); if (mode !== 'edit') setMode('edit'); else loadEdit();
-  }).catch(function (e) { $('unErr').textContent = e.message; });
-}
+function lockEdit() { edata = null; }
 function loadEdit() {
   Promise.all([api('menuFull'), api('items')]).then(function (rs) {
     var r = rs[0]; if (r.error) return toast(r.error);
     if (!rs[1].error) data = rs[1];
     edata = r.categories; if (ecat > edata.length) ecat = 0;
-    $('editBar').classList.remove('hide');
-    $('editBar').innerHTML = '<span>修改者：<strong>' + esc(op.name) + '</strong>（每次修改都會記錄）</span><button class="btn" onclick="lockEdit();setMode(\'edit\')">鎖定</button>';
     drawECats(); drawERows();
   }).catch(function (e) { toast(e.message); });
 }
@@ -601,8 +574,8 @@ var SVIEWS = [['list', '庫存總覽'], ['open', '開店確認'], ['close', '打
 var LOSS_REASONS = { waste: ['過期', '摔到／弄壞', '品質不好', '其他'], tasting: ['員工試吃', '客人試吃', '其他'] };
 function md(d) { if (!d) return ''; var p = String(d).split('-'); return (+p[1]) + '/' + (+p[2]); }
 function today() { return S ? S.today : new Date().toISOString().slice(0, 10); }
-function loadStock() {
-  return api('stockGet').then(function (r) {
+function loadStock(poll) {
+  return api('stockGet', poll ? { poll: true } : null).then(function (r) {
     if (r.error) return toast(r.error);
     S = r; if (mode === 'stock') { drawSCats(); drawStock(); }
   }).catch(function (e) { toast(e.message); });
@@ -955,13 +928,16 @@ deviceToken = read(DKEY); op = read(OKEY);
 if (!deviceToken) toApprove(); else if (!op) toLogin(); else toMain();
 setInterval(function () {
   if (document.hidden || !op || busy || $('sMain').classList.contains('hide')) return;
-  if (mode === 'edit' && editToken) refresh();
-  else if (mode === 'stock' && sview === 'list' && !sdlg) loadStock();
+  if (mode === 'edit' && edata && !editing) refresh(true);
+  else if (mode === 'stock' && sview === 'list' && !sdlg) loadStock(true);
 }, 30000);
-// 改菜單：10 分鐘沒操作就退出
-['click', 'keydown', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, function () { if (editToken) lastAct = Date.now(); }, true); });
+// 整台櫃檯：10 分鐘沒人操作就鎖住，回到選名字＋輸入密碼（後端的員工通行證也是 10 分鐘）
+['click', 'keydown', 'touchstart', 'pointerdown'].forEach(function (ev) { document.addEventListener(ev, function () { lastAct = Date.now(); }, true); });
 setInterval(function () {
-  if (editToken && Date.now() - lastAct > EDIT_MIN * 60000) { lockEdit(); closeItem(); if (mode === 'edit' && !$('sMain').classList.contains('hide')) setMode('edit'); toast('超過 ' + EDIT_MIN + ' 分鐘沒有操作，請重新輸入密碼'); }
+  if (op && !$('sMain').classList.contains('hide') && Date.now() - lastAct > IDLE_MIN * 60000) {
+    op = null; store(OKEY, null); lockEdit(); closeItem(); closeDlg(); mode = 'edit'; toLogin();
+    toast('超過 ' + IDLE_MIN + ' 分鐘沒有操作，已鎖住，請重新輸入密碼');
+  }
 }, 15000);
 </script>
 </body>
