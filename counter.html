@@ -2,6 +2,9 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-15-03  04:50  負責人 12/15 決定：「Sold Out」和「改菜單」合併成「菜單」分頁，進入時輸入密碼（10 分鐘沒操作要重新輸入）。
+                       每個品項一行：≡ 拖拉、Sold Out／供應中、下架／上架、修改；加選項目的 Sold Out 在最後一個分類。
+                       後端 counter 2026-12-15-02 起 Sold Out 也要修改通行證。
  2026-12-15-02  04:20  「改菜單」：每個品項左邊有「≡」把手，用手指或滑鼠拖拉調整順序（放開自動儲存，後端 reorderItems）；
                        上架中的品項旁有「下架」按鈕、備用品項旁有「上架」按鈕，按一下就移動，不用進修改。
  2026-12-15-01  00:20  「改菜單」：已下架的品項集中到每個分類最下面的「備用品項」（例如還沒烘的單品），可直接按「上架」；
@@ -76,6 +79,7 @@
   .row .grow { flex:1; min-width:0; }
   .tog { min-width:160px; min-height:52px; border-radius:999px; border:0; color:#fff; font-size:16px; font-weight:700; background:var(--ok); }
   .row.out .tog { background:var(--out); }
+  .tog.sm { min-width:120px; min-height:48px; font-size:15px; padding:0 10px; margin-right:6px; }
   .empty { color:var(--muted); padding:24px 0; }
   .banner { padding:12px 16px; border-radius:10px; background:#FBE7CF; color:#7A4A10; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
   /* 視窗 */
@@ -191,10 +195,10 @@
   </div>
 </section>
 
-<!-- 3. Sold Out 管理 -->
+<!-- 3. 主畫面：菜單（Sold Out、上下架、修改）、甜點盤點、拍單據 -->
 <section id="sMain" class="main hide">
   <aside>
-    <div class="mode"><button id="mSold" onclick="setMode('sold')">Sold Out</button><button id="mStock" onclick="setMode('stock')">甜點盤點</button><button id="mRcpt" onclick="setMode('rcpt')">拍單據</button><button id="mEdit" onclick="setMode('edit')">改菜單</button></div>
+    <div class="mode"><button id="mEdit" onclick="setMode('edit', true)">菜單</button><button id="mStock" onclick="setMode('stock')">甜點盤點</button><button id="mRcpt" onclick="setMode('rcpt')">拍單據</button></div>
     <div id="cats" style="display:contents"></div>
     <div class="note" id="sideNote"></div>
   </aside>
@@ -227,10 +231,10 @@
   </div>
 </div>
 
-<!-- 進入改菜單：輸入密碼 -->
+<!-- 進入菜單：輸入密碼 -->
 <div id="mUnlock" class="modal hide">
   <div class="box">
-    <h3>改菜單</h3>
+    <h3>進入菜單</h3>
     <div style="font-size:15px">請 <strong id="unWho"></strong> 輸入自己的密碼。修改會記錄在你的名下；如果是別人要改，請先按「切換人員」。</div>
     <label>密碼<input id="unPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label>
     <div id="unErr" class="e"></div>
@@ -246,14 +250,14 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-12-01</div>
+<div class="ver">櫃檯版本 2026-12-15-03</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
 var GOOGLE_CLIENT_ID = '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com';
 var DKEY = 'mt_counter_device', OKEY = 'mt_counter_op';
 var deviceToken = null, op = null, staffList = [], pickEmp = null, pin = '', data = null, catIdx = 0, busy = false;
-var mode = 'sold', editToken = null, edata = null, ecat = 0, editing = null, lastAct = 0, EDIT_MIN = 10;
+var mode = 'edit', editToken = null, edata = null, ecat = 0, editing = null, lastAct = 0, EDIT_MIN = 10;
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -339,76 +343,75 @@ function doLogin() {
     if (r.default_pin) openPin('0000');
   }).catch(function (e) { busy = false; $('pinErr').textContent = e.message; pin = ''; drawPin(); });
 }
-function switchUser() { lockEdit(); closeDlg(); mode = 'sold'; toLogin(true); }
+function switchUser() { lockEdit(); closeDlg(); mode = 'edit'; toLogin(true); }
 $('btnCancelSwitch').onclick = function () { if (op) toMain(); };
 
-// ---------- 3. Sold Out ----------
+// ---------- 3. 主畫面 ----------
 function toMain() {
   show('sMain'); $('opName').textContent = op.name; $('pinBanner').classList.toggle('hide', !op.default_pin);
   setMode(mode);
 }
-function setMode(m) {
+function setMode(m, ask) {
   if (m !== 'edit') lockEdit();
   mode = m;
-  $('mSold').classList.toggle('on', m === 'sold'); $('mEdit').classList.toggle('on', m === 'edit'); $('mStock').classList.toggle('on', m === 'stock'); $('mRcpt').classList.toggle('on', m === 'rcpt');
-  $('sideNote').textContent = m === 'sold' ? '標成 Sold Out 後會一直停售，要再點一次才會恢復供應。客人的菜單會在 30 秒內更新。'
-    : '改好按「儲存」馬上生效，客人的菜單 30 秒內更新。離開這裡、切換人員或 ' + EDIT_MIN + ' 分鐘沒操作，要重新輸入密碼。';
-  if (m === 'stock') $('sideNote').textContent = '早上開店前做「開店確認」，進貨或出爐按「＋進貨」，打烊時做「打烊盤點」。白天賣完還是要到 Sold Out 手動標記。';
-  if (m === 'sold') { $('editBar').classList.add('hide'); refresh(); return; }
-  if (m === 'stock') { $('editBar').classList.add('hide'); loadStock(); return; }
+  $('mEdit').classList.toggle('on', m === 'edit'); $('mStock').classList.toggle('on', m === 'stock'); $('mRcpt').classList.toggle('on', m === 'rcpt');
+  $('sideNote').textContent = '今天賣完按「供應中」變成 Sold Out，再按一次恢復。這陣子不賣按「下架」，會移到備用品項。客人的菜單 30 秒內更新。離開這裡、切換人員或 ' + EDIT_MIN + ' 分鐘沒操作，要重新輸入密碼。';
+  if (m === 'stock') { $('sideNote').textContent = '早上開店前做「開店確認」，進貨或出爐按「＋進貨」，打烊時做「打烊盤點」。白天賣完還是要到「菜單」手動標 Sold Out。'; $('editBar').classList.add('hide'); loadStock(); return; }
   if (m === 'rcpt') { $('sideNote').textContent = '買東西回來拍單據：確認品名、規格、數量、金額，選現金或未付款。現金的要照畫面寫的項目和金額記 iCHEF 臨時支出。'; $('editBar').classList.add('hide'); loadReceipts(); return; }
-  if (!editToken) { $('cats').innerHTML = ''; $('catTitle').textContent = '改菜單'; $('rows').innerHTML = '<div class="empty">請輸入密碼進入改菜單。</div>'; $('editBar').classList.add('hide'); openUnlock(); return; }
+  if (!editToken) {
+    $('cats').innerHTML = ''; $('catTitle').textContent = '菜單'; $('editBar').classList.add('hide');
+    $('rows').innerHTML = '<div class="empty">標 Sold Out、上架下架、修改品項，都要先輸入自己的密碼。<br><br><button class="btn" style="min-height:52px;font-size:17px" onclick="openUnlock()">輸入密碼進入菜單</button></div>';
+    if (ask) openUnlock();
+    return;
+  }
   loadEdit();
 }
+// 品項與加選項目的 Sold Out 狀態（誰、幾點標的）；每 30 秒更新，不會延長密碼的 10 分鐘
 function refresh() {
   return api('items').then(function (r) {
     if (r.error) return toast(r.error);
-    data = r; if (mode === 'sold') { drawCats(); drawRows(); }
+    data = r;
+    if (mode === 'edit' && edata && !editing && !busy) { drawECats(); drawERows(); }
   }).catch(function (e) { toast(e.message); });
 }
-function groups() {
-  var g = data.categories.map(function (c) { return { name: c.name_zh, type: '品項', list: c.items }; });
+function soldInfo(id) {
+  var f = null;
+  if (data) data.categories.forEach(function (c) { c.items.forEach(function (x) { if (x.id === id) f = x; }); });
+  return f;
+}
+function optList() {
   var opts = [];
-  data.option_groups.forEach(function (gr) { gr.options.forEach(function (o) { opts.push(Object.assign({ group: gr.name }, o)); }); });
-  g.push({ name: '加選項目', type: '加選項目', list: opts });
-  return g;
+  if (data) data.option_groups.forEach(function (gr) { gr.options.forEach(function (o) { opts.push(Object.assign({ group: gr.name }, o)); }); });
+  return opts;
 }
-function drawCats() {
-  var gs = groups(); if (catIdx >= gs.length) catIdx = 0;
-  $('cats').innerHTML = gs.map(function (g, i) {
-    var n = g.list.filter(function (x) { return x.sold_out; }).length;
-    return '<button class="cat' + (i === catIdx ? ' on' : '') + '" data-i="' + i + '">' + esc(g.name) + (n ? '<span class="cnt">' + n + ' Sold Out</span>' : '') + '</button>';
-  }).join('');
-  [].forEach.call($('cats').children, function (b) { b.onclick = function () { catIdx = +b.getAttribute('data-i'); drawCats(); drawRows(); }; });
+function isSold(x) { var f = soldInfo(x.id); return f ? !!f.sold_out : !!x.sold_out; }
+function soldMeta(x) { var f = soldInfo(x.id) || x; return f.sold_out && f.sold_out_at ? hm(f.sold_out_at) + ' 由 ' + esc(f.sold_out_by_name || '—') + ' 標 Sold Out' : ''; }
+function toggleSold(type, id, sold, b) {
+  if (busy) return;
+  busy = true; b.disabled = true;
+  api('setSoldOut', { type: type, id: id, sold: sold }).then(function (r) {
+    busy = false;
+    if (r.error) { b.disabled = false; return toast(r.error); }
+    toast((r.sold_out ? '已標 Sold Out：' : '已恢復供應：') + r.name);
+    refresh();
+  }).catch(function (e) { busy = false; b.disabled = false; toast(e.message); });
 }
-function drawRows() {
-  var g = groups()[catIdx];
-  $('catTitle').textContent = g.name;
-  if (!g.list.length) { $('rows').innerHTML = '<div class="empty">' + (g.type === '加選項目' ? '目前沒有加選項目。之後新增（例如少冰、加 shot）後會出現在這裡。' : '這個分類沒有品項。') + '</div>'; return; }
-  $('rows').innerHTML = g.list.map(function (x) {
-    var meta = x.sold_out ? hm(x.sold_out_at) + ' 由 ' + esc(x.sold_out_by_name || '—') + ' 標記 Sold Out' : esc(x.prices || x.group || '');
-    return '<div class="row' + (x.sold_out ? ' out' : '') + '"><div class="grow"><div class="nm">' + esc(x.name_zh || x.name) + '</div><div class="meta">' + meta + '</div></div>' +
-      '<button class="tog" data-id="' + x.id + '">' + (x.sold_out ? 'Sold Out・點此恢復' : '供應中') + '</button></div>';
+function drawOptRows() {
+  var opts = optList();
+  $('catTitle').textContent = '加選項目';
+  if (!opts.length) { $('rows').innerHTML = '<div class="empty">目前沒有加選項目。之後新增（例如少冰、加 shot）後會出現在這裡。</div>'; return; }
+  $('rows').innerHTML = opts.map(function (x) {
+    var meta = x.sold_out ? hm(x.sold_out_at) + ' 由 ' + esc(x.sold_out_by_name || '—') + ' 標 Sold Out' : esc(x.group || '');
+    return '<div class="row' + (x.sold_out ? ' out' : '') + '"><div class="grow"><div class="nm">' + esc(x.name) + '</div><div class="meta">' + meta + '</div></div>' +
+      '<button class="tog" data-id="' + x.id + '" data-s="' + (x.sold_out ? 0 : 1) + '">' + (x.sold_out ? 'Sold Out・點此恢復' : '供應中') + '</button></div>';
   }).join('');
-  [].forEach.call($('rows').querySelectorAll('.tog'), function (b) {
-    b.onclick = function () {
-      if (busy) return;
-      var x = g.list.find(function (y) { return y.id === b.getAttribute('data-id'); });
-      busy = true; b.disabled = true;
-      api('setSoldOut', { type: g.type, id: x.id, sold: !x.sold_out }).then(function (r) {
-        busy = false;
-        if (r.error) { b.disabled = false; return toast(r.error); }
-        toast((r.sold_out ? '已標 Sold Out：' : '已恢復供應：') + r.name);
-        refresh();
-      }).catch(function (e) { busy = false; b.disabled = false; toast(e.message); });
-    };
-  });
+  [].forEach.call($('rows').querySelectorAll('.tog'), function (b) { b.onclick = function () { toggleSold('加選項目', b.getAttribute('data-id'), b.getAttribute('data-s') === '1', b); }; });
 }
 
 // ---------- 改菜單 ----------
 function lockEdit() { editToken = null; edata = null; }
 function openUnlock() { $('unWho').textContent = op.name; $('unPin').value = ''; $('unErr').textContent = ''; $('mUnlock').classList.remove('hide'); setTimeout(function () { $('unPin').focus(); }, 50); }
-function cancelUnlock() { $('mUnlock').classList.add('hide'); setMode('sold'); }
+function cancelUnlock() { $('mUnlock').classList.add('hide'); }
 $('unPin').addEventListener('keydown', function (e) { if (e.key === 'Enter') doUnlock(); });
 function doUnlock() {
   var p = $('unPin').value;
@@ -416,33 +419,41 @@ function doUnlock() {
   $('unErr').textContent = '確認中…';
   api('editUnlock', { pin: p }).then(function (r) {
     if (r.error) { $('unErr').textContent = r.error; $('unPin').value = ''; return; }
-    EDIT_MIN = r.minutes || EDIT_MIN; $('mUnlock').classList.add('hide'); loadEdit();
+    EDIT_MIN = r.minutes || EDIT_MIN; $('mUnlock').classList.add('hide'); if (mode !== 'edit') setMode('edit'); else loadEdit();
   }).catch(function (e) { $('unErr').textContent = e.message; });
 }
 function loadEdit() {
-  api('menuFull').then(function (r) {
-    if (r.error) return toast(r.error);
-    edata = r.categories; if (ecat >= edata.length) ecat = 0;
+  Promise.all([api('menuFull'), api('items')]).then(function (rs) {
+    var r = rs[0]; if (r.error) return toast(r.error);
+    if (!rs[1].error) data = rs[1];
+    edata = r.categories; if (ecat > edata.length) ecat = 0;
     $('editBar').classList.remove('hide');
-    $('editBar').innerHTML = '<span>修改者：<strong>' + esc(op.name) + '</strong>（每次修改都會記錄）</span><button class="btn" onclick="setMode(\'sold\')">結束改菜單</button>';
+    $('editBar').innerHTML = '<span>修改者：<strong>' + esc(op.name) + '</strong>（每次修改都會記錄）</span><button class="btn" onclick="lockEdit();setMode(\'edit\')">鎖定</button>';
     drawECats(); drawERows();
   }).catch(function (e) { toast(e.message); });
 }
 function drawECats() {
   $('cats').innerHTML = edata.map(function (c, i) {
     var on = c.items.filter(function (x) { return x.visible; }).length, bk = c.items.length - on;
-    return '<button class="cat' + (i === ecat ? ' on' : '') + '" data-i="' + i + '">' + esc(c.name_zh) + '<span class="cnt">' + on + (bk ? '・備用 ' + bk : '') + '</span></button>';
-  }).join('');
+    var so = c.items.filter(function (x) { return x.visible && isSold(x); }).length;
+    return '<button class="cat' + (i === ecat ? ' on' : '') + '" data-i="' + i + '">' + esc(c.name_zh) + '<span class="cnt">' + on + (bk ? '・備用 ' + bk : '') + (so ? '・' + so + ' Sold Out' : '') + '</span></button>';
+  }).join('') + (function () {
+    var so = optList().filter(function (o) { return o.sold_out; }).length;
+    return '<button class="cat' + (ecat === edata.length ? ' on' : '') + '" data-i="' + edata.length + '">加選項目' + (so ? '<span class="cnt">' + so + ' Sold Out</span>' : '') + '</button>';
+  })();
   [].forEach.call($('cats').children, function (b) { b.onclick = function () { ecat = +b.getAttribute('data-i'); drawECats(); drawERows(); }; });
 }
 function vtext(vs) { return vs.filter(function (v) { return v.visible; }).map(function (v) { return esc(v.name) + ' $' + v.price; }).join('・'); }
 function eRow(x) {
-  return '<div class="row' + (x.visible ? '' : ' hid') + '" data-sid="' + x.id + '"><div class="hdl" title="按住拖拉調整順序">≡</div><div class="grow"><div class="nm">' + esc(x.name_zh) + (x.sold_out ? '<span class="tag">Sold Out</span>' : '') +
-    '</div><div class="meta">' + esc(x.name_en || '') + (x.desc_zh ? '　' + esc(x.desc_zh) : '') + '</div><div class="meta">' + vtext(x.variants) + '</div></div>' +
+  var so = x.visible && isSold(x), meta = so ? soldMeta(x) : '';
+  return '<div class="row' + (x.visible ? '' : ' hid') + (so ? ' out' : '') + '" data-sid="' + x.id + '"><div class="hdl" title="按住拖拉調整順序">≡</div><div class="grow"><div class="nm">' + esc(x.name_zh) +
+    '</div><div class="meta">' + esc(x.name_en || '') + (x.desc_zh ? '　' + esc(x.desc_zh) : '') + '</div><div class="meta">' + vtext(x.variants) + (meta ? '・' + meta : '') + '</div></div>' +
+    (x.visible ? '<button class="tog sm" data-id="' + x.id + '" data-s="' + (so ? 0 : 1) + '">' + (so ? 'Sold Out・點此恢復' : '供應中') + '</button>' : '') +
     (x.visible ? '<button class="edbtn visbtn downbtn" data-id="' + x.id + '" data-v="0">下架</button>' : '<button class="edbtn visbtn upbtn" data-id="' + x.id + '" data-v="1">上架</button>') +
     '<button class="edbtn" data-id="' + x.id + '">修改</button></div>';
 }
 function drawERows() {
+  if (ecat === edata.length) return drawOptRows();
   var c = edata[ecat];
   var on = c.items.filter(function (x) { return x.visible; }), bk = c.items.filter(function (x) { return !x.visible; });
   $('catTitle').textContent = c.name_zh;
@@ -453,6 +464,7 @@ function drawERows() {
   [].forEach.call($('rows').querySelectorAll('.edbtn'), function (b) {
     b.onclick = b.classList.contains('visbtn') ? function () { quickVis(b.getAttribute('data-id'), b.getAttribute('data-v') === '1', b); } : function () { editItem(b.getAttribute('data-id')); };
   });
+  [].forEach.call($('rows').querySelectorAll('.tog'), function (b) { b.onclick = function () { toggleSold('品項', b.getAttribute('data-id'), b.getAttribute('data-s') === '1', b); }; });
   [].forEach.call($('rows').querySelectorAll('.sl'), function (l) { makeSortable(l, saveEOrder); });
 }
 function saveEOrder() {
@@ -492,7 +504,7 @@ function makeSortable(list, onDone) {
       if (busy) return;
       e.preventDefault();
       var row = h.closest('[data-sid]'), before = sortIds(list).join(), sp = scrollParent(list), y = e.clientY, timer;
-      row.classList.add('dragging');
+      row.classList.add('dragging'); busy = true;
       function place() {
         var sibs = [].filter.call(list.children, function (r) { return r !== row && r.hasAttribute('data-sid'); }), t = null;
         for (var k = 0; k < sibs.length; k++) { var rc = sibs[k].getBoundingClientRect(); if (y < rc.top + rc.height / 2) { t = sibs[k]; break; } }
@@ -507,7 +519,7 @@ function makeSortable(list, onDone) {
       function up() {
         clearInterval(timer);
         document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
-        row.classList.remove('dragging');
+        row.classList.remove('dragging'); busy = false;
         if (sortIds(list).join() !== before) onDone();
       }
       timer = setInterval(edge, 30);
@@ -943,7 +955,7 @@ deviceToken = read(DKEY); op = read(OKEY);
 if (!deviceToken) toApprove(); else if (!op) toLogin(); else toMain();
 setInterval(function () {
   if (document.hidden || !op || busy || $('sMain').classList.contains('hide')) return;
-  if (mode === 'sold') refresh();
+  if (mode === 'edit' && editToken) refresh();
   else if (mode === 'stock' && sview === 'list' && !sdlg) loadStock();
 }, 30000);
 // 改菜單：10 分鐘沒操作就退出
