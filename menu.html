@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：menu.html（菜單管理）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-15-04  負責人 12/15「可以寫」日文、韓文菜單：修改品項、修改分類、店內規則上方有「中文／EN／日本語／한국어」小分頁，
+                       看得到、也可以改各語言；日韓顯示狀態（自動翻譯／手動／需要更新／還沒翻譯）。存檔後後端自動翻譯（英文空白也會補）。後端 admin 2026-12-15-02。
  2026-12-15-03  05:50  客人菜單中英文切換：分類多「英文警語」、店內設定多「店內規則（英文）」。
  2026-12-15-02  04:20  品項、分類分頁：左邊「≡」把手用滑鼠或手指拖拉調整順序（放開自動儲存，後端 menuReorderItems／menuReorderCategories）；
                        上架中的品項旁有「下架」、備用品項旁有「上架」，按一下就移動。分類頁的排序數字欄改成拖拉。修改紀錄會顯示「調整順序」前後的順序。
@@ -71,6 +73,12 @@
   .box h2 { margin:0 0 14px; font-size:18px; }
   .acts { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
   .e { color:var(--out); font-size:13px; min-height:18px; }
+  .ltabs { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 10px; }
+  .ltabs button { padding:6px 14px; border-radius:999px; border:1px solid var(--line, #ccc); background:#fff; font-size:14px; cursor:pointer; font-family:inherit; }
+  .ltabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .lp.hide { display:none; }
+  .trst { font-size:12px; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--muted); margin-left:6px; font-weight:400; }
+  .trst.stale, .trst.none { background:#FBE7CF; color:#5E3A0C; }
   #login { max-width:420px; margin:80px auto; text-align:center; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 18px; border-radius:10px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:30; }
   #toast.show { opacity:1; }
@@ -109,7 +117,7 @@
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
 var GOOGLE_CLIENT_ID = '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com';
 var SKEY = 'mt_sched_session';
-var sess = null, D = null, SD = null, sdDays = null, tab = 'items', editing = null;
+var sess = null, D = null, SD = null, sdDays = null, tab = 'items', editing = null, ilang = 'zh';
 var TABS = [['items', '品項'], ['cats', '分類'], ['settings', '店內設定'], ['pins', '員工櫃檯密碼'], ['devices', '櫃檯裝置'], ['edits', '修改紀錄'], ['log', 'Sold Out 紀錄'], ['stock', '甜點盤點']];
 
 function $(id) { return document.getElementById(id); }
@@ -269,8 +277,13 @@ function vCats() {
 function setting(k) { var s = D.settings.find(function (x) { return x.key === k; }); return s ? s.value : ''; }
 function vSettings() {
   return '<div class="card"><h3>店內設定（顯示在客人菜單上）</h3>' +
-    '<label class="f">店內規則（一行一條）<textarea class="i" id="sRules">' + esc(setting('rules')) + '</textarea></label>' +
-    '<label class="f">店內規則（英文，客人菜單切到 EN 時顯示，一行一條）<textarea class="i" id="sRulesEn">' + esc(setting('rules_en')) + '</textarea></label>' +
+    langTabs() +
+    lpBox('zh', '<label class="f">店內規則（一行一條）<textarea class="i" id="sRules">' + esc(setting('rules')) + '</textarea></label>') +
+    lpBox('en', '<label class="f">店內規則（英文，一行一條）<textarea class="i" id="sRulesEn">' + esc(setting('rules_en')) + '</textarea></label>' + ENNOTE) +
+    ['ja', 'ko'].map(function (l) {
+      return lpBox(l, '<label class="f"><span>店內規則（' + (l === 'ja' ? '日文' : '韓文') + '，一行一條）' + trBadge(D.tr_settings, l, 'rules') + '</span>' +
+        '<textarea class="i" id="sRules' + l + '" lang="' + l + '">' + esc(trVal(D.tr_settings, l, 'rules')) + '</textarea></label>' + TRNOTE);
+    }).join('') +
     '<div class="grid2"><label class="f">Wi-Fi 名稱<input class="i" id="sWifi" value="' + esc(setting('wifi_name')) + '"></label>' +
     '<label class="f">Wi-Fi 密碼<input class="i" id="sWifiPw" value="' + esc(setting('wifi_password')) + '"></label></div>' +
     '<div class="acts"><button class="btn p" onclick="saveSettings()">儲存</button></div></div>';
@@ -383,16 +396,47 @@ function openM(html) { $('mbox').innerHTML = html; $('modal').classList.remove('
 function closeM() { $('modal').classList.add('hide'); editing = null; }
 function findItem(id) { var r = null; D.categories.forEach(function (c) { c.items.forEach(function (i) { if (i.id === id) r = i; }); }); return r; }
 
+// ---------- 修改頁面的語言小分頁（中文／EN／日本語／한국어） ----------
+var TRL = [['zh', '中文'], ['en', 'EN'], ['ja', '日本語'], ['ko', '한국어']];
+function trVal(tr, l, f) { var t = tr && tr[l] && tr[l][f]; return t ? t.text || '' : ''; }
+function trBadge(tr, l, f) {
+  var t = tr && tr[l] && tr[l][f];
+  if (!t || !t.text) return '<span class="trst none">還沒翻譯</span>';
+  if (t.stale) return '<span class="trst stale">需要更新</span>';
+  return '<span class="trst">' + (t.manual ? '手動' : '自動翻譯') + '</span>';
+}
+function langTabs() {
+  return '<div class="ltabs">' + TRL.map(function (x) { return '<button type="button" data-tl="' + x[0] + '"' + (x[0] === ilang ? ' class="on"' : '') + ' onclick="setILang(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>';
+}
+function setILang(l) {
+  ilang = l;
+  [].forEach.call(document.querySelectorAll('[data-tl]'), function (b) { b.classList.toggle('on', b.getAttribute('data-tl') === l); });
+  [].forEach.call(document.querySelectorAll('.lp'), function (d) { d.classList.toggle('hide', d.getAttribute('data-lp') !== l); });
+}
+function lpBox(l, inner) { return '<div class="lp' + (l === ilang ? '' : ' hide') + '" data-lp="' + l + '">' + inner + '</div>'; }
+var TRNOTE = '<p class="muted" style="margin:0 0 8px">日文、韓文在存檔後自動翻譯；中文改了會重新翻譯。在這裡改過的會標「手動」，中文沒改就不會被自動翻譯蓋掉。</p>';
+var ENNOTE = '<p class="muted" style="margin:0 0 8px">英文空白的話，存檔後會自動翻譯。</p>';
+// 兩個欄位（名稱＋說明／警語）的日韓輸入框
+function trPair(tr, vals, l, ids, labels, fields) {   // vals：還沒存的輸入（重畫時保留）
+  var lang = l === 'ja' ? '日文' : '韓文';
+  return lpBox(l, '<div class="grid2">' + [0, 1].map(function (k) {
+    return '<label class="f"><span>' + lang + labels[k] + trBadge(tr, l, fields[k]) + '</span><input class="i" id="' + ids[k] + '" lang="' + l + '" value="' + esc(vals ? vals[l][fields[k]] : trVal(tr, l, fields[k])) + '"></label>';
+  }).join('') + '</div>' + TRNOTE);
+}
+
 function editItem(id, catId) {
   var i = id ? JSON.parse(JSON.stringify(findItem(id))) : { id: null, category_id: catId, name_zh: '', name_en: '', desc_zh: '', desc_en: '', sort_order: '', visible: true, variants: [{ name: '單一', price: '', is_retail: false, visible: true }] };
-  editing = i; drawItem();
+  editing = i; ilang = 'zh'; drawItem();
 }
 function drawItem() {
   var i = editing;
   openM('<h2>' + (i.id ? '修改品項' : '新增品項') + '</h2>' +
-    '<div class="grid2"><label class="f">中文名稱<input class="i" id="iZh" value="' + esc(i.name_zh) + '"></label><label class="f">英文名稱<input class="i" id="iEn" value="' + esc(i.name_en || '') + '"></label>' +
-    '<label class="f">中文說明（風味、成分）<input class="i" id="iDZh" value="' + esc(i.desc_zh || '') + '"></label><label class="f">英文說明<input class="i" id="iDEn" value="' + esc(i.desc_en || '') + '"></label>' +
-    '<label class="f">分類<select class="i" id="iCat">' + D.categories.map(function (c) { return '<option value="' + c.id + '"' + (c.id === i.category_id ? ' selected' : '') + '>' + esc(c.name_zh) + '</option>'; }).join('') + '</select></label>' +
+    langTabs() +
+    lpBox('zh', '<div class="grid2"><label class="f">中文名稱<input class="i" id="iZh" value="' + esc(i.name_zh) + '"></label><label class="f">中文說明（風味、成分）<input class="i" id="iDZh" value="' + esc(i.desc_zh || '') + '"></label></div>') +
+    lpBox('en', '<div class="grid2"><label class="f">英文名稱<input class="i" id="iEn" value="' + esc(i.name_en || '') + '"></label><label class="f">英文說明<input class="i" id="iDEn" value="' + esc(i.desc_en || '') + '"></label></div>' + ENNOTE) +
+    trPair(i.tr, i.trNew, 'ja', ['iJaN', 'iJaD'], ['名稱', '說明'], ['name', 'desc']) +
+    trPair(i.tr, i.trNew, 'ko', ['iKoN', 'iKoD'], ['名稱', '說明'], ['name', 'desc']) +
+    '<div class="grid2"><label class="f">分類<select class="i" id="iCat">' + D.categories.map(function (c) { return '<option value="' + c.id + '"' + (c.id === i.category_id ? ' selected' : '') + '>' + esc(c.name_zh) + '</option>'; }).join('') + '</select></label>' +
     '<label class="f">排序（數字小的在前，空白＝排最後）<input class="i" id="iSort" inputmode="numeric" value="' + esc(i.sort_order) + '"></label></div>' +
     '<label class="f" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="iVis"' + (i.visible ? ' checked' : '') + '> 顯示在菜單上</label>' +
     '<div class="muted" style="margin:8px 0 6px">規格與價格（例如 熱、冰、單一；豆子或濾掛請勾「零售」）</div>' +
@@ -409,6 +453,7 @@ function drawItem() {
 function readItem() {
   var i = editing;
   i.name_zh = $('iZh').value; i.name_en = $('iEn').value; i.desc_zh = $('iDZh').value; i.desc_en = $('iDEn').value;
+  i.trNew = { ja: { name: $('iJaN').value.trim(), desc: $('iJaD').value.trim() }, ko: { name: $('iKoN').value.trim(), desc: $('iKoD').value.trim() } };
   i.category_id = $('iCat').value; i.sort_order = $('iSort').value.trim(); i.visible = $('iVis').checked;
   [].forEach.call($('mbox').querySelectorAll('[data-k]'), function (el) {
     var v = i.variants[+el.getAttribute('data-k')], f = el.getAttribute('data-f');
@@ -427,7 +472,7 @@ function saveItem() {
   }
   var payload = { id: i.id, category_id: i.category_id, name_zh: i.name_zh, name_en: i.name_en, desc_zh: i.desc_zh, desc_en: i.desc_en,
     sort_order: i.sort_order === '' ? null : +i.sort_order, visible: i.visible,
-    variants: i.variants.map(function (v) { return { id: v.id || null, name: v.name, price: +v.price, is_retail: !!v.is_retail, visible: !!v.visible }; }) };
+    variants: i.variants.map(function (v) { return { id: v.id || null, name: v.name, price: +v.price, is_retail: !!v.is_retail, visible: !!v.visible }; }), tr: i.trNew };
   $('iErr').textContent = '儲存中…';
   api('menuSaveItem', { item: payload }).then(function (r) {
     if (r.error) { $('iErr').textContent = r.error; return; }
@@ -437,10 +482,14 @@ function saveItem() {
 
 function editCat(id) {
   var c = id ? D.categories.find(function (x) { return x.id === id; }) : { id: null, name_zh: '', name_en: '', notice: '', sort_order: '', visible: true };
-  openM('<h2>' + (id ? '修改分類' : '新增分類') + '</h2>' +
-    '<div class="grid2"><label class="f">中文名稱<input class="i" id="cZh" value="' + esc(c.name_zh) + '"></label><label class="f">英文名稱<input class="i" id="cEn" value="' + esc(c.name_en || '') + '"></label></div>' +
-    '<label class="f">警語／說明（顯示在分類下方，空白就不顯示）<input class="i" id="cNo" value="' + esc(c.notice || '') + '"></label>' +
-    '<label class="f">英文警語／說明（客人菜單切到 EN 時顯示）<input class="i" id="cNoEn" value="' + esc(c.notice_en || '') + '"></label>' +
+  ilang = 'zh';
+  openM('<h2>' + (id ? '修改分類' : '新增分類') + '</h2>' + langTabs() +
+    lpBox('zh', '<label class="f">中文名稱<input class="i" id="cZh" value="' + esc(c.name_zh) + '"></label>' +
+      '<label class="f">警語／說明（顯示在分類下方，空白就不顯示）<input class="i" id="cNo" value="' + esc(c.notice || '') + '"></label>') +
+    lpBox('en', '<label class="f">英文名稱<input class="i" id="cEn" value="' + esc(c.name_en || '') + '"></label>' +
+      '<label class="f">英文警語／說明<input class="i" id="cNoEn" value="' + esc(c.notice_en || '') + '"></label>' + ENNOTE) +
+    trPair(c.tr, null, 'ja', ['cJaN', 'cJaNo'], ['名稱', '警語／說明'], ['name', 'notice']) +
+    trPair(c.tr, null, 'ko', ['cKoN', 'cKoNo'], ['名稱', '警語／說明'], ['name', 'notice']) +
     '<div class="grid2"><label class="f">排序（數字小的在前）<input class="i" id="cSort" inputmode="numeric" value="' + esc(c.sort_order) + '"></label>' +
     '<label class="f" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);margin-top:22px"><input type="checkbox" id="cVis"' + (c.visible ? ' checked' : '') + '> 顯示在菜單上</label></div>' +
     '<div id="cErr" class="e"></div>' +
@@ -450,7 +499,8 @@ function saveCat(id) {
   var s = $('cSort').value.trim();
   if (!$('cZh').value.trim()) { $('cErr').textContent = '請填中文名稱'; return; }
   if (s && !/^\d+$/.test(s)) { $('cErr').textContent = '排序要是數字'; return; }
-  var p = { id: id, name_zh: $('cZh').value, name_en: $('cEn').value, notice: $('cNo').value, notice_en: $('cNoEn').value, sort_order: s === '' ? null : +s, visible: $('cVis').checked };
+  var p = { id: id, name_zh: $('cZh').value, name_en: $('cEn').value, notice: $('cNo').value, notice_en: $('cNoEn').value, sort_order: s === '' ? null : +s, visible: $('cVis').checked,
+    tr: { ja: { name: $('cJaN').value.trim(), notice: $('cJaNo').value.trim() }, ko: { name: $('cKoN').value.trim(), notice: $('cKoNo').value.trim() } } };
   api('menuSaveCategory', { category: p }).then(function (r) {
     if (r.error) { $('cErr').textContent = r.error; return; }
     closeM(); toast('分類已儲存'); load();
@@ -458,7 +508,8 @@ function saveCat(id) {
 }
 
 function saveSettings() {
-  var p = { rules: $('sRules').value.trim(), rules_en: $('sRulesEn').value.trim(), wifi_name: $('sWifi').value.trim(), wifi_password: $('sWifiPw').value.trim() };
+  var p = { rules: $('sRules').value.trim(), rules_en: $('sRulesEn').value.trim(), wifi_name: $('sWifi').value.trim(), wifi_password: $('sWifiPw').value.trim(),
+    tr: { ja: { rules: $('sRulesja').value.trim() }, ko: { rules: $('sRulesko').value.trim() } } };
   api('menuSaveSettings', { settings: p }).then(function (r) {
     if (r.error) return toast(r.error);
     toast('店內設定已儲存'); load();

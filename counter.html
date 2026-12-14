@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-15-05  負責人 12/15「可以寫」日文、韓文菜單：修改品項上方有「中文／EN／日本語／한국어」小分頁，看得到、也可以改各語言的品名和說明；
+                       日韓顯示狀態（自動翻譯／手動／需要更新／還沒翻譯）。存檔後後端自動翻譯（英文空白也會補）。後端 counter 2026-12-15-04。
  2026-12-15-04  05:10  負責人 12/15 決定：整台櫃檯閒置 10 分鐘就鎖住，回到選名字＋輸入密碼；輸入一次後「菜單」不用再輸入第二次密碼。
                        員工通行證改成 10 分鐘（每次操作延長，30 秒自動更新不會延長）。後端 counter 2026-12-15-03。
  2026-12-15-03  04:50  負責人 12/15 決定：「Sold Out」和「改菜單」合併成「菜單」分頁，進入時輸入密碼（10 分鐘沒操作要重新輸入）。
@@ -113,6 +115,13 @@
   .vrow input[type=checkbox], .chk input { width:22px; height:22px; }
   .chk { flex-direction:row !important; align-items:center; gap:10px; color:var(--ink) !important; font-size:16px !important; }
   .btn.del { color:var(--out); border-color:#E1B7A7; }
+  .ltabs { display:flex; gap:6px; flex-wrap:wrap; }
+  .ltabs button { min-height:40px; padding:0 16px; border-radius:999px; border:1px solid #B9B1A6; background:#fff; font-size:15px; }
+  .ltabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .lp.hide { display:none; }
+  .trst { font-size:12px; padding:2px 8px; border-radius:999px; background:#EFEAE3; color:var(--muted); margin-left:6px; font-weight:400; }
+  .trst.stale, .trst.none { background:#FBE7CF; color:#5E3A0C; }
+  .trnote { font-size:13px; color:var(--muted); }
   .editbar { padding:10px 16px; border-radius:10px; background:#E4EFE8; color:var(--ok); display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:12px 20px; border-radius:12px; font-size:15px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:30; }
   #toast.show { opacity:1; }
@@ -242,14 +251,14 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-15-04</div>
+<div class="ver">櫃檯版本 2026-12-15-05</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
 var GOOGLE_CLIENT_ID = '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com';
 var DKEY = 'mt_counter_device', OKEY = 'mt_counter_op';
 var deviceToken = null, op = null, staffList = [], pickEmp = null, pin = '', data = null, catIdx = 0, busy = false;
-var mode = 'edit', edata = null, ecat = 0, editing = null, lastAct = Date.now(), IDLE_MIN = 10;
+var mode = 'edit', edata = null, ecat = 0, editing = null, ilang = 'zh', lastAct = Date.now(), IDLE_MIN = 10;
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -451,9 +460,11 @@ function saveEOrder() {
   }).catch(function (e) { busy = false; toast(e.message); loadEdit(); });
 }
 function itemPayload(i) {
-  return { id: i.id, category_id: i.category_id, name_zh: i.name_zh, name_en: i.name_en, desc_zh: i.desc_zh, desc_en: i.desc_en,
+  var p = { id: i.id, category_id: i.category_id, name_zh: i.name_zh, name_en: i.name_en, desc_zh: i.desc_zh, desc_en: i.desc_en,
     sort_order: i.sort_order === '' || i.sort_order == null ? null : +i.sort_order, visible: i.visible,
     variants: i.variants.map(function (v) { return { id: v.id || null, name: v.name, price: +v.price, is_retail: !!v.is_retail, visible: !!v.visible }; }) };
+  if (i.trEdit) p.tr = i.trEdit;   // 修改頁面的日文、韓文（和原本一樣的後端不會動）
+  return p;
 }
 function quickVis(id, vis, b) {
   if (busy) return;
@@ -504,14 +515,36 @@ function makeSortable(list, onDone) {
 function findE(id) { var r = null; edata.forEach(function (c) { c.items.forEach(function (i) { if (i.id === id) r = i; }); }); return r; }
 function editItem(id) {
   editing = id ? JSON.parse(JSON.stringify(findE(id))) : { id: null, category_id: edata[ecat].id, name_zh: '', name_en: '', desc_zh: '', desc_en: '', sort_order: '', visible: true, variants: [{ name: '單一', price: '', is_retail: false, visible: true }] };
-  drawItem();
+  ilang = 'zh'; drawItem();
 }
+// ---------- 修改頁面的語言小分頁（中文／EN／日本語／한국어） ----------
+var TRL = [['zh', '中文'], ['en', 'EN'], ['ja', '日本語'], ['ko', '한국어']];
+function trVal(i, l, f) { if (i.trEdit) return i.trEdit[l][f] || ''; var t = i.tr && i.tr[l] && i.tr[l][f]; return t ? t.text || '' : ''; }
+function trBadge(i, l, f) {
+  var t = i.tr && i.tr[l] && i.tr[l][f];
+  if (!t || !t.text) return '<span class="trst none">還沒翻譯</span>';
+  if (t.stale) return '<span class="trst stale">需要更新</span>';
+  return '<span class="trst">' + (t.manual ? '手動' : '自動翻譯') + '</span>';
+}
+function langTabs() {
+  return '<div class="ltabs">' + TRL.map(function (x) { return '<button type="button" data-tl="' + x[0] + '"' + (x[0] === ilang ? ' class="on"' : '') + ' onclick="setILang(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>';
+}
+function setILang(l) {
+  ilang = l;
+  [].forEach.call(document.querySelectorAll('[data-tl]'), function (b) { b.classList.toggle('on', b.getAttribute('data-tl') === l); });
+  [].forEach.call(document.querySelectorAll('.lp'), function (d) { d.classList.toggle('hide', d.getAttribute('data-lp') !== l); });
+}
+function lpBox(l, inner) { return '<div class="lp' + (l === ilang ? '' : ' hide') + '" data-lp="' + l + '">' + inner + '</div>'; }
+var TRNOTE = '<div class="trnote">日文、韓文在存檔後自動翻譯；中文改了會重新翻譯。在這裡改過的會標「手動」，中文沒改就不會被自動翻譯蓋掉。</div>';
 function drawItem() {
   var i = editing;
   $('itemBox').innerHTML = '<h3>' + (i.id ? '修改品項' : '新增品項') + '</h3>' +
-    '<div class="g2"><label>中文名稱<input id="iZh" value="' + esc(i.name_zh) + '"></label><label>英文名稱<input id="iEn" value="' + esc(i.name_en || '') + '"></label>' +
-    '<label>中文說明（風味、成分）<input id="iDZh" value="' + esc(i.desc_zh || '') + '"></label><label>英文說明<input id="iDEn" value="' + esc(i.desc_en || '') + '"></label>' +
-    '<label>分類<select id="iCat">' + edata.map(function (c) { return '<option value="' + c.id + '"' + (c.id === i.category_id ? ' selected' : '') + '>' + esc(c.name_zh) + '</option>'; }).join('') + '</select></label>' +
+    langTabs() +
+    lpBox('zh', '<div class="g2"><label>中文名稱<input id="iZh" value="' + esc(i.name_zh) + '"></label><label>中文說明（風味、成分）<input id="iDZh" value="' + esc(i.desc_zh || '') + '"></label></div>') +
+    lpBox('en', '<div class="g2"><label>英文名稱<input id="iEn" value="' + esc(i.name_en || '') + '"></label><label>英文說明<input id="iDEn" value="' + esc(i.desc_en || '') + '"></label></div><div class="trnote">英文空白的話，存檔後會自動翻譯。</div>') +
+    lpBox('ja', '<div class="g2"><label><span>日文名稱' + trBadge(i, 'ja', 'name') + '</span><input id="iJaN" lang="ja" value="' + esc(trVal(i, 'ja', 'name')) + '"></label><label><span>日文說明' + trBadge(i, 'ja', 'desc') + '</span><input id="iJaD" lang="ja" value="' + esc(trVal(i, 'ja', 'desc')) + '"></label></div>' + TRNOTE) +
+    lpBox('ko', '<div class="g2"><label><span>韓文名稱' + trBadge(i, 'ko', 'name') + '</span><input id="iKoN" lang="ko" value="' + esc(trVal(i, 'ko', 'name')) + '"></label><label><span>韓文說明' + trBadge(i, 'ko', 'desc') + '</span><input id="iKoD" lang="ko" value="' + esc(trVal(i, 'ko', 'desc')) + '"></label></div>' + TRNOTE) +
+    '<div class="g2"><label>分類<select id="iCat">' + edata.map(function (c) { return '<option value="' + c.id + '"' + (c.id === i.category_id ? ' selected' : '') + '>' + esc(c.name_zh) + '</option>'; }).join('') + '</select></label>' +
     '<label>排序（數字小的在前，空白＝排最後）<input id="iSort" inputmode="numeric" value="' + esc(i.sort_order == null ? '' : i.sort_order) + '"></label></div>' +
     '<label class="chk"><input type="checkbox" id="iVis"' + (i.visible ? ' checked' : '') + '> 上架（顯示在菜單上）</label>' +
     '<div style="font-size:14px;color:var(--muted)">規格與價格（例如 熱、冰、單一；豆子或濾掛請勾「零售」）</div>' +
@@ -531,6 +564,7 @@ function closeItem() { $('mItem').classList.add('hide'); editing = null; }
 function readItem() {
   var i = editing;
   i.name_zh = $('iZh').value; i.name_en = $('iEn').value; i.desc_zh = $('iDZh').value; i.desc_en = $('iDEn').value;
+  i.trEdit = { ja: { name: $('iJaN').value.trim(), desc: $('iJaD').value.trim() }, ko: { name: $('iKoN').value.trim(), desc: $('iKoD').value.trim() } };
   i.category_id = $('iCat').value; i.sort_order = $('iSort').value.trim(); i.visible = $('iVis').checked;
   [].forEach.call($('itemBox').querySelectorAll('[data-k]'), function (el) {
     var v = i.variants[+el.getAttribute('data-k')]; v[el.getAttribute('data-f')] = el.type === 'checkbox' ? el.checked : el.value.trim();
