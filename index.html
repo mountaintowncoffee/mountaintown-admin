@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-14-01  23:25  薪資草稿分頁加「日營業額獎金（每天）」：看每天營業額、級距，有人儲值的那天輸入儲值金額，從營業額扣掉後自動重算（2027-01 起；雲端小程式 admin 2026-12-14-01）
  2026-12-12-02  13:50  薪資：核准、發布、退回修改、重新發布、結案、手動項目、PDF 明細和讀取整月草稿，所有月份改走 Supabase（雲端小程式 admin 2026-12-12-02）；2026 年月份的「產生草稿」「重新計算此人」仍走 Apps Script
  2026-12-12-01  04:00  帳務分頁上傳區可放台新收單後台的「收據/發票金額」和「日對帳單明細」：預覽後寫入台新手續費、刷卡機費用（照發票）和撥款轉帳（後端 acct-api 2026-12-12-04 的 taishin_import）；其他台新報表會提示不用上傳
  2026-12-08-01  12:10  加班審核：班表欄顯示代班時間（已核准的代班視為班表）；說明文字改成沒有 10 分鐘門檻
@@ -372,6 +373,19 @@
           <thead><tr><th>員工</th><th>身分</th><th>應發明細</th><th class="num">應發合計</th><th>扣除明細</th><th class="num">扣除合計</th><th class="num">實領</th><th>狀態</th><th>提醒</th><th></th></tr></thead>
           <tbody id="prBody"><tr><td colspan="10" class="muted">載入中…</td></tr></tbody>
           <tfoot id="prFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+
+    <div class="card hidden" id="bdCard">
+      <h3 style="margin:0 0 6px">日營業額獎金（每天）</h3>
+      <p class="muted" style="margin:0 0 8px">關帳單看不出儲值。有人儲值的那天，在「儲值扣除」填當天儲值的金額（看銷售明細），按「存」之後會從營業額扣掉、重新計算那天的獎金；填 0 是取消。薪資核准後就不能再改。</p>
+      <div id="bdError" class="error hidden"></div>
+      <div id="bdMsg" class="success hidden"></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>日期</th><th>狀態</th><th class="num">關帳營業淨額</th><th>儲值扣除</th><th class="num">計算用營業額</th><th class="num">門檻</th><th class="num">級距</th><th class="num">每小時</th></tr></thead>
+          <tbody id="bdBody"></tbody>
         </table>
       </div>
     </div>
@@ -1344,12 +1358,59 @@
   var prData = null;
   var prSelected = null;
 
+  // 日營業額獎金（每天）：儲值扣除（2027-01 起，admin bonusDays／bonusAdjustSet）
+  function loadBonusDays() {
+    var m = $('prMonth').value, card = $('bdCard');
+    if (m < '2027-01') { hide(card); return; }
+    show(card); hide($('bdError'));
+    var tbody = $('bdBody');
+    tbody.innerHTML = '<tr><td colspan="8" class="muted">載入中…</td></tr>';
+    newPayroll('bonusDays', { month: m }).then(function (res) {
+      if (!res.ok) throw new Error(res.error);
+      tbody.innerHTML = '';
+      if (!res.days.length) { tbody.innerHTML = '<tr><td colspan="8" class="muted">這個月還沒有資料</td></tr>'; return; }
+      res.days.forEach(function (d) {
+        var tr = document.createElement('tr');
+        function td(text, cls) { var c = document.createElement('td'); c.textContent = text; if (cls) c.className = cls; tr.appendChild(c); return c; }
+        td(d.date.slice(5).replace('-', '/') + (d.holiday ? '（假日）' : ''));
+        var st = td(d.status || '—');
+        if (d.pending) st.title = d.pending;
+        td(money(d.gross_sales), 'num');
+        var c = document.createElement('td');
+        var inp = document.createElement('input');
+        inp.type = 'number'; inp.min = '0'; inp.step = '1'; inp.style.width = '90px';
+        inp.value = d.stored_value || ''; inp.placeholder = '0';
+        var btn = document.createElement('button');
+        btn.className = 'secondary'; btn.textContent = '存'; btn.style.marginLeft = '6px';
+        if (res.locked) { inp.disabled = true; btn.disabled = true; }
+        btn.onclick = function () {
+          var v = inp.value === '' ? 0 : Number(inp.value);
+          if (!(Number.isInteger(v) && v >= 0)) { showErr('bdError', '金額請填 0 以上的整數'); return; }
+          btn.disabled = true; hide($('bdError')); hide($('bdMsg'));
+          newPayroll('bonusAdjustSet', { date: d.date, amount: v }).then(function (r) {
+            if (!r.ok) { showErr('bdError', r.error || '儲存失敗'); btn.disabled = false; return; }
+            return loadBonusDays().then(function () {
+              var msg = $('bdMsg'); msg.textContent = d.date.slice(5).replace('-', '/') + (v ? ' 儲值扣除 ' + money(v) + ' 已存，獎金已重算。' : ' 已取消儲值扣除，獎金已重算。') + '薪資草稿要按「重新產生草稿」才會更新。'; show(msg);
+            });
+          }).catch(function (e) { showErr('bdError', '連線失敗：' + e.message); btn.disabled = false; });
+        };
+        c.appendChild(inp); c.appendChild(btn); tr.appendChild(c);
+        td(money(d.revenue), 'num');
+        td(money(d.threshold), 'num');
+        td(d.status === '已算好' ? (d.level ? '第 ' + d.level + ' 級' : '未達') : '—', 'num');
+        td(d.status === '已算好' && d.level ? String(d.per_hour) : '—', 'num');
+        tbody.appendChild(tr);
+      });
+    }).catch(function (e) { if (e.message !== 'unauthorized') { tbody.innerHTML = ''; showErr('bdError', '載入失敗：' + e.message); } });
+  }
+
   function loadPayroll(keepSelection) {
     var tbody = $('prBody');
     ['prError', 'prNotice'].forEach(function (id) { hide($(id)); });
     if (!keepSelection) { hide($('prMsg')); prSelected = null; hide($('slipCard')); }
     tbody.innerHTML = '<tr><td colspan="10" class="muted">載入中…</td></tr>';
     $('prFoot').innerHTML = '';
+    if (!keepSelection) loadBonusDays();
     return newPayroll('payrollGet', { month: $('prMonth').value })
       .then(function (res) {
         if (!res.ok) throw new Error(res.error);
@@ -2215,6 +2276,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-12-02</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-14-01</div>
 </body>
 </html>
