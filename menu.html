@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：menu.html（菜單管理）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-15-03  05:50  客人菜單中英文切換：分類多「英文警語」、店內設定多「店內規則（英文）」。
  2026-12-15-02  04:20  品項、分類分頁：左邊「≡」把手用滑鼠或手指拖拉調整順序（放開自動儲存，後端 menuReorderItems／menuReorderCategories）；
                        上架中的品項旁有「下架」、備用品項旁有「上架」，按一下就移動。分類頁的排序數字欄改成拖拉。修改紀錄會顯示「調整順序」前後的順序。
  2026-12-15-01  00:20  品項分頁：隱藏的品項集中到每個分類最下面的「備用品項」，可直接按「顯示」上架；已刪除的品項排在最後。
@@ -269,6 +270,7 @@ function setting(k) { var s = D.settings.find(function (x) { return x.key === k;
 function vSettings() {
   return '<div class="card"><h3>店內設定（顯示在客人菜單上）</h3>' +
     '<label class="f">店內規則（一行一條）<textarea class="i" id="sRules">' + esc(setting('rules')) + '</textarea></label>' +
+    '<label class="f">店內規則（英文，客人菜單切到 EN 時顯示，一行一條）<textarea class="i" id="sRulesEn">' + esc(setting('rules_en')) + '</textarea></label>' +
     '<div class="grid2"><label class="f">Wi-Fi 名稱<input class="i" id="sWifi" value="' + esc(setting('wifi_name')) + '"></label>' +
     '<label class="f">Wi-Fi 密碼<input class="i" id="sWifiPw" value="' + esc(setting('wifi_password')) + '"></label></div>' +
     '<div class="acts"><button class="btn p" onclick="saveSettings()">儲存</button></div></div>';
@@ -437,7 +439,8 @@ function editCat(id) {
   var c = id ? D.categories.find(function (x) { return x.id === id; }) : { id: null, name_zh: '', name_en: '', notice: '', sort_order: '', visible: true };
   openM('<h2>' + (id ? '修改分類' : '新增分類') + '</h2>' +
     '<div class="grid2"><label class="f">中文名稱<input class="i" id="cZh" value="' + esc(c.name_zh) + '"></label><label class="f">英文名稱<input class="i" id="cEn" value="' + esc(c.name_en || '') + '"></label></div>' +
-    '<label class="f">警語／說明（顯示在分類下方的紅框，空白就不顯示）<input class="i" id="cNo" value="' + esc(c.notice || '') + '"></label>' +
+    '<label class="f">警語／說明（顯示在分類下方，空白就不顯示）<input class="i" id="cNo" value="' + esc(c.notice || '') + '"></label>' +
+    '<label class="f">英文警語／說明（客人菜單切到 EN 時顯示）<input class="i" id="cNoEn" value="' + esc(c.notice_en || '') + '"></label>' +
     '<div class="grid2"><label class="f">排序（數字小的在前）<input class="i" id="cSort" inputmode="numeric" value="' + esc(c.sort_order) + '"></label>' +
     '<label class="f" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);margin-top:22px"><input type="checkbox" id="cVis"' + (c.visible ? ' checked' : '') + '> 顯示在菜單上</label></div>' +
     '<div id="cErr" class="e"></div>' +
@@ -447,7 +450,7 @@ function saveCat(id) {
   var s = $('cSort').value.trim();
   if (!$('cZh').value.trim()) { $('cErr').textContent = '請填中文名稱'; return; }
   if (s && !/^\d+$/.test(s)) { $('cErr').textContent = '排序要是數字'; return; }
-  var p = { id: id, name_zh: $('cZh').value, name_en: $('cEn').value, notice: $('cNo').value, sort_order: s === '' ? null : +s, visible: $('cVis').checked };
+  var p = { id: id, name_zh: $('cZh').value, name_en: $('cEn').value, notice: $('cNo').value, notice_en: $('cNoEn').value, sort_order: s === '' ? null : +s, visible: $('cVis').checked };
   api('menuSaveCategory', { category: p }).then(function (r) {
     if (r.error) { $('cErr').textContent = r.error; return; }
     closeM(); toast('分類已儲存'); load();
@@ -455,7 +458,7 @@ function saveCat(id) {
 }
 
 function saveSettings() {
-  var p = { rules: $('sRules').value.trim(), wifi_name: $('sWifi').value.trim(), wifi_password: $('sWifiPw').value.trim() };
+  var p = { rules: $('sRules').value.trim(), rules_en: $('sRulesEn').value.trim(), wifi_name: $('sWifi').value.trim(), wifi_password: $('sWifiPw').value.trim() };
   api('menuSaveSettings', { settings: p }).then(function (r) {
     if (r.error) return toast(r.error);
     toast('店內設定已儲存'); load();
