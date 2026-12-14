@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：menu.html（菜單管理）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-15-01  00:20  品項分頁：隱藏的品項集中到每個分類最下面的「備用品項」，可直接按「顯示」上架；已刪除的品項排在最後。
  2026-12-11-01  01:50  新增「甜點盤點」分頁：設定每樣甜點的來源（自製／廠商）和低庫存門檻、看最近 14 天每日盤點與異動紀錄。
                        店長也能登入，但只看得到「甜點盤點」分頁。
  2026-12-06-01  02:50  上方加「座位平面圖」連結（floor.html）；修正右上角「登出」按鈕白底白字看不到。
@@ -47,6 +48,7 @@
   td, th { text-align:left; padding:9px 8px; border-top:1px solid var(--line); vertical-align:top; font-size:14px; }
   th { font-weight:600; color:var(--muted); font-size:13px; border-top:0; }
   tr.hid td { color:#A39A90; }
+  td.bkhead { background:var(--soft); color:var(--muted); font-size:13px; font-weight:600; padding:7px 8px; }
   .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--muted); margin-left:6px; }
   .tag.out { background:#F6DDD3; color:var(--out); }
   .tag.ok { background:#DCEBE2; color:var(--ok); }
@@ -159,17 +161,36 @@ function draw() {
   $('view').innerHTML = ({ items: vItems, cats: vCats, settings: vSettings, pins: vPins, devices: vDevices, edits: vEdits, log: vLog, stock: vStock })[tab]();
 }
 function priceText(vs) { return vs.filter(function (v) { return v.visible; }).map(function (v) { return esc(v.name) + ' $' + v.price; }).join('・'); }
+function itemRow(i) {
+  return '<tr' + (i.visible && !i.deleted_at ? '' : ' class="hid"') + '><td><strong>' + esc(i.name_zh) + '</strong>' +
+    (i.deleted_at ? '<span class="tag out">已刪除</span>' : '') + (i.sold_out ? '<span class="tag out">Sold Out</span>' : '') +
+    '<div class="muted">' + esc(i.name_en || '') + (i.desc_zh ? '　' + esc(i.desc_zh) : '') + '</div></td><td>' + priceText(i.variants) + '</td>' +
+    '<td>' + (i.deleted_at ? '<button class="btn s" onclick="restoreItem(\'' + i.id + '\')">救回</button>' :
+      (i.visible ? '' : '<button class="btn s" style="margin:0 4px 4px 0" onclick="quickShow(\'' + i.id + '\')">顯示</button>') +
+      '<button class="btn s" onclick="editItem(\'' + i.id + '\')">修改</button>') + '</td></tr>';
+}
 function vItems() {
   return D.categories.map(function (c) {
+    var on = c.items.filter(function (i) { return i.visible && !i.deleted_at; }),
+        bk = c.items.filter(function (i) { return !i.visible && !i.deleted_at; }),
+        del = c.items.filter(function (i) { return i.deleted_at; });
     return '<div class="card"><h3><span>' + esc(c.name_zh) + ' <span class="muted">' + esc(c.name_en || '') + '</span>' + (c.visible ? '' : '<span class="tag">分類已隱藏</span>') + '</span>' +
       '<button class="btn s" onclick="editItem(null,\'' + c.id + '\')">＋ 新增品項</button></h3>' +
-      (c.items.length ? '<table><tr><th>品項</th><th>價格</th><th style="width:90px"></th></tr>' + c.items.map(function (i) {
-        return '<tr' + (i.visible && !i.deleted_at ? '' : ' class="hid"') + '><td><strong>' + esc(i.name_zh) + '</strong>' +
-          (i.deleted_at ? '<span class="tag out">已刪除</span>' : i.visible ? '' : '<span class="tag">已隱藏</span>') + (i.sold_out ? '<span class="tag out">Sold Out</span>' : '') +
-          '<div class="muted">' + esc(i.name_en || '') + (i.desc_zh ? '　' + esc(i.desc_zh) : '') + '</div></td><td>' + priceText(i.variants) + '</td>' +
-          '<td>' + (i.deleted_at ? '<button class="btn s" onclick="restoreItem(\'' + i.id + '\')">救回</button>' : '<button class="btn s" onclick="editItem(\'' + i.id + '\')">修改</button>') + '</td></tr>';
-      }).join('') + '</table>' : '<div class="muted">還沒有品項</div>') + '</div>';
-  }).join('') + '<p class="muted">Sold Out 請在櫃檯頁操作（會記錄是誰標的）。隱藏＝客人菜單看不到。員工也可以在櫃檯頁「改菜單」修改品項；櫃檯刪除的品項會標「已刪除」，按「救回」後回到菜單但維持隱藏，確認內容再打開顯示。</p>';
+      (c.items.length ? '<table><tr><th>品項</th><th>價格</th><th style="width:120px"></th></tr>' + on.map(itemRow).join('') +
+        (bk.length ? '<tr><td colspan="3" class="bkhead">備用品項（已隱藏，客人看不到）・' + bk.length + ' 樣</td></tr>' + bk.map(itemRow).join('') : '') +
+        (del.length ? '<tr><td colspan="3" class="bkhead">已刪除・' + del.length + ' 樣</td></tr>' + del.map(itemRow).join('') : '') +
+        '</table>' : '<div class="muted">還沒有品項</div>') + '</div>';
+  }).join('') + '<p class="muted">Sold Out 請在櫃檯頁操作（會記錄是誰標的）。隱藏＝客人菜單看不到，會放在該分類的「備用品項」，要賣的時候按「顯示」。員工也可以在櫃檯頁「改菜單」修改或上架品項；櫃檯刪除的品項會標「已刪除」，按「救回」後回到備用品項，確認內容再按「顯示」。</p>';
+}
+function quickShow(id) {
+  var i = findItem(id);
+  var p = { id: i.id, category_id: i.category_id, name_zh: i.name_zh, name_en: i.name_en, desc_zh: i.desc_zh, desc_en: i.desc_en,
+    sort_order: i.sort_order == null || i.sort_order === '' ? null : +i.sort_order, visible: true,
+    variants: i.variants.map(function (v) { return { id: v.id || null, name: v.name, price: +v.price, is_retail: !!v.is_retail, visible: !!v.visible }; }) };
+  api('menuSaveItem', { item: p }).then(function (r) {
+    if (r.error) return toast(r.error);
+    toast('已顯示：' + p.name_zh); load();
+  }).catch(function (e) { toast(e.message); });
 }
 function vCats() {
   return '<div class="card"><h3><span>分類</span><button class="btn s" onclick="editCat(null)">＋ 新增分類</button></h3><table><tr><th>排序</th><th>名稱</th><th>警語／說明</th><th style="width:90px"></th></tr>' +

@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-15-01  00:20  「改菜單」：已下架的品項集中到每個分類最下面的「備用品項」（例如還沒烘的單品），可直接按「上架」；
+                       分類按鈕的數字只算上架中的品項，另外標備用幾樣。
  2026-12-12-01  新增「拍單據」：拍照或選照片（一張單據最多 4 張）→ 開始辨識 → 對照單據確認品名、規格、數量、單價、金額 →
                        選「現金」或「未付款」→ 確認上傳；付現的畫面寫出 iCHEF 臨時支出要記的項目和金額；看得到今天上傳的單據，可刪自己還沒配對的。
                        照片上傳前先縮小並去掉位置資訊。店員看不到分類和其他帳。
@@ -88,6 +90,9 @@
   .mode button.on { background:var(--brand); border-color:var(--brand); font-weight:700; }
   .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--muted); margin-left:6px; font-weight:400; }
   .row.hid .nm { color:#9a9188; }
+  .bkhead { margin-top:14px; padding:10px 14px; border-radius:10px; background:var(--soft); color:var(--muted); font-size:15px; font-weight:700; display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .bkhead span { font-weight:400; font-size:13px; }
+  .upbtn { border-color:var(--ok); color:var(--ok); margin-right:6px; }
   .edbtn { min-width:96px; min-height:48px; border-radius:10px; border:1px solid #B9B1A6; background:#fff; font-size:16px; }
   .editor { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:flex-start; justify-content:center; z-index:20; padding:24px 14px; overflow:auto; }
   .editor .box { width:680px; }
@@ -420,21 +425,43 @@ function loadEdit() {
 }
 function drawECats() {
   $('cats').innerHTML = edata.map(function (c, i) {
-    return '<button class="cat' + (i === ecat ? ' on' : '') + '" data-i="' + i + '">' + esc(c.name_zh) + '<span class="cnt">' + c.items.length + '</span></button>';
+    var on = c.items.filter(function (x) { return x.visible; }).length, bk = c.items.length - on;
+    return '<button class="cat' + (i === ecat ? ' on' : '') + '" data-i="' + i + '">' + esc(c.name_zh) + '<span class="cnt">' + on + (bk ? '・備用 ' + bk : '') + '</span></button>';
   }).join('');
   [].forEach.call($('cats').children, function (b) { b.onclick = function () { ecat = +b.getAttribute('data-i'); drawECats(); drawERows(); }; });
 }
 function vtext(vs) { return vs.filter(function (v) { return v.visible; }).map(function (v) { return esc(v.name) + ' $' + v.price; }).join('・'); }
+function eRow(x) {
+  return '<div class="row' + (x.visible ? '' : ' hid') + '"><div class="grow"><div class="nm">' + esc(x.name_zh) + (x.sold_out ? '<span class="tag">Sold Out</span>' : '') +
+    '</div><div class="meta">' + esc(x.name_en || '') + (x.desc_zh ? '　' + esc(x.desc_zh) : '') + '</div><div class="meta">' + vtext(x.variants) + '</div></div>' +
+    (x.visible ? '' : '<button class="edbtn upbtn" data-id="' + x.id + '">上架</button>') +
+    '<button class="edbtn" data-id="' + x.id + '">修改</button></div>';
+}
 function drawERows() {
   var c = edata[ecat];
+  var on = c.items.filter(function (x) { return x.visible; }), bk = c.items.filter(function (x) { return !x.visible; });
   $('catTitle').textContent = c.name_zh;
   $('rows').innerHTML = '<div><button class="btn" style="min-height:48px" onclick="editItem(null)">＋ 新增品項到「' + esc(c.name_zh) + '」</button></div>' +
-    (c.items.length ? c.items.map(function (x) {
-      return '<div class="row' + (x.visible ? '' : ' hid') + '"><div class="grow"><div class="nm">' + esc(x.name_zh) + (x.visible ? '' : '<span class="tag">已下架</span>') + (x.sold_out ? '<span class="tag">Sold Out</span>' : '') +
-        '</div><div class="meta">' + esc(x.name_en || '') + (x.desc_zh ? '　' + esc(x.desc_zh) : '') + '</div><div class="meta">' + vtext(x.variants) + '</div></div>' +
-        '<button class="edbtn" data-id="' + x.id + '">修改</button></div>';
-    }).join('') : '<div class="empty">這個分類沒有品項。</div>');
-  [].forEach.call($('rows').querySelectorAll('.edbtn'), function (b) { b.onclick = function () { editItem(b.getAttribute('data-id')); }; });
+    (on.length ? on.map(eRow).join('') : '<div class="empty">這個分類目前沒有上架的品項。</div>') +
+    (bk.length ? '<div class="bkhead">備用品項（已下架，客人看不到）<span>' + bk.length + ' 樣・要賣的時候按「上架」</span></div>' + bk.map(eRow).join('') : '');
+  [].forEach.call($('rows').querySelectorAll('.edbtn'), function (b) {
+    b.onclick = b.classList.contains('upbtn') ? function () { quickUp(b.getAttribute('data-id'), b); } : function () { editItem(b.getAttribute('data-id')); };
+  });
+}
+function itemPayload(i) {
+  return { id: i.id, category_id: i.category_id, name_zh: i.name_zh, name_en: i.name_en, desc_zh: i.desc_zh, desc_en: i.desc_en,
+    sort_order: i.sort_order === '' || i.sort_order == null ? null : +i.sort_order, visible: i.visible,
+    variants: i.variants.map(function (v) { return { id: v.id || null, name: v.name, price: +v.price, is_retail: !!v.is_retail, visible: !!v.visible }; }) };
+}
+function quickUp(id, b) {
+  if (busy) return;
+  var p = itemPayload(findE(id)); p.visible = true; if (!p.category_id) p.category_id = edata[ecat].id;
+  busy = true; b.disabled = true;
+  api('editItem', { item: p }).then(function (r) {
+    busy = false;
+    if (r.error) { b.disabled = false; return toast(r.error); }
+    toast('已上架：' + p.name_zh); loadEdit();
+  }).catch(function (e) { busy = false; b.disabled = false; toast(e.message); });
 }
 function findE(id) { var r = null; edata.forEach(function (c) { c.items.forEach(function (i) { if (i.id === id) r = i; }); }); return r; }
 function editItem(id) {
@@ -482,9 +509,7 @@ function saveItem() {
     if (!i.variants[k].name) { $('iErr').textContent = '規格名稱不能空白'; return; }
     if (!/^\d+$/.test(String(i.variants[k].price))) { $('iErr').textContent = '價格要是 0 以上的整數'; return; }
   }
-  var payload = { id: i.id, category_id: i.category_id, name_zh: i.name_zh, name_en: i.name_en, desc_zh: i.desc_zh, desc_en: i.desc_en,
-    sort_order: i.sort_order === '' ? null : +i.sort_order, visible: i.visible,
-    variants: i.variants.map(function (v) { return { id: v.id || null, name: v.name, price: +v.price, is_retail: !!v.is_retail, visible: !!v.visible }; }) };
+  var payload = itemPayload(i);
   busy = true; $('iErr').textContent = '儲存中…';
   api('editItem', { item: payload }).then(function (r) {
     busy = false;
