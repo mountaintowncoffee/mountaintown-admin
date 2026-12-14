@@ -2,6 +2,7 @@
 <!--
 ===== 版本紀錄（最新在最上面）=====
 檔名：ledger.html（負責人手機記帳）｜放在 GitHub Pages：mountaintown-admin
+2026-12-14-01  常用項目預設值：選到有預設的名稱（例：手機月租費）自動填金額 499、支付方式 街口＋台新街口聯名卡，下面寫「預設帶入，可修改」；只有支付方式預設的（例：Uber、GoShare、WeMo）只帶支付方式、金額自己填；記完如果金額或卡和預設不同，按鈕下方問「要設成新預設嗎？」，按一下就更新（acct-api 2026-12-14-02）
 2026-12-12-04  未付款：拍單據可按「未付款（月結或之後匯款）」，先記支出、不選支付方式；最上面顯示「未付款單據 N 張」，打廠商名稱（例：永誠行）時自動跳出這家的未付單據，清單按廠商分組（小計、全選這家），點品名可以直接改；勾選後用選好的支付方式、帳戶、日期「付款」，只改成已付、不另記一筆；明細裡未付的標「未付」、已付的標付款日，匯款那天多一行「付款：廠商 N 張 金額・帳戶」方便對銀行明細
 2026-12-12-03  03:20  按「記一筆」「存這張單據」「作廢」之後的通知（成功、沒填好、失敗）改顯示在按鈕正下方，不用滑回最上面看
 2026-12-12-02  先選照片再辨識：按「📷 拍單據」可拍照或從相簿選（一次可選多張），看縮圖、可刪、可「＋ 再加一張」（單據太長分段拍，最多 4 張），按「開始辨識」才送出，多張當同一張單據讀；每一行多了規格、數量、單價，存帳時記進品項明細（之後統計叫貨量、單價用）
@@ -230,6 +231,7 @@
 
       <button class="btn" id="save">記一筆</button>
       <div id="msg2" class="msg hidden" style="margin:10px 0 0"></div>
+      <div id="defAsk" class="msg hidden" style="margin:10px 0 0;background:#f3efe6"></div>
       <button class="btn secondary hidden" id="cancelEdit">取消修改</button>
       <button class="btn danger hidden" id="voidBtn">作廢這筆</button>
     </div>
@@ -258,7 +260,7 @@
 
   var meta = null, editing = null, suggTimer = null, rc = null;
   // 目前的分類與付款（畫面上的選單只是它的顯示）
-  var st = { book: 'company', dir: 'expense', account: '', sub: '', cat: '', pm: '', acct: '', pc: '', classified: false, fam: false };
+  var st = { book: 'company', dir: 'expense', account: '', sub: '', cat: '', pm: '', acct: '', pc: '', classified: false, fam: false, picked: null, autoAmt: '' };
 
   function session() {
     try { var s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.token && s.expiresAt > Date.now()) return s; } catch (e) {}
@@ -440,9 +442,43 @@
   }
 
   // ---------- 常用與建議 ----------
-  function applyItem(o, auto) {
+  // name：統一名稱；有預設金額、預設支付方式的就優先帶入（可改）
+  function applyItem(o, auto, name) {
+    var amt = o.default_amount || null;
+    var dp = o.default_payment_method && o.default_payment_account_id ? { pm: o.default_payment_method, pc: o.default_payment_channel || '', pa: o.default_payment_account_id } : null;
+    var bits = [];
+    if (amt) {
+      if (!$('amount').value || st.autoAmt) { $('amount').value = amt; st.autoAmt = String(amt); bits.push('金額 ' + money(amt)); }
+      else bits.push('預設金額 ' + money(amt) + '（已保留您打的金額）');
+    } else if (st.autoAmt && $('amount').value === st.autoAmt) { $('amount').value = ''; st.autoAmt = ''; }
+    if (dp) {
+      o = Object.assign({}, o, { payment_method: dp.pm, payment_channel: dp.pc, payment_account_id: dp.pa });
+      var a = payAcct(dp.pa); bits.push((dp.pc ? dp.pc + '・' : '') + (a ? a.name : dp.pm));
+    }
+    if (bits.length) auto = '預設帶入：' + bits.join('、') + '（可修改）';
     setCls(o, auto);
     if (o.payment_method) setPay(uiMethod(o.payment_method, o.payment_channel), o.payment_account_id, o.payment_channel);
+    st.picked = name && (amt || dp) ? { book: o.book, name: name, amt: amt, pm: dp && dp.pm, pc: dp && dp.pc, pa: dp && dp.pa } : null;
+  }
+  $('amount').addEventListener('input', function () { st.autoAmt = ''; });
+  // 記完後：金額或支付方式和預設不同 → 問要不要設成新預設
+  function askDefault(k) {
+    var box = $('defAsk');
+    if (!k) { hide(box); box.innerHTML = ''; return; }
+    var a = payAcct(k.pa), what = [];
+    if (k.setAmt) what.push('金額 ' + money(k.amount));
+    if (k.setPay) what.push((k.pc ? k.pc + '・' : '') + (a ? a.name : k.pm));
+    box.innerHTML = '這次和「' + esc(k.name) + '」的預設不同。<div class="chips" style="margin-top:8px"><button type="button" class="chip on" id="defYes">把 ' + esc(what.join('、')) + ' 設成新預設</button><button type="button" class="chip" id="defNo">不用</button></div>';
+    show(box);
+    $('defNo').addEventListener('click', function () { askDefault(null); });
+    $('defYes').addEventListener('click', function () {
+      $('defYes').disabled = true;
+      call('name_default', { book: k.book, full_name: k.name, set_amount: k.setAmt, amount: k.amount, set_pay: k.setPay,
+        payment_method: k.pm, payment_channel: k.pc, payment_account_id: k.pa }).then(function () {
+        askDefault(null); saveMsg('已更新「' + k.name + '」的預設', true);
+        call('ledger_meta').then(function (m) { meta.frequent = m.frequent; renderQuick(); }).catch(function () {});
+      }).catch(function (err) { $('defYes').disabled = false; saveMsg(err.message); });
+    });
   }
   function renderQuick() {
     var box = $('quick'); box.innerHTML = '';
@@ -451,7 +487,7 @@
       b.innerHTML = esc(f.description) + (f.both_books ? ' <small>' + (f.book === 'company' ? '公司' : '個人') + '</small>' : '');
       b.addEventListener('click', function () {
         $('item').value = f.description; $('sugg').innerHTML = '';
-        applyItem(f, '常用品名，依過去紀錄帶入');
+        applyItem(f, '常用品名，依過去紀錄帶入', f.description);
         $('amount').focus();
       });
       box.appendChild(b);
@@ -474,8 +510,9 @@
         var pick = function (auto) {
           $('item').value = n.full_name; $('vendor').value = ''; hide($('vendorBox'));
           applyItem({ book: n.book, direction: n.direction, account_code: n.account_code, subcategory_id: n.subcategory_id, category_id: n.category_id, entity_id: n.entity_id,
-            payment_method: n.payment_method, payment_channel: n.payment_channel, payment_account_id: n.payment_account_id },
-            auto || ('依過去紀錄帶入' + (n.last_amount ? '（上次 ' + money(n.last_amount) + '）' : '')));
+            payment_method: n.payment_method, payment_channel: n.payment_channel, payment_account_id: n.payment_account_id,
+            default_amount: n.default_amount, default_payment_method: n.default_payment_method, default_payment_channel: n.default_payment_channel, default_payment_account_id: n.default_payment_account_id },
+            auto || ('依過去紀錄帶入' + (n.last_amount ? '（上次 ' + money(n.last_amount) + '）' : '')), n.full_name);
           markOn(b);
         };
         b.addEventListener('click', function () { pick(); });
@@ -786,7 +823,7 @@
   function resetForm() {
     editing = null;
     $('item').value = ''; $('vendor').value = ''; hide($('vendorBox')); $('amount').value = ''; $('note').value = ''; $('sugg').innerHTML = '';
-    st.classified = false; st.account = ''; st.sub = ''; st.cat = ''; st.entity = ''; st.fam = false;
+    st.classified = false; st.account = ''; st.sub = ''; st.cat = ''; st.entity = ''; st.fam = false; st.picked = null; st.autoAmt = '';
     renderCls(); hide($('clsPicker'));
     $('save').textContent = '記一筆'; if (!rc) hide($('cancelEdit')); hide($('voidBtn'));
     $('quickBox').classList.toggle('hidden', !$('quick').children.length);
@@ -805,12 +842,19 @@
     if (stillUnpaid) { e.payment_method = ''; e.payment_channel = ''; e.payment_account_id = ''; }
     else if (!e.payment_method || !e.payment_account_id) return saveMsg('請選支付方式和帳戶／卡片');
     if (editing && editing.book !== e.book) return saveMsg('修改時不能換公司帳／個人帳；請作廢後重記');
+    var pk = st.picked, ask = null;
+    if (pk && !editing && pk.book === e.book && e.description === pk.name) {
+      var setAmt = !!pk.amt && Number(e.amount) !== Number(pk.amt);
+      var setPayD = !!pk.pm && (e.payment_method !== pk.pm || (e.payment_channel || '') !== (pk.pc || '') || String(e.payment_account_id) !== String(pk.pa));
+      if (setAmt || setPayD) ask = { book: pk.book, name: pk.name, setAmt: setAmt, amount: e.amount, setPay: setPayD, pm: e.payment_method, pc: e.payment_channel || '', pa: e.payment_account_id };
+    }
+    askDefault(null);
     $('save').disabled = true;
     call('entry_save', { entry: e }).then(function () {
       try { localStorage.setItem(LAST_PAY, JSON.stringify({ pm: e.payment_method, pc: e.payment_channel, acct: e.payment_account_id })); } catch (x) {}
       var shown = e.vendor && e.description.indexOf(e.vendor) < 0 ? e.vendor + e.description : e.description;
       saveMsg((editing ? '已修改：' : '已記：') + shown + ' ' + money(e.amount), true);
-      resetForm(); loadList();
+      resetForm(); loadList(); askDefault(ask);
     }).catch(function (err) { saveMsg(err.message); }).then(function () { $('save').disabled = false; });
   });
   $('cancelEdit').addEventListener('click', function () { if (rc) { if (confirm('取消這張單據？照片會刪掉。')) rcClose(true); } else resetForm(); });
@@ -821,7 +865,7 @@
   });
   function edit(x) {
     if (rc) return msg('請先存好或取消這張單據');
-    editing = x;
+    editing = x; st.picked = null; st.autoAmt = ''; askDefault(null);
     var desc = x.description || '', note = x.note || '';
     if (x.book === 'personal') { var m = desc.match(/^(.*?)（(.*)）$/); if (m) { desc = m[1]; note = m[2]; } }
     $('item').value = desc; $('note').value = note; $('amount').value = x.amount; $('date').value = x.entry_date;
