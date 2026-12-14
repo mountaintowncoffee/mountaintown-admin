@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：menu.html（菜單管理）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-15-02  04:20  品項、分類分頁：左邊「≡」把手用滑鼠或手指拖拉調整順序（放開自動儲存，後端 menuReorderItems／menuReorderCategories）；
+                       上架中的品項旁有「下架」、備用品項旁有「上架」，按一下就移動。分類頁的排序數字欄改成拖拉。修改紀錄會顯示「調整順序」前後的順序。
  2026-12-15-01  00:20  品項分頁：隱藏的品項集中到每個分類最下面的「備用品項」，可直接按「顯示」上架；已刪除的品項排在最後。
  2026-12-11-01  01:50  新增「甜點盤點」分頁：設定每樣甜點的來源（自製／廠商）和低庫存門檻、看最近 14 天每日盤點與異動紀錄。
                        店長也能登入，但只看得到「甜點盤點」分頁。
@@ -48,6 +50,11 @@
   td, th { text-align:left; padding:9px 8px; border-top:1px solid var(--line); vertical-align:top; font-size:14px; }
   th { font-weight:600; color:var(--muted); font-size:13px; border-top:0; }
   tr.hid td { color:#A39A90; }
+  .hcell { width:34px; padding-left:2px; padding-right:0; }
+  .hdl { display:inline-flex; width:30px; height:34px; align-items:center; justify-content:center; font-size:20px; color:#A39A90; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
+  tr.dragging td { background:#FFF7EE; }
+  tr.dragging { outline:2px solid var(--ink); }
+  .btn.up { color:var(--ok); border-color:var(--ok); }
   td.bkhead { background:var(--soft); color:var(--muted); font-size:13px; font-weight:600; padding:7px 8px; }
   .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--muted); margin-left:6px; }
   .tag.out { background:#F6DDD3; color:var(--out); }
@@ -159,14 +166,19 @@ function draw() {
   $('tabs').innerHTML = TABS.map(function (t) { return '<button data-t="' + t[0] + '"' + (t[0] === tab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('');
   [].forEach.call($('tabs').children, function (b) { b.onclick = function () { tab = b.getAttribute('data-t'); draw(); }; });
   $('view').innerHTML = ({ items: vItems, cats: vCats, settings: vSettings, pins: vPins, devices: vDevices, edits: vEdits, log: vLog, stock: vStock })[tab]();
+  if (tab === 'items') [].forEach.call($('view').querySelectorAll('tbody.sl'), function (l) { makeSortable(l, function () { saveItemOrder(l.getAttribute('data-cat')); }); });
+  if (tab === 'cats') { var cl = $('view').querySelector('tbody.sl'); if (cl) makeSortable(cl, saveCatOrder); }
 }
+var busy = false;
 function priceText(vs) { return vs.filter(function (v) { return v.visible; }).map(function (v) { return esc(v.name) + ' $' + v.price; }).join('・'); }
 function itemRow(i) {
-  return '<tr' + (i.visible && !i.deleted_at ? '' : ' class="hid"') + '><td><strong>' + esc(i.name_zh) + '</strong>' +
+  var live = !i.deleted_at;
+  return '<tr' + (i.visible && live ? '' : ' class="hid"') + (live ? ' data-sid="' + i.id + '"' : '') + '><td class="hcell">' + (live ? '<span class="hdl" title="按住拖拉調整順序">≡</span>' : '') + '</td><td><strong>' + esc(i.name_zh) + '</strong>' +
     (i.deleted_at ? '<span class="tag out">已刪除</span>' : '') + (i.sold_out ? '<span class="tag out">Sold Out</span>' : '') +
     '<div class="muted">' + esc(i.name_en || '') + (i.desc_zh ? '　' + esc(i.desc_zh) : '') + '</div></td><td>' + priceText(i.variants) + '</td>' +
-    '<td>' + (i.deleted_at ? '<button class="btn s" onclick="restoreItem(\'' + i.id + '\')">救回</button>' :
-      (i.visible ? '' : '<button class="btn s" style="margin:0 4px 4px 0" onclick="quickShow(\'' + i.id + '\')">顯示</button>') +
+    '<td style="white-space:nowrap">' + (i.deleted_at ? '<button class="btn s" onclick="restoreItem(\'' + i.id + '\')">救回</button>' :
+      (i.visible ? '<button class="btn s" style="margin-right:4px" onclick="quickVis(\'' + i.id + '\',false)">下架</button>'
+                 : '<button class="btn s up" style="margin-right:4px" onclick="quickVis(\'' + i.id + '\',true)">上架</button>') +
       '<button class="btn s" onclick="editItem(\'' + i.id + '\')">修改</button>') + '</td></tr>';
 }
 function vItems() {
@@ -176,28 +188,82 @@ function vItems() {
         del = c.items.filter(function (i) { return i.deleted_at; });
     return '<div class="card"><h3><span>' + esc(c.name_zh) + ' <span class="muted">' + esc(c.name_en || '') + '</span>' + (c.visible ? '' : '<span class="tag">分類已隱藏</span>') + '</span>' +
       '<button class="btn s" onclick="editItem(null,\'' + c.id + '\')">＋ 新增品項</button></h3>' +
-      (c.items.length ? '<table><tr><th>品項</th><th>價格</th><th style="width:120px"></th></tr>' + on.map(itemRow).join('') +
-        (bk.length ? '<tr><td colspan="3" class="bkhead">備用品項（已隱藏，客人看不到）・' + bk.length + ' 樣</td></tr>' + bk.map(itemRow).join('') : '') +
-        (del.length ? '<tr><td colspan="3" class="bkhead">已刪除・' + del.length + ' 樣</td></tr>' + del.map(itemRow).join('') : '') +
+      (c.items.length ? '<table><thead><tr><th style="width:34px"></th><th>品項</th><th>價格</th><th style="width:130px"></th></tr></thead>' +
+        '<tbody class="sl" data-cat="' + c.id + '">' + on.map(itemRow).join('') + '</tbody>' +
+        (bk.length ? '<tbody><tr><td colspan="4" class="bkhead">備用品項（已下架，客人看不到）・' + bk.length + ' 樣</td></tr></tbody><tbody class="sl" data-cat="' + c.id + '">' + bk.map(itemRow).join('') + '</tbody>' : '') +
+        (del.length ? '<tbody><tr><td colspan="4" class="bkhead">已刪除・' + del.length + ' 樣</td></tr>' + del.map(itemRow).join('') + '</tbody>' : '') +
         '</table>' : '<div class="muted">還沒有品項</div>') + '</div>';
-  }).join('') + '<p class="muted">Sold Out 請在櫃檯頁操作（會記錄是誰標的）。隱藏＝客人菜單看不到，會放在該分類的「備用品項」，要賣的時候按「顯示」。員工也可以在櫃檯頁「改菜單」修改或上架品項；櫃檯刪除的品項會標「已刪除」，按「救回」後回到備用品項，確認內容再按「顯示」。</p>';
+  }).join('') + '<p class="muted">按住左邊的 ≡ 上下拖拉可以調整順序，放開就會儲存。Sold Out 請在櫃檯頁操作（會記錄是誰標的）。按「下架」品項會移到該分類的「備用品項」，客人看不到；要賣的時候按「上架」。員工也可以在櫃檯頁「改菜單」做一樣的事；櫃檯刪除的品項會標「已刪除」，按「救回」後回到備用品項。</p>';
 }
-function quickShow(id) {
+function saveItemOrder(catId) {
+  var ids = [];
+  [].forEach.call($('view').querySelectorAll('tbody.sl[data-cat="' + catId + '"]'), function (l) { ids = ids.concat(sortIds(l)); });
+  busy = true;
+  api('menuReorderItems', { category_id: catId, ids: ids }).then(function (r) {
+    busy = false; toast(r.error || '已儲存順序'); load();
+  }).catch(function (e) { busy = false; toast(e.message); load(); });
+}
+function saveCatOrder() {
+  busy = true;
+  api('menuReorderCategories', { ids: sortIds($('view').querySelector('tbody.sl')) }).then(function (r) {
+    busy = false; toast(r.error || '已儲存分類順序'); load();
+  }).catch(function (e) { busy = false; toast(e.message); load(); });
+}
+function quickVis(id, vis) {
+  if (busy) return;
   var i = findItem(id);
   var p = { id: i.id, category_id: i.category_id, name_zh: i.name_zh, name_en: i.name_en, desc_zh: i.desc_zh, desc_en: i.desc_en,
-    sort_order: i.sort_order == null || i.sort_order === '' ? null : +i.sort_order, visible: true,
+    sort_order: i.sort_order == null || i.sort_order === '' ? null : +i.sort_order, visible: vis,
     variants: i.variants.map(function (v) { return { id: v.id || null, name: v.name, price: +v.price, is_retail: !!v.is_retail, visible: !!v.visible }; }) };
+  busy = true;
   api('menuSaveItem', { item: p }).then(function (r) {
+    busy = false;
     if (r.error) return toast(r.error);
-    toast('已顯示：' + p.name_zh); load();
-  }).catch(function (e) { toast(e.message); });
+    toast((vis ? '已上架：' : '已下架，移到備用品項：') + p.name_zh); load();
+  }).catch(function (e) { busy = false; toast(e.message); });
+}
+// ---------- 拖拉排序（滑鼠、手指都可以；只有按住「≡」把手才會拖） ----------
+function sortIds(list) { return [].map.call(list.children, function (r) { return r.getAttribute('data-sid'); }).filter(Boolean); }
+function scrollParent(el) {
+  for (var p = el.parentElement; p; p = p.parentElement) { var o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p; }
+  return null;
+}
+function makeSortable(list, onDone) {
+  [].forEach.call(list.querySelectorAll('.hdl'), function (h) {
+    h.addEventListener('pointerdown', function (e) {
+      if (busy) return;
+      e.preventDefault();
+      var row = h.closest('[data-sid]'), before = sortIds(list).join(), sp = scrollParent(list), y = e.clientY, timer;
+      row.classList.add('dragging');
+      function place() {
+        var sibs = [].filter.call(list.children, function (r) { return r !== row && r.hasAttribute('data-sid'); }), t = null;
+        for (var k = 0; k < sibs.length; k++) { var rc = sibs[k].getBoundingClientRect(); if (y < rc.top + rc.height / 2) { t = sibs[k]; break; } }
+        if (t) { if (row.nextElementSibling !== t) list.insertBefore(row, t); } else if (sibs.length && sibs[sibs.length - 1].nextElementSibling !== row) sibs[sibs.length - 1].after(row);
+      }
+      function edge() {
+        var top = sp ? sp.getBoundingClientRect().top : 0, bot = sp ? sp.getBoundingClientRect().bottom : window.innerHeight, d = 0;
+        if (y < top + 70) d = -14; else if (y > bot - 70) d = 14;
+        if (d) { if (sp) sp.scrollTop += d; else window.scrollBy(0, d); place(); }
+      }
+      function move(ev) { ev.preventDefault(); y = ev.clientY; place(); }
+      function up() {
+        clearInterval(timer);
+        document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+        row.classList.remove('dragging');
+        if (sortIds(list).join() !== before) onDone();
+      }
+      timer = setInterval(edge, 30);
+      // 聽整頁的移動與放開：拖拉時把手會跟著列移動位置，綁在把手上會收不到放開
+      document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+    });
+  });
 }
 function vCats() {
-  return '<div class="card"><h3><span>分類</span><button class="btn s" onclick="editCat(null)">＋ 新增分類</button></h3><table><tr><th>排序</th><th>名稱</th><th>警語／說明</th><th style="width:90px"></th></tr>' +
+  return '<div class="card"><h3><span>分類</span><button class="btn s" onclick="editCat(null)">＋ 新增分類</button></h3><table><thead><tr><th style="width:34px"></th><th>名稱</th><th>警語／說明</th><th style="width:90px"></th></tr></thead><tbody class="sl">' +
     D.categories.map(function (c) {
-      return '<tr' + (c.visible ? '' : ' class="hid"') + '><td>' + c.sort_order + '</td><td><strong>' + esc(c.name_zh) + '</strong> ' + esc(c.name_en || '') + (c.visible ? '' : '<span class="tag">已隱藏</span>') +
+      return '<tr data-sid="' + c.id + '"' + (c.visible ? '' : ' class="hid"') + '><td class="hcell"><span class="hdl" title="按住拖拉調整順序">≡</span></td><td><strong>' + esc(c.name_zh) + '</strong> ' + esc(c.name_en || '') + (c.visible ? '' : '<span class="tag">已隱藏</span>') +
         '<div class="muted">' + c.items.length + ' 個品項</div></td><td class="muted">' + esc(c.notice || '') + '</td><td><button class="btn s" onclick="editCat(\'' + c.id + '\')">修改</button></td></tr>';
-    }).join('') + '</table><p class="muted">排序數字小的排前面。</p></div>';
+    }).join('') + '</tbody></table><p class="muted">按住左邊的 ≡ 上下拖拉調整分類順序，放開就會儲存。</p></div>';
 }
 function setting(k) { var s = D.settings.find(function (x) { return x.key === k; }); return s ? s.value : ''; }
 function vSettings() {
@@ -225,6 +291,7 @@ function vDevices() {
 }
 function vtxt(d) {
   if (!d) return '';
+  if (d.order) return d.order.map(function (n, k) { return (k + 1) + '. ' + esc(n); }).join('<br>');
   return esc(d.name_zh) + (d.visible === false ? '（隱藏）' : '') + '<br>' + esc(d.category || '') + (d.desc_zh ? '・' + esc(d.desc_zh) : '') + '<br>' +
     (d.variants || []).map(function (v) { return esc(v.name) + ' $' + v.price + (v.visible === false ? '（隱藏）' : ''); }).join('・');
 }

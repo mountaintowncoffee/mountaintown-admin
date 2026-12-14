@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-15-02  04:20  「改菜單」：每個品項左邊有「≡」把手，用手指或滑鼠拖拉調整順序（放開自動儲存，後端 reorderItems）；
+                       上架中的品項旁有「下架」按鈕、備用品項旁有「上架」按鈕，按一下就移動，不用進修改。
  2026-12-15-01  00:20  「改菜單」：已下架的品項集中到每個分類最下面的「備用品項」（例如還沒烘的單品），可直接按「上架」；
                        分類按鈕的數字只算上架中的品項，另外標備用幾樣。
  2026-12-12-01  新增「拍單據」：拍照或選照片（一張單據最多 4 張）→ 開始辨識 → 對照單據確認品名、規格、數量、單價、金額 →
@@ -93,6 +95,9 @@
   .bkhead { margin-top:14px; padding:10px 14px; border-radius:10px; background:var(--soft); color:var(--muted); font-size:15px; font-weight:700; display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; }
   .bkhead span { font-weight:400; font-size:13px; }
   .upbtn { border-color:var(--ok); color:var(--ok); margin-right:6px; }
+  .hdl { flex:0 0 auto; width:40px; min-height:48px; display:flex; align-items:center; justify-content:center; font-size:24px; color:#9a9188; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; margin:-6px -6px -6px -10px; }
+  .row.dragging { box-shadow:0 6px 18px rgba(0,0,0,.18); outline:2px solid var(--brand); position:relative; z-index:2; }
+  .downbtn { color:var(--muted); margin-right:6px; }
   .edbtn { min-width:96px; min-height:48px; border-radius:10px; border:1px solid #B9B1A6; background:#fff; font-size:16px; }
   .editor { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:flex-start; justify-content:center; z-index:20; padding:24px 14px; overflow:auto; }
   .editor .box { width:680px; }
@@ -432,9 +437,9 @@ function drawECats() {
 }
 function vtext(vs) { return vs.filter(function (v) { return v.visible; }).map(function (v) { return esc(v.name) + ' $' + v.price; }).join('・'); }
 function eRow(x) {
-  return '<div class="row' + (x.visible ? '' : ' hid') + '"><div class="grow"><div class="nm">' + esc(x.name_zh) + (x.sold_out ? '<span class="tag">Sold Out</span>' : '') +
+  return '<div class="row' + (x.visible ? '' : ' hid') + '" data-sid="' + x.id + '"><div class="hdl" title="按住拖拉調整順序">≡</div><div class="grow"><div class="nm">' + esc(x.name_zh) + (x.sold_out ? '<span class="tag">Sold Out</span>' : '') +
     '</div><div class="meta">' + esc(x.name_en || '') + (x.desc_zh ? '　' + esc(x.desc_zh) : '') + '</div><div class="meta">' + vtext(x.variants) + '</div></div>' +
-    (x.visible ? '' : '<button class="edbtn upbtn" data-id="' + x.id + '">上架</button>') +
+    (x.visible ? '<button class="edbtn visbtn downbtn" data-id="' + x.id + '" data-v="0">下架</button>' : '<button class="edbtn visbtn upbtn" data-id="' + x.id + '" data-v="1">上架</button>') +
     '<button class="edbtn" data-id="' + x.id + '">修改</button></div>';
 }
 function drawERows() {
@@ -442,26 +447,74 @@ function drawERows() {
   var on = c.items.filter(function (x) { return x.visible; }), bk = c.items.filter(function (x) { return !x.visible; });
   $('catTitle').textContent = c.name_zh;
   $('rows').innerHTML = '<div><button class="btn" style="min-height:48px" onclick="editItem(null)">＋ 新增品項到「' + esc(c.name_zh) + '」</button></div>' +
-    (on.length ? on.map(eRow).join('') : '<div class="empty">這個分類目前沒有上架的品項。</div>') +
-    (bk.length ? '<div class="bkhead">備用品項（已下架，客人看不到）<span>' + bk.length + ' 樣・要賣的時候按「上架」</span></div>' + bk.map(eRow).join('') : '');
+    (on.length ? '<div class="rows sl">' + on.map(eRow).join('') + '</div>' : '<div class="empty">這個分類目前沒有上架的品項。</div>') +
+    (bk.length ? '<div class="bkhead">備用品項（已下架，客人看不到）<span>' + bk.length + ' 樣・要賣的時候按「上架」</span></div><div class="rows sl">' + bk.map(eRow).join('') + '</div>' : '') +
+    (c.items.length > 1 ? '<div class="meta" style="text-align:center">按住左邊的 ≡ 上下拖拉，可以調整順序，放開就會儲存。</div>' : '');
   [].forEach.call($('rows').querySelectorAll('.edbtn'), function (b) {
-    b.onclick = b.classList.contains('upbtn') ? function () { quickUp(b.getAttribute('data-id'), b); } : function () { editItem(b.getAttribute('data-id')); };
+    b.onclick = b.classList.contains('visbtn') ? function () { quickVis(b.getAttribute('data-id'), b.getAttribute('data-v') === '1', b); } : function () { editItem(b.getAttribute('data-id')); };
   });
+  [].forEach.call($('rows').querySelectorAll('.sl'), function (l) { makeSortable(l, saveEOrder); });
+}
+function saveEOrder() {
+  var c = edata[ecat], ids = [];
+  [].forEach.call($('rows').querySelectorAll('.sl'), function (l) { ids = ids.concat(sortIds(l)); });
+  busy = true;
+  api('reorderItems', { category_id: c.id, ids: ids }).then(function (r) {
+    busy = false;
+    if (r.error) { toast(r.error); return loadEdit(); }
+    toast('已儲存順序'); loadEdit();
+  }).catch(function (e) { busy = false; toast(e.message); loadEdit(); });
 }
 function itemPayload(i) {
   return { id: i.id, category_id: i.category_id, name_zh: i.name_zh, name_en: i.name_en, desc_zh: i.desc_zh, desc_en: i.desc_en,
     sort_order: i.sort_order === '' || i.sort_order == null ? null : +i.sort_order, visible: i.visible,
     variants: i.variants.map(function (v) { return { id: v.id || null, name: v.name, price: +v.price, is_retail: !!v.is_retail, visible: !!v.visible }; }) };
 }
-function quickUp(id, b) {
+function quickVis(id, vis, b) {
   if (busy) return;
-  var p = itemPayload(findE(id)); p.visible = true; if (!p.category_id) p.category_id = edata[ecat].id;
+  var p = itemPayload(findE(id)); p.visible = vis; if (!p.category_id) p.category_id = edata[ecat].id;
   busy = true; b.disabled = true;
   api('editItem', { item: p }).then(function (r) {
     busy = false;
     if (r.error) { b.disabled = false; return toast(r.error); }
-    toast('已上架：' + p.name_zh); loadEdit();
+    toast((vis ? '已上架：' : '已下架，移到備用品項：') + p.name_zh); loadEdit();
   }).catch(function (e) { busy = false; b.disabled = false; toast(e.message); });
+}
+// ---------- 拖拉排序（滑鼠、手指都可以；只有按住「≡」把手才會拖） ----------
+function sortIds(list) { return [].map.call(list.children, function (r) { return r.getAttribute('data-sid'); }).filter(Boolean); }
+function scrollParent(el) {
+  for (var p = el.parentElement; p; p = p.parentElement) { var o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p; }
+  return null;
+}
+function makeSortable(list, onDone) {
+  [].forEach.call(list.querySelectorAll('.hdl'), function (h) {
+    h.addEventListener('pointerdown', function (e) {
+      if (busy) return;
+      e.preventDefault();
+      var row = h.closest('[data-sid]'), before = sortIds(list).join(), sp = scrollParent(list), y = e.clientY, timer;
+      row.classList.add('dragging');
+      function place() {
+        var sibs = [].filter.call(list.children, function (r) { return r !== row && r.hasAttribute('data-sid'); }), t = null;
+        for (var k = 0; k < sibs.length; k++) { var rc = sibs[k].getBoundingClientRect(); if (y < rc.top + rc.height / 2) { t = sibs[k]; break; } }
+        if (t) { if (row.nextElementSibling !== t) list.insertBefore(row, t); } else if (sibs.length && sibs[sibs.length - 1].nextElementSibling !== row) sibs[sibs.length - 1].after(row);
+      }
+      function edge() {
+        var top = sp ? sp.getBoundingClientRect().top : 0, bot = sp ? sp.getBoundingClientRect().bottom : window.innerHeight, d = 0;
+        if (y < top + 70) d = -14; else if (y > bot - 70) d = 14;
+        if (d) { if (sp) sp.scrollTop += d; else window.scrollBy(0, d); place(); }
+      }
+      function move(ev) { ev.preventDefault(); y = ev.clientY; place(); }
+      function up() {
+        clearInterval(timer);
+        document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+        row.classList.remove('dragging');
+        if (sortIds(list).join() !== before) onDone();
+      }
+      timer = setInterval(edge, 30);
+      // 聽整頁的移動與放開：拖拉時把手會跟著列移動位置，綁在把手上會收不到放開
+      document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+    });
+  });
 }
 function findE(id) { var r = null; edata.forEach(function (c) { c.items.forEach(function (i) { if (i.id === id) r = i; }); }); return r; }
 function editItem(id) {
