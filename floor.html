@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：floor.html（座位平面圖）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-15-01  20:30  負責人登入後，頁首下方加後台共用選單 admin-nav.js（首頁／人事／帳務／門市），拿掉原本的「回後台」等連結
  2026-12-08-01  11:25  分頁改成 1F／2F／3F／備用：戶外座位畫在 1F 同一張圖上（虛線框、標「戶外」），
                        和客人選座位頁一樣（負責人 12/08 選 B）；桌子的樓層仍可選「戶外」。
  2026-12-06-01  02:45  新建（只有負責人）：1F／2F／3F／戶外／備用分頁，拖拉桌子調整位置、拖右下角調大小；
@@ -68,12 +69,12 @@
 <header>
   <h1>貓燙後台・座位平面圖</h1>
   <div class="r">
-    <a href="index.html">‹ 回後台</a>
-    <a href="menu.html">菜單管理</a>
     <span id="who"></span>
     <button id="btnOut" class="btn hide" style="min-height:32px" onclick="logout()">登出</button>
   </div>
 </header>
+<div id="adminNav"></div>
+<script src="admin-nav.js"></script>
 
 <div id="login" class="card">
   <h3>請用 Google 帳號登入</h3>
@@ -158,6 +159,7 @@ function start() {
   if (sess.role !== '負責人') { $('loginErr').textContent = '座位平面圖只有負責人可以使用'; return; }
   $('login').classList.add('hide'); $('app').classList.remove('hide'); $('btnOut').classList.remove('hide');
   $('who').textContent = (sess.name || sess.email) + '・' + sess.role;
+  if (sess.role === '負責人' && window.AdminNav) AdminNav.render($('adminNav'), { current: 'floor' });
   load();
 }
 function load() {

@@ -2,6 +2,10 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-15-01  20:30  整理版面：上排改成 4 組（首頁／人事／帳務／門市），下排小分頁，選單由共用檔 admin-nav.js 畫（排班、菜單管理、座位平面圖同一條）；
+                       網址加 #分頁 可直接打開某個分頁。帳務改成小分頁：歷年收支（新，黎明店／苗栗店／Zonzon／全部合計，每年 12 個月、年度比較）、
+                       月報、明細、對帳上傳（含逐日比對）、固定支出、個人帳（新，每月收入支出按分類）、投資專區（admin-invest.js）。
+                       門市總覽。薪資草稿點開某人時，旁邊顯示他當月出勤休假統計。後端 acct-api 2026-12-15-03 的 pnl_years、personal_years
  2026-12-14-01  23:25  薪資草稿分頁加「日營業額獎金（每天）」：看每天營業額、級距，有人儲值的那天輸入儲值金額，從營業額扣掉後自動重算（2027-01 起；雲端小程式 admin 2026-12-14-01）
  2026-12-12-02  13:50  薪資：核准、發布、退回修改、重新發布、結案、手動項目、PDF 明細和讀取整月草稿，所有月份改走 Supabase（雲端小程式 admin 2026-12-12-02）；2026 年月份的「產生草稿」「重新計算此人」仍走 Apps Script
  2026-12-12-01  04:00  帳務分頁上傳區可放台新收單後台的「收據/發票金額」和「日對帳單明細」：預覽後寫入台新手續費、刷卡機費用（照發票）和撥款轉帳（後端 acct-api 2026-12-12-04 的 taishin_import）；其他台新報表會提示不用上傳
@@ -34,6 +38,8 @@
 <title>貓燙後台</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script src="admin-nav.js"></script>
+<script src="admin-invest.js"></script>
 <style>
   :root {
     --brand: #BE5A34;
@@ -65,13 +71,13 @@
   }
   header h1 { font-size: 18px; margin: 0; font-weight: 600; white-space: nowrap; }
   header .who { font-size: 13px; opacity: .9; }
-  nav { background: #fff; border-bottom: 1px solid var(--line); padding: 0 16px; display: flex; gap: 4px; overflow-x: auto; }
+  nav { display: block; }
   nav button {
     background: none; color: var(--muted); border: 0; border-bottom: 3px solid transparent;
     border-radius: 0; padding: 12px 14px; font-size: 15px;
   }
   nav button.active { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
-  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px; }
+  main { max-width: 1240px; margin: 0 auto; padding: 24px 16px; }
   .card {
     background: var(--card);
     border: 1px solid var(--line);
@@ -131,6 +137,25 @@
   .totals { display: flex; gap: 24px; flex-wrap: wrap; margin: 8px 0 4px; font-size: 15px; }
   .totals b { font-size: 18px; }
   select { padding: 8px 10px; font-size: 15px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  /* 歷年收支、個人帳 */
+  table.yr { font-size: 13px; }
+  table.yr th, table.yr td { padding: 6px 5px; }
+  table.yr td.lbl { position: sticky; left: 0; background: #fff; z-index: 1; }
+  table.yr tr.b td { font-weight: 600; }
+  table.yr tr.sub td.lbl { padding-left: 18px; color: var(--muted); }
+  table.yr td.tot, table.yr th.tot { background: #faf6f3; font-weight: 600; }
+  table.yr td.neg { color: var(--danger); }
+  table.yr th a { color: var(--brand); text-decoration: none; }
+  .yr-chart { position: relative; margin-top: 8px; }
+  .yr-chart svg { display: block; width: 100%; height: auto; }
+  .yr-tip { position: absolute; pointer-events: none; background: #2b2420; color: #fff; font-size: 12px; padding: 6px 9px; border-radius: 6px; white-space: nowrap; display: none; z-index: 3; }
+  .yr-legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .yr-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+  .link-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .link-cards a { display: block; padding: 16px; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; color: var(--text); background: #fff; }
+  .link-cards a:hover { border-color: var(--brand); }
+  .link-cards b { display: block; color: var(--brand); margin-bottom: 4px; }
+  .att-box { background: #faf6f3; border-radius: 8px; padding: 10px 14px; margin: 8px 0 12px; font-size: 14px; line-height: 1.7; }
   @media (max-width: 600px) {
     #auditTable th:nth-child(3), #auditTable td:nth-child(3) { display: none; }
     header .who { display: none; }
@@ -147,17 +172,7 @@
   </div>
 </header>
 
-<nav id="nav" class="hidden">
-  <button data-tab="home" class="active">首頁</button>
-  <button data-tab="salary">員工薪資設定</button>
-  <button data-tab="overtime">加班審核</button>
-  <button data-tab="payroll">薪資草稿</button>
-  <button data-tab="stats">出勤休假統計</button>
-  <button data-tab="acct" id="acctTabBtn" class="hidden">帳務</button>
-  <a href="schedule.html" style="align-self:center;margin-left:8px;color:var(--brand);text-decoration:none;font-size:14px">排班 ›</a>
-  <a href="https://liff.line.me/2011700774-SyRPvpY4" target="_blank" rel="noopener" style="align-self:center;margin-left:8px;color:var(--brand);text-decoration:none;font-size:14px">員工端 LIFF ↗</a>
-  <a href="menu.html" style="align-self:center;margin-left:8px;color:var(--brand);text-decoration:none;font-size:14px">菜單 ›</a>
-</nav>
+<nav id="nav" class="hidden"></nav>
 
 <main>
   <!-- 登入畫面 -->
@@ -393,6 +408,7 @@
     <div class="card hidden" id="slipCard">
       <h3 id="slipTitle"></h3>
       <div class="totals" id="slipTotals"></div>
+      <div class="att-box hidden" id="slipAtt"></div>
       <div id="slipActions"></div>
       <div class="table-wrap">
         <table>
@@ -430,13 +446,79 @@
       </div>
     </div>
   </section>
-  <!-- 帳務 -->
+  <!-- 門市總覽 -->
+  <section id="storeView" class="hidden">
+    <div class="card">
+      <h3>門市</h3>
+      <div class="link-cards">
+        <a href="menu.html"><b>菜單管理</b><span class="muted">品項、價格、上下架、甜點盤點設定</span></a>
+        <a href="floor.html"><b>座位平面圖</b><span class="muted">各樓層桌位、座位數、暫停開放</span></a>
+        <a href="counter.html" target="_blank" rel="noopener"><b>櫃檯頁 ↗</b><span class="muted">櫃檯 iPad 用：Sold Out、甜點盤點、拍單據</span></a>
+        <a href="https://mountaintowncoffee.github.io/menu/" target="_blank" rel="noopener"><b>客人菜單 ↗</b><span class="muted">客人掃 QR Code 看到的菜單</span></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 帳務（小分頁：data-pane） -->
   <section id="acctView" class="hidden">
+    <div id="acError" class="error hidden" style="margin:0 0 12px"></div>
+    <div id="acOk" class="success hidden" style="margin:0 0 12px"></div>
+    <div class="card" id="acMonthBar">
+      <div class="toolbar">
+        <h3 style="margin:0">月份</h3>
+        <input type="month" id="acMonth">
+        <button class="secondary small" id="acReload">重新載入</button>
+      </div>
+    </div>
+
+    <div data-pane="acYears">
+      <div class="card">
+        <div class="toolbar">
+          <h3 style="margin:0">歷年收支</h3>
+          <select id="ayStore" style="width:auto">
+            <option value="maotang">黎明店</option>
+            <option value="zhuanzhuan">苗栗店</option>
+            <option value="zonzon">Zonzon</option>
+            <option value="all">全部合計</option>
+          </select>
+          <select id="ayYear" style="width:auto"></select>
+          <button class="secondary small" id="ayCsv">下載 CSV</button>
+        </div>
+        <p class="muted" id="ayNote">原料用當月實際進貨、店租用實際記帳（和月報的生豆平均、店租估算不同），不估所得稅。黎明店營收除以 1.05 成未稅；苗栗店、Zonzon 免用統一發票，營收不除。紅字＝虧損。點月份可看那個月的月報。</p>
+        <div class="table-wrap"><table class="yr" id="ayTable"></table></div>
+      </div>
+      <div class="card">
+        <h3>每月營業額：<span id="ayChartTitle"></span></h3>
+        <div class="yr-chart" id="ayChart"></div>
+      </div>
+      <div class="card">
+        <h3>年度比較</h3>
+        <div class="table-wrap"><table class="yr" id="ayCmp"></table></div>
+      </div>
+    </div>
+
+    <div data-pane="acPersonal">
+      <div class="card">
+        <div class="toolbar">
+          <h3 style="margin:0">個人帳</h3>
+          <select id="apYear" style="width:auto"></select>
+          <button class="secondary small" id="apCsv">下載 CSV</button>
+        </div>
+        <p class="muted">每月收入和支出，支出按大分類加總。不含轉帳（投資在「投資專區」看）。要看每一筆，到「明細」選「只看個人」。</p>
+        <div class="table-wrap"><table class="yr" id="apTable"></table></div>
+      </div>
+      <div class="card">
+        <h3>年度比較</h3>
+        <div class="table-wrap"><table class="yr" id="apCmp"></table></div>
+      </div>
+    </div>
+
+    <div data-pane="acInvest"><div id="acInvest"></div></div>
+
+    <div data-pane="acUpload">
     <div class="card">
       <div class="toolbar">
         <h3 style="margin:0">營業額對帳</h3>
-        <input type="month" id="acMonth">
-        <button class="secondary small" id="acReload">重新載入</button>
       </div>
       <p class="muted">每月上傳 iCHEF 的「營業日報」和「關帳紀錄」匯出檔（xlsx），以及台新收單後台的「收據/發票金額」和「日對帳單明細」（xls），可以一次選好幾個。系統會先列出會改變的內容，按「確認寫入」才會存進去。</p>
       <div class="toolbar">
@@ -447,39 +529,7 @@
         <button id="acConfirm">確認寫入</button>
         <button class="secondary" id="acCancel">取消</button>
       </div>
-      <div id="acError" class="error hidden"></div>
-      <div id="acOk" class="success hidden"></div>
     </div>
-
-    <div class="card">
-      <h3>月報（損益）</h3>
-      <p class="muted">只算黎明店（貓燙有限公司）。點「營運費用」可展開明細。紅字＝虧損或人事超過 40%。</p>
-      <div id="acReport" class="muted">載入中…</div>
-    </div>
-
-    <div class="card">
-      <div class="toolbar">
-        <h3 style="margin:0">明細</h3>
-        <select id="acDetBook" style="width:auto"><option value="">公司＋個人</option><option value="company">只看公司</option><option value="personal">只看個人</option></select>
-        <input id="acDetQ" placeholder="搜尋品名、科目、卡片" style="width:auto;flex:1;min-width:140px">
-        <button class="secondary small" id="acDetCsv">下載 CSV</button>
-        <a href="ledger.html" target="_blank" rel="noopener" style="font-size:14px;color:var(--brand);text-decoration:none">手機記帳頁 ↗</a>
-      </div>
-      <p class="muted" id="acDetSum"></p>
-      <div class="table-wrap" style="max-height:480px;overflow:auto">
-        <table>
-          <thead><tr><th>日期</th><th>帳別</th><th>品名</th><th>分類</th><th class="num">金額</th><th>付款</th><th>備註</th></tr></thead>
-          <tbody id="acDet"><tr><td colspan="7" class="muted">載入中…</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="card">
-      <h3>本月固定支出</h3>
-      <p class="muted">每月應該有的固定支出與收入，檢查有沒有記到。和上次金額不同只是提醒；「沒記到」和「記了好幾筆」才需要處理。不再需要的項目按「停用」。</p>
-      <div id="acRecurring" class="muted">載入中…</div>
-    </div>
-
     <div class="card">
       <h3>逐日比對</h3>
       <p class="muted">只要有一項需要注意就會標黃。「已確認」或「公休」的日子不再提醒。</p>
@@ -489,6 +539,41 @@
           <tbody id="acDays"><tr><td colspan="6" class="muted">載入中…</td></tr></tbody>
         </table>
       </div>
+    </div>
+    </div>
+
+    <div data-pane="acPnl">
+    <div class="card">
+      <h3>月報（損益）</h3>
+      <p class="muted">只算黎明店（貓燙有限公司）。點「營運費用」可展開明細。紅字＝虧損或人事超過 40%。</p>
+      <div id="acReport" class="muted">載入中…</div>
+    </div>
+    </div>
+
+    <div data-pane="acDetail">
+    <div class="card">
+      <div class="toolbar">
+        <h3 style="margin:0">明細</h3>
+        <select id="acDetBook" style="width:auto"><option value="">公司＋個人</option><option value="company">只看公司</option><option value="personal">只看個人</option></select>
+        <input id="acDetQ" placeholder="搜尋品名、科目、卡片" style="width:auto;flex:1;min-width:140px">
+        <button class="secondary small" id="acDetCsv">下載 CSV</button>
+      </div>
+      <p class="muted" id="acDetSum"></p>
+      <div class="table-wrap" style="max-height:480px;overflow:auto">
+        <table>
+          <thead><tr><th>日期</th><th>帳別</th><th>品名</th><th>分類</th><th class="num">金額</th><th>付款</th><th>備註</th></tr></thead>
+          <tbody id="acDet"><tr><td colspan="7" class="muted">載入中…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    </div>
+
+    <div data-pane="acRecurring">
+    <div class="card">
+      <h3>本月固定支出</h3>
+      <p class="muted">每月應該有的固定支出與收入，檢查有沒有記到。和上次金額不同只是提醒；「沒記到」和「記了好幾筆」才需要處理。不再需要的項目按「停用」。</p>
+      <div id="acRecurring" class="muted">載入中…</div>
+    </div>
     </div>
   </section>
 </main>
@@ -581,7 +666,7 @@
   function hide(el) { el.classList.add('hidden'); }
 
   function showLogin(msg) {
-    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'acctView', 'topRight', 'nav'].forEach(function (id) { hide($(id)); });
+    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'acctView', 'storeView', 'topRight', 'nav'].forEach(function (id) { hide($(id)); });
     show($('loginView'));
     var err = $('loginError');
     if (msg) { err.textContent = msg; show(err); } else { hide(err); }
@@ -595,25 +680,46 @@
     $('who').textContent = s.email + '　';
     $('welcome').textContent = '歡迎，' + (s.ownerName || '負責人');
     $('expiry').textContent = '登入有效至 ' + formatTime(s.expiresAt) + '（之後需要重新登入）';
-    $('acctTabBtn').classList.toggle('hidden', !loadAcctSession());
-    switchTab('home');
+    var want = (location.hash || '').slice(1);
+    switchTab(window.AdminNav && AdminNav.isTab(want) ? want : 'home');
   }
 
+  // 分頁：選單由 admin-nav.js 畫；帳務的小分頁是 acctView 裡的 data-pane
+  var VIEWS = { home: 'homeView', salary: 'salaryView', overtime: 'overtimeView', payroll: 'payrollView', stats: 'statsView', store: 'storeView' };
+  var acctMonthLoaded = null;
   function switchTab(tab) {
-    Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) {
-      b.classList.toggle('active', b.getAttribute('data-tab') === tab);
-    });
-    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'acctView'].forEach(function (id) { hide($(id)); });
-    if (tab === 'home') { show($('homeView')); loadAudit(); }
-    if (tab === 'salary') { show($('salaryView')); hide($('editCard')); loadSalary(); }
-    if (tab === 'overtime') { show($('overtimeView')); loadOvertime(); }
-    if (tab === 'payroll') { show($('payrollView')); loadPayroll(); }
-    if (tab === 'stats') { show($('statsView')); loadStats(); }
-    if (tab === 'acct') { show($('acctView')); loadAcct(); }
+    var hasAcct = !!loadAcctSession();
+    if (/^ac/.test(tab) && !hasAcct) tab = 'home';
+    if (window.AdminNav) AdminNav.render($('nav'), { current: tab, onTab: switchTab, hide: hasAcct ? [] : ['acct'] });
+    try { history.replaceState(null, '', tab === 'home' ? location.pathname : '#' + tab); } catch (e) {}
+    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'acctView', 'storeView'].forEach(function (id) { hide($(id)); });
+    if (/^ac/.test(tab)) { show($('acctView')); showAcctPane(tab); return; }
+    show($(VIEWS[tab] || 'homeView'));
+    if (tab === 'home') loadAudit();
+    if (tab === 'salary') { hide($('editCard')); loadSalary(); }
+    if (tab === 'overtime') loadOvertime();
+    if (tab === 'payroll') loadPayroll();
+    if (tab === 'stats') loadStats();
   }
-  Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) {
-    b.addEventListener('click', function () { switchTab(b.getAttribute('data-tab')); });
+  window.addEventListener('hashchange', function () {
+    var want = (location.hash || '').slice(1);
+    if (session && window.AdminNav && AdminNav.isTab(want)) switchTab(want);
   });
+  function showAcctPane(pane) {
+    Array.prototype.forEach.call(document.querySelectorAll('#acctView [data-pane]'), function (el) {
+      el.classList.toggle('hidden', el.getAttribute('data-pane') !== pane);
+    });
+    var monthly = ['acPnl', 'acDetail', 'acUpload', 'acRecurring'].indexOf(pane) >= 0;
+    $('acMonthBar').classList.toggle('hidden', !monthly);
+    acMsg();
+    if (monthly) { if (!$('acMonth').value) $('acMonth').value = currentMonth(); if (acctMonthLoaded !== $('acMonth').value) loadAcct(); }
+    if (pane === 'acYears') loadYears();
+    if (pane === 'acPersonal') loadPersonal();
+    if (pane === 'acInvest') {
+      if (window.renderInvest) window.renderInvest($('acInvest'));
+      else $('acInvest').innerHTML = '<div class="card error">投資專區程式沒有載入，請重新整理。</div>';
+    }
+  }
 
   // ---------- Google 登入 ----------
   function onGoogleCredential(resp) {
@@ -1499,6 +1605,7 @@
       tr.classList.toggle('selected', prData.payslips[idx] && prData.payslips[idx].payslip_id === s.payslip_id);
     });
     $('slipTitle').textContent = s.name + '　' + $('prMonth').value + ' 薪資明細';
+    showSlipAttendance(s.name);
     var t = $('slipTotals');
     t.innerHTML = '';
     [['應發', s.gross_amount], ['扣除', s.deduction_amount], ['實領', s.net_amount]].forEach(function (x) {
@@ -1831,6 +1938,7 @@
   function loadAcct() {
     if (!$('acMonth').value) $('acMonth').value = currentMonth();
     var month = $('acMonth').value;
+    acctMonthLoaded = month;
     $('acReport').textContent = '載入中…';
     $('acDays').innerHTML = '<tr><td colspan="6" class="muted">載入中…</td></tr>';
     $('acRecurring').textContent = '載入中…';
@@ -2260,6 +2368,235 @@
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
+  // ---------- 帳務：歷年收支（acct-api pnl_years） ----------
+  var ayData = {}, ayCur = null;
+  function loadYears() {
+    var store = $('ayStore').value;
+    if (ayData[store]) { renderYears(); return; }
+    $('ayTable').innerHTML = '<tr><td class="muted">載入中…</td></tr>';
+    acct('pnl_years', { store: store }).then(function (r) { ayData[store] = r; renderYears(); })
+      .catch(function (e) { $('ayTable').innerHTML = ''; acMsg(e.message); });
+  }
+  $('ayStore').addEventListener('change', function () { ayCur = null; loadYears(); });
+  $('ayYear').addEventListener('change', function () { ayCur = Number($('ayYear').value); renderYears(); });
+
+  var AY_ROWS = [
+    ['營業額', 'gross'], ['未稅營收', 'net', 'b'], ['原料進貨', 'raw', 'sub'], ['毛利', 'gross_profit', 'b'],
+    ['人事', 'labor', 'sub'], ['人事占未稅營收', 'labor_pct', 'sub pct'], ['店租', 'rent', 'sub'], ['營運費用', 'opex', 'sub'],
+    ['非經常性支出', 'nonrec', 'sub'], ['營業利益（未扣負責人薪資）', 'operating', 'b'],
+    ['其他收入', 'other_income', 'sub'], ['利息支出', 'interest', 'sub'], ['本期損益（未扣負責人薪資）', 'profit', 'b'],
+    ['參考：負責人薪資', 'owner_salary', 'sub']
+  ];
+  function yrCell(tr, v, cls, isPct, signed) {
+    var td = document.createElement('td');
+    td.className = 'num' + (cls ? ' ' + cls : '');
+    if (v === null || v === undefined) td.textContent = '—';
+    else if (isPct) td.textContent = (v * 100).toFixed(1) + '%';
+    else { td.textContent = Number(v).toLocaleString('zh-TW'); if (signed && v < 0) td.className += ' neg'; }
+    tr.appendChild(td);
+    return td;
+  }
+  function yrHead(tbl, labels, linkFn) {
+    var thead = document.createElement('thead'), tr = document.createElement('tr');
+    labels.forEach(function (l, i) {
+      var th = document.createElement('th');
+      if (i) th.className = 'num' + (l === '全年' || l === '合計' ? ' tot' : '');
+      var href = linkFn && linkFn(i);
+      if (href) { var a = document.createElement('a'); a.href = '#'; a.textContent = l; a.addEventListener('click', function (e) { e.preventDefault(); href(); }); th.appendChild(a); }
+      else th.textContent = l;
+      tr.appendChild(th);
+    });
+    thead.appendChild(tr); tbl.appendChild(thead);
+  }
+  function renderYears() {
+    var r = ayData[$('ayStore').value];
+    if (!r) return;
+    var tbl = $('ayTable'), cmp = $('ayCmp'), sel = $('ayYear');
+    tbl.innerHTML = ''; cmp.innerHTML = '';
+    if (!r.years.length) { tbl.innerHTML = '<tr><td class="muted">這間店還沒有帳。往年的帳匯入後會自動出現。</td></tr>'; $('ayChart').innerHTML = ''; return; }
+    var ys = r.years.map(function (y) { return y.year; });
+    if (!ayCur || ys.indexOf(ayCur) < 0) ayCur = ys[ys.length - 1];
+    sel.innerHTML = '';
+    ys.slice().reverse().forEach(function (y) { var o = document.createElement('option'); o.value = y; o.textContent = y + ' 年'; if (y === ayCur) o.selected = true; sel.appendChild(o); });
+    var Y = r.years.filter(function (y) { return y.year === ayCur; })[0];
+    var canLink = r.store === 'maotang';
+    yrHead(tbl, [''].concat([1,2,3,4,5,6,7,8,9,10,11,12].map(function (m) { return m + ' 月'; }), ['全年']), function (i) {
+      if (!canLink || i < 1 || i > 12 || !Y.months[i - 1]) return null;
+      return function () { $('acMonth').value = ayCur + '-' + String(i).padStart(2, '0'); switchTab('acPnl'); };
+    });
+    var tb = document.createElement('tbody');
+    AY_ROWS.forEach(function (row) {
+      var tr = document.createElement('tr'); tr.className = row[2] || '';
+      var td = document.createElement('td'); td.className = 'lbl'; td.textContent = row[0]; tr.appendChild(td);
+      var isPct = /pct/.test(row[2] || ''), signed = /b/.test(row[2] || '') && row[1] !== 'net';
+      Y.months.forEach(function (m) { yrCell(tr, m ? m[row[1]] : null, '', isPct, signed); });
+      yrCell(tr, Y.total[row[1]], 'tot', isPct, signed);
+      tb.appendChild(tr);
+    });
+    tbl.appendChild(tb);
+    var note = '原料用當月實際進貨、店租用實際記帳（和月報的生豆平均、店租估算不同），不估所得稅。黎明店營收除以 1.05 成未稅；苗栗店、Zonzon 免用統一發票，營收不除。紅字＝虧損。' + (canLink ? '點月份可看那個月的月報。' : '');
+    if ((r.store === 'zhuanzhuan' || r.store === 'zonzon') && r.allocated_months.length)
+      note += ' Zonzon 時期沒標店別的支出，按當月兩店營收比例拆給苗栗店和 Zonzon（' + r.allocated_months[0] + '～' + r.allocated_months[r.allocated_months.length - 1] + '，估算）。';
+    $('ayNote').textContent = note;
+
+    // 年度比較
+    yrHead(cmp, ['年份', '有帳月數', '營業額', '未稅營收', '毛利', '人事', '人事占比', '店租', '營運費用＋非經常', '營業利益', '本期損益']);
+    var cb = document.createElement('tbody');
+    r.years.slice().reverse().forEach(function (y) {
+      var t = y.total, tr = document.createElement('tr');
+      var td = document.createElement('td'); td.className = 'lbl'; td.textContent = y.year + ' 年'; tr.appendChild(td);
+      yrCell(tr, y.months.filter(Boolean).length);
+      [t.gross, t.net, t.gross_profit, t.labor].forEach(function (v) { yrCell(tr, v); });
+      yrCell(tr, t.labor_pct, '', true);
+      yrCell(tr, t.rent); yrCell(tr, t.opex + t.nonrec);
+      yrCell(tr, t.operating, '', false, true); yrCell(tr, t.profit, '', false, true);
+      cb.appendChild(tr);
+    });
+    cmp.appendChild(cb);
+    var prev = r.years.filter(function (y) { return y.year === ayCur - 1; })[0];
+    drawMonthly($('ayChart'), Y, prev);
+    $('ayChartTitle').textContent = r.store_name + ' ' + ayCur + (prev ? ' 和 ' + (ayCur - 1) : '');
+  }
+
+  // 每月營業額折線：今年（藍）和去年（橘），一條軸、滑過顯示數字
+  function drawMonthly(box, Y, P) {
+    var W = 900, H = 260, L = 56, R = 16, T = 14, B = 30;
+    var series = [{ name: Y.year + ' 年', color: '#257de0', y: Y }];
+    if (P) series.push({ name: P.year + ' 年', color: '#f47230', y: P });
+    var max = 0;
+    series.forEach(function (s) { s.y.months.forEach(function (m) { if (m && m.gross > max) max = m.gross; }); });
+    if (!max) { box.innerHTML = '<p class="muted">沒有營業額資料</p>'; return; }
+    var step = Math.pow(10, Math.floor(Math.log10(max))), nice = Math.ceil(max / step) * step;
+    var x = function (i) { return L + (W - L - R) * i / 11; }, y = function (v) { return T + (H - T - B) * (1 - v / nice); };
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="每月營業額">';
+    for (var k = 0; k <= 4; k++) {
+      var v = nice * k / 4, yy = y(v);
+      svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="#efe8e2" stroke-width="1"/>' +
+        '<text x="' + (L - 8) + '" y="' + (yy + 4) + '" font-size="11" fill="#8a7f78" text-anchor="end">' + (v >= 10000 ? (v / 10000).toLocaleString('zh-TW') + ' 萬' : v) + '</text>';
+    }
+    for (var i = 0; i < 12; i++) svg += '<text x="' + x(i) + '" y="' + (H - 8) + '" font-size="11" fill="#8a7f78" text-anchor="middle">' + (i + 1) + '月</text>';
+    series.slice().reverse().forEach(function (s) {
+      var d = '', pts = '';
+      s.y.months.forEach(function (m, i) {
+        if (!m) return;
+        d += (d && s.y.months[i - 1] ? 'L' : 'M') + x(i) + ' ' + y(m.gross) + ' ';
+        pts += '<circle cx="' + x(i) + '" cy="' + y(m.gross) + '" r="4" fill="' + s.color + '" stroke="#fff" stroke-width="2"/>';
+      });
+      svg += '<path d="' + d + '" fill="none" stroke="' + s.color + '" stroke-width="2" stroke-linejoin="round"/>' + pts;
+    });
+    svg += '<line id="ayCross" x1="0" x2="0" y1="' + T + '" y2="' + (H - B) + '" stroke="#8a7f78" stroke-width="1" stroke-dasharray="3 3" visibility="hidden"/>';
+    svg += '<rect x="' + L + '" y="0" width="' + (W - L - R) + '" height="' + H + '" fill="transparent" id="ayHit"/></svg>';
+    box.innerHTML = svg + '<div class="yr-tip"></div><div class="yr-legend">' +
+      series.map(function (s) { return '<span><i style="background:' + s.color + '"></i>' + s.name + '</span>'; }).join('') + '</div>';
+    var tip = box.querySelector('.yr-tip'), hit = box.querySelector('#ayHit'), cross = box.querySelector('#ayCross'), sv = box.querySelector('svg');
+    hit.addEventListener('mousemove', function (e) {
+      var rc = sv.getBoundingClientRect(), px = (e.clientX - rc.left) * W / rc.width;
+      var i = Math.max(0, Math.min(11, Math.round((px - L) / (W - L - R) * 11)));
+      cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
+      tip.innerHTML = '<b>' + (i + 1) + ' 月</b><br>' + series.map(function (s) {
+        var m = s.y.months[i]; return s.name + '　' + (m ? Number(m.gross).toLocaleString('zh-TW') : '—');
+      }).join('<br>');
+      tip.style.display = 'block';
+      var left = x(i) * rc.width / W + 12; if (left > rc.width - 160) left -= 184;
+      tip.style.left = left + 'px'; tip.style.top = '10px';
+    });
+    hit.addEventListener('mouseleave', function () { tip.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); });
+  }
+
+  function csvDownload(name, rows) {
+    var q = function (v) { v = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var blob = new Blob(['﻿' + rows.map(function (r) { return r.map(q).join(','); }).join('\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  $('ayCsv').addEventListener('click', function () {
+    var r = ayData[$('ayStore').value]; if (!r || !r.years.length) return;
+    var Y = r.years.filter(function (y) { return y.year === ayCur; })[0];
+    var rows = [['項目'].concat([1,2,3,4,5,6,7,8,9,10,11,12].map(function (m) { return m + '月'; }), ['全年'])];
+    AY_ROWS.forEach(function (row) {
+      var pct = /pct/.test(row[2] || ''), f = function (v) { return v === null || v === undefined ? '' : pct ? (v * 100).toFixed(1) + '%' : v; };
+      rows.push([row[0]].concat(Y.months.map(function (m) { return m ? f(m[row[1]]) : ''; }), [f(Y.total[row[1]])]));
+    });
+    csvDownload('貓燙歷年收支_' + r.store_name + '_' + ayCur + '.csv', rows);
+  });
+
+  // ---------- 帳務：個人帳（acct-api personal_years） ----------
+  var apData = null, apCur = null;
+  function loadPersonal() {
+    if (apData) { renderPersonal(); return; }
+    $('apTable').innerHTML = '<tr><td class="muted">載入中…</td></tr>';
+    acct('personal_years').then(function (r) { apData = r; renderPersonal(); })
+      .catch(function (e) { $('apTable').innerHTML = ''; acMsg(e.message); });
+  }
+  $('apYear').addEventListener('change', function () { apCur = Number($('apYear').value); renderPersonal(); });
+  function apRows() {
+    return [['收入', function (m) { return m.income; }, 'b'], ['支出', function (m) { return m.expense; }, 'b']]
+      .concat(apData.categories.map(function (c) { return [c, function (m) { return m.cats[c] || 0; }, 'sub']; }))
+      .concat([['結餘', function (m) { return m.net; }, 'b', true]]);
+  }
+  function renderPersonal() {
+    var r = apData, tbl = $('apTable'), cmp = $('apCmp'), sel = $('apYear');
+    tbl.innerHTML = ''; cmp.innerHTML = '';
+    if (!r.years.length) { tbl.innerHTML = '<tr><td class="muted">還沒有個人帳</td></tr>'; return; }
+    var ys = r.years.map(function (y) { return y.year; });
+    if (!apCur || ys.indexOf(apCur) < 0) apCur = ys[ys.length - 1];
+    sel.innerHTML = '';
+    ys.slice().reverse().forEach(function (y) { var o = document.createElement('option'); o.value = y; o.textContent = y + ' 年'; if (y === apCur) o.selected = true; sel.appendChild(o); });
+    var Y = r.years.filter(function (y) { return y.year === apCur; })[0];
+    yrHead(tbl, [''].concat([1,2,3,4,5,6,7,8,9,10,11,12].map(function (m) { return m + ' 月'; }), ['全年']));
+    var tb = document.createElement('tbody');
+    apRows().forEach(function (row) {
+      var tr = document.createElement('tr'); tr.className = row[2];
+      var td = document.createElement('td'); td.className = 'lbl'; td.textContent = row[0]; tr.appendChild(td);
+      Y.months.forEach(function (m) { yrCell(tr, m ? row[1](m) : null, '', false, row[3]); });
+      yrCell(tr, row[1](Y.total), 'tot', false, row[3]);
+      tb.appendChild(tr);
+    });
+    tbl.appendChild(tb);
+    yrHead(cmp, ['年份', '有帳月數', '收入', '支出', '結餘', '每月平均支出']);
+    var cb = document.createElement('tbody');
+    r.years.slice().reverse().forEach(function (y) {
+      var n = y.months.filter(Boolean).length, tr = document.createElement('tr');
+      var td = document.createElement('td'); td.className = 'lbl'; td.textContent = y.year + ' 年'; tr.appendChild(td);
+      yrCell(tr, n); yrCell(tr, y.total.income); yrCell(tr, y.total.expense); yrCell(tr, y.total.net, '', false, true);
+      yrCell(tr, n ? Math.round(y.total.expense / n) : null);
+      cb.appendChild(tr);
+    });
+    cmp.appendChild(cb);
+  }
+  $('apCsv').addEventListener('click', function () {
+    if (!apData || !apData.years.length) return;
+    var Y = apData.years.filter(function (y) { return y.year === apCur; })[0];
+    var rows = [['項目'].concat([1,2,3,4,5,6,7,8,9,10,11,12].map(function (m) { return m + '月'; }), ['全年'])];
+    apRows().forEach(function (row) { rows.push([row[0]].concat(Y.months.map(function (m) { return m ? row[1](m) : ''; }), [row[1](Y.total)])); });
+    csvDownload('貓燙個人帳_' + apCur + '.csv', rows);
+  });
+
+  // ---------- 薪資草稿：點開某人時顯示當月出勤休假統計（attendance_stats，和「出勤休假統計」同一份） ----------
+  var attCache = {};
+  function showSlipAttendance(name) {
+    var box = $('slipAtt'), month = $('prMonth').value;
+    box.textContent = '出勤統計載入中…'; show(box);
+    var p = attCache[month] ? Promise.resolve(attCache[month]) : authed('attendance_stats', { month: month }).then(function (res) {
+      if (!res.ok) throw new Error(res.error); attCache[month] = res.rows; return res.rows;
+    });
+    p.then(function (rows) {
+      if ($('prMonth').value !== month) return;
+      var r = rows.filter(function (x) { return x.name === name; })[0];
+      if (!r) { box.textContent = '這個月沒有 ' + name + ' 的出勤資料。'; return; }
+      var leaves = ['事假', '病假', '生理假', '公假', '颱風假', '特休', '餘假'].filter(function (t) { return r.leave_month[t]; })
+        .map(function (t) { return t + ' ' + fmtDH(r.leave_month[t]); });
+      var lines = [
+        '<b>' + month + ' 出勤</b>：' + r.days + ' 天，在場 ' + fmtH(r.onsite_minutes) + '，打卡工時 ' + fmtH(r.worked_minutes),
+        '遲到早退：' + (r.late_count ? r.late_count + ' 次、' + r.late_minutes + ' 分' : '沒有') + '　加班核准：' + (r.overtime_minutes ? fmtH(r.overtime_minutes) : '沒有'),
+        '請假：' + (leaves.length ? leaves.join('、') : '沒有') + (r.missing_days.length ? '　<span style="color:var(--danger)">⚠️ 打卡不完整：' + r.missing_days.map(escHtml).join('、') + '</span>' : '')
+      ];
+      box.innerHTML = lines.join('<br>') + '<br><a href="#" id="slipAttMore" style="color:var(--brand)">看出勤休假統計 ›</a>';
+      $('slipAttMore').addEventListener('click', function (e) { e.preventDefault(); $('stMonth').value = month; switchTab('stats'); });
+    }).catch(function (e) { box.textContent = '出勤統計讀取失敗：' + e.message; });
+  }
+  function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
   // ---------- 登出 ----------
   function logout(msg) {
     clearSession();
@@ -2276,6 +2613,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-14-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-15-01</div>
 </body>
 </html>

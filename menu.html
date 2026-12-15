@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：menu.html（菜單管理）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-15-05  負責人登入後，頁首下方加後台共用選單 admin-nav.js（首頁／人事／帳務／門市），拿掉原本的「回後台」等連結
  2026-12-15-04  負責人 12/15「可以寫」日文、韓文菜單：修改品項、修改分類、店內規則上方有「中文／EN／日本語／한국어」小分頁，
                        看得到、也可以改各語言；日韓顯示狀態（自動翻譯／手動／需要更新／還沒翻譯）。存檔後後端自動翻譯（英文空白也會補）。後端 admin 2026-12-15-02。
  2026-12-15-03  05:50  客人菜單中英文切換：分類多「英文警語」、店內設定多「店內規則（英文）」。
@@ -89,14 +90,12 @@
 <header>
   <h1>貓燙後台・菜單管理</h1>
   <div class="r">
-    <a href="index.html">‹ 回後台</a>
-    <a href="floor.html">座位平面圖</a>
-    <a href="counter.html" target="_blank">櫃檯頁</a>
-    <a href="https://mountaintowncoffee.github.io/menu/" target="_blank">客人菜單</a>
     <span id="who"></span>
     <button id="btnOut" class="btn s hide" onclick="logout()">登出</button>
   </div>
 </header>
+<div id="adminNav"></div>
+<script src="admin-nav.js"></script>
 
 <div id="login" class="card">
   <h3 style="justify-content:center">請用 Google 帳號登入</h3>
@@ -160,6 +159,7 @@ function start() {
   if (sess.role === '店長') { TABS = [['stock', '甜點盤點']]; tab = 'stock'; }
   $('login').classList.add('hide'); $('app').classList.remove('hide'); $('btnOut').classList.remove('hide');
   $('who').textContent = (sess.name || sess.email) + '・' + sess.role;
+  if (sess.role === '負責人' && window.AdminNav) AdminNav.render($('adminNav'), { current: 'menu' });
   load();
 }
 function load() {
