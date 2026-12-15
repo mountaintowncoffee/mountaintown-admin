@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-16-01  01:30  帳務的月份改成「年」「月」兩個下拉選單（和出勤休假統計一樣），年份從 2021 起
  2026-12-15-01  20:30  整理版面：上排改成 4 組（首頁／人事／帳務／門市），下排小分頁，選單由共用檔 admin-nav.js 畫（排班、菜單管理、座位平面圖同一條）；
                        網址加 #分頁 可直接打開某個分頁。帳務改成小分頁：歷年收支（新，黎明店／苗栗店／Zonzon／全部合計，每年 12 個月、年度比較）、
                        月報、明細、對帳上傳（含逐日比對）、固定支出、個人帳（新，每月收入支出按分類）、投資專區（admin-invest.js）。
@@ -466,7 +467,7 @@
     <div class="card" id="acMonthBar">
       <div class="toolbar">
         <h3 style="margin:0">月份</h3>
-        <input type="month" id="acMonth">
+        <span id="acMonth" class="toolbar"></span>
         <button class="secondary small" id="acReload">重新載入</button>
       </div>
     </div>
@@ -712,7 +713,7 @@
     var monthly = ['acPnl', 'acDetail', 'acUpload', 'acRecurring'].indexOf(pane) >= 0;
     $('acMonthBar').classList.toggle('hidden', !monthly);
     acMsg();
-    if (monthly) { if (!$('acMonth').value) $('acMonth').value = currentMonth(); if (acctMonthLoaded !== $('acMonth').value) loadAcct(); }
+    if (monthly) { if (acctMonthLoaded !== $('acMonth').value) loadAcct(); }
     if (pane === 'acYears') loadYears();
     if (pane === 'acPersonal') loadPersonal();
     if (pane === 'acInvest') {
@@ -1122,11 +1123,11 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   }
   // 年份、月份兩個下拉選單；元素的 .value 讀寫 'YYYY-MM'
-  function makeMonthPicker(id, onChange) {
+  function makeMonthPicker(id, onChange, startYear) {
     var el = $(id);
     var ys = document.createElement('select'), ms = document.createElement('select');
     var nowY = new Date().getFullYear();
-    for (var y = 2026; y <= Math.max(nowY + 1, 2026); y++) {
+    for (var y = startYear || 2026; y <= Math.max(nowY + 1, 2026); y++) {
       var o = document.createElement('option'); o.value = String(y); o.textContent = y + ' 年'; ys.appendChild(o);
     }
     for (var m = 1; m <= 12; m++) {
@@ -1936,7 +1937,6 @@
   }
 
   function loadAcct() {
-    if (!$('acMonth').value) $('acMonth').value = currentMonth();
     var month = $('acMonth').value;
     acctMonthLoaded = month;
     $('acReport').textContent = '載入中…';
@@ -2344,7 +2344,8 @@
     acctPending = null; hide($('acPreview')); hide($('acPreviewActions')); $('acFiles').value = ''; acMsg();
   });
   $('acReload').addEventListener('click', loadAcct);
-  $('acMonth').addEventListener('change', loadAcct);
+  makeMonthPicker('acMonth', loadAcct, 2021);
+  $('acMonth').value = currentMonth();
 
   // ---------- 小工具 ----------
   // 一律用 textContent 放資料，避免資料內容被當成網頁程式執行
@@ -2613,6 +2614,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-15-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-16-01</div>
 </body>
 </html>
