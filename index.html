@@ -2,6 +2,9 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-16-02  17:20  首頁改成「要確認的事」：待審核（請假、補卡、換班、國定假日調移、加班、薪資異議）、薪資進度（沒有金額）、
+                       帳務要處理（只有件數）、近期時程（自動帶入劃假、班表公告、發薪日，也可以自己新增）；登入與操作紀錄放最下面，
+                       預設近 3 天，按「看更早」到 7 天，紀錄裡不顯示金額。後端 admin 2026-12-16-01 的 homeTodo／eventSave、acct-api 2026-12-16-01 的 todo
  2026-12-16-01  01:30  帳務的月份改成「年」「月」兩個下拉選單（和出勤休假統計一樣），年份從 2021 起
  2026-12-15-01  20:30  整理版面：上排改成 4 組（首頁／人事／帳務／門市），下排小分頁，選單由共用檔 admin-nav.js 畫（排班、菜單管理、座位平面圖同一條）；
                        網址加 #分頁 可直接打開某個分頁。帳務改成小分頁：歷年收支（新，黎明店／苗栗店／Zonzon／全部合計，每年 12 個月、年度比較）、
@@ -156,6 +159,23 @@
   .link-cards a { display: block; padding: 16px; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; color: var(--text); background: #fff; }
   .link-cards a:hover { border-color: var(--brand); }
   .link-cards b { display: block; color: var(--brand); margin-bottom: 4px; }
+  .home-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .home-grid .card { margin-bottom: 0; }
+  @media (max-width: 760px) { .home-grid { grid-template-columns: 1fr; } }
+  #homeView .home-grid { margin-bottom: 16px; }
+  .todo { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .todo:last-child { border-bottom: 0; }
+  .todo .n { min-width: 34px; text-align: center; font-weight: 700; color: #fff; background: var(--brand); border-radius: 12px; padding: 1px 8px; font-size: 13px; }
+  .todo .n.zero { background: #eee; color: var(--muted); }
+  .todo a { color: var(--text); text-decoration: none; flex: 1; }
+  .todo a:hover { color: var(--brand); }
+  .todo .go { color: var(--brand); font-size: 13px; }
+  .ev { display: flex; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); align-items: center; }
+  .ev:last-child { border-bottom: 0; }
+  .ev .d { width: 92px; color: var(--muted); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .ev .d.soon { color: var(--brand); font-weight: 600; }
+  .ev .t { flex: 1; }
+  .ev button { padding: 3px 8px; font-size: 12px; }
   .att-box { background: #faf6f3; border-radius: 8px; padding: 10px 14px; margin: 8px 0 12px; font-size: 14px; line-height: 1.7; }
   @media (max-width: 600px) {
     #auditTable th:nth-child(3), #auditTable td:nth-child(3) { display: none; }
@@ -186,9 +206,29 @@
 
   <!-- 首頁 -->
   <section id="homeView" class="hidden">
+    <div class="toolbar" style="margin-bottom:12px">
+      <h2 id="welcome" style="margin:0;font-size:20px">歡迎</h2>
+      <span class="muted" id="expiry"></span>
+    </div>
+    <div class="home-grid">
+      <div class="card">
+        <h3>要確認的事</h3>
+        <div id="hmReview" class="muted">載入中…</div>
+      </div>
+      <div class="card" id="hmAcctCard">
+        <h3>帳務要處理</h3>
+        <div id="hmAcct" class="muted">載入中…</div>
+      </div>
+    </div>
     <div class="card">
-      <h2 id="welcome">歡迎</h2>
-      <p class="muted" id="expiry"></p>
+      <h3>近期時程</h3>
+      <div id="hmEvents" class="muted">載入中…</div>
+      <div class="toolbar" style="margin-top:12px">
+        <input type="date" id="hmEvDate" style="width:auto">
+        <input type="text" id="hmEvTitle" maxlength="100" placeholder="新增事項，例如：勞資會議" style="flex:1;min-width:180px;width:auto">
+        <button class="small" id="hmEvAdd">新增</button>
+      </div>
+      <div id="hmEvErr" class="error hidden"></div>
     </div>
     <div class="card">
       <h3>最近的登入與操作紀錄</h3>
@@ -199,6 +239,7 @@
           <tbody id="auditBody"><tr><td colspan="3" class="muted">載入中…</td></tr></tbody>
         </table>
       </div>
+      <div class="actions"><button class="secondary small hidden" id="auditMore">看更早（到 7 天前）</button></div>
     </div>
   </section>
 
@@ -696,7 +737,7 @@
     ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'acctView', 'storeView'].forEach(function (id) { hide($(id)); });
     if (/^ac/.test(tab)) { show($('acctView')); showAcctPane(tab); return; }
     show($(VIEWS[tab] || 'homeView'));
-    if (tab === 'home') loadAudit();
+    if (tab === 'home') loadHome();
     if (tab === 'salary') { hide($('editCard')); loadSalary(); }
     if (tab === 'overtime') loadOvertime();
     if (tab === 'payroll') loadPayroll();
@@ -742,34 +783,17 @@
   }
 
   // ---------- 稽核紀錄 ----------
+  var auditRows = [], auditAll = false;
   function loadAudit() {
     var tbody = $('auditBody');
     hide($('auditError'));
-    authed('audit_recent', { limit: 30 })
+    auditAll = false;
+    authed('audit_recent', { limit: 200 })
       .then(function (res) {
         if (!res.ok) throw new Error(res.error);
-        tbody.innerHTML = '';
-        if (!res.rows.length) { tbody.innerHTML = '<tr><td colspan="3" class="muted">目前沒有紀錄</td></tr>'; return; }
-        res.rows.forEach(function (r) {
-          var tr = document.createElement('tr');
-          addCell(tr, formatTime(r.occurred_at));
-          addCell(tr, ACTION_LABELS[r.action] || r.action);
-          var detail = [];
-          var a = r.after_data || {};
-          if (a.email) detail.push(a.email);
-          if (a.employee_name && (a.effective_date || a.effective_month)) detail.push(a.employee_name + '（生效 ' + (a.effective_date || String(a.effective_month).slice(0, 7)) + '）');
-          else if (a.employee_name && 'termination_date' in a) detail.push(a.employee_name + ' 離職日：' + (a.termination_date || '清除'));
-          else if (a.employee_name && a.start_date) detail.push(a.employee_name + ' ' + a.start_date + ' ~ ' + (a.end_date || '未定'));
-          else if (a.employee_name && a.employment_type) detail.push(a.employee_name + ' → ' + a.employment_type);
-          else if (a.employee_name && a.work_date) detail.push(a.employee_name + ' ' + a.work_date + ' ' + (a.status === 'rejected' ? '不核准' : a.approved_minutes + ' 分鐘'));
-          else if (a.employee_name && a.allowance_type) detail.push(a.employee_name + ' ' + a.allowance_type + ' ' + money(a.amount));
-          else if (a.allowance_type) detail.push(a.allowance_type + ' 結束日：' + (a.end_date || '清除'));
-          else if (a.employee_name) detail.push(a.employee_name + ' ' + (a.category || '') + ' ' + (a.amount ? money(a.amount) : ''));
-          if (a.month && !a.employee_name) detail.push(a.month);
-          if (r.note) detail.push(r.note);
-          addCell(tr, detail.join('　'), 'detail');
-          tbody.appendChild(tr);
-        });
+        var week = Date.now() - 7 * 86400000;
+        auditRows = res.rows.filter(function (r) { return new Date(r.occurred_at).getTime() >= week; });
+        renderAudit();
       })
       .catch(function (e) {
         if (e.message === 'unauthorized') return;
@@ -777,6 +801,123 @@
         show($('auditError'));
       });
   }
+  // 預設只顯示近 3 天；「看更早」到 7 天。內容不顯示金額。
+  function renderAudit() {
+    var tbody = $('auditBody');
+    var cut = Date.now() - 3 * 86400000;
+    var rows = auditAll ? auditRows : auditRows.filter(function (r) { return new Date(r.occurred_at).getTime() >= cut; });
+    $('auditMore').classList.toggle('hidden', auditAll || rows.length === auditRows.length);
+    tbody.innerHTML = '';
+    if (!rows.length) { tbody.innerHTML = '<tr><td colspan="3" class="muted">' + (auditAll ? '7 天內沒有紀錄' : '近 3 天沒有紀錄') + '</td></tr>'; return; }
+    rows.forEach(function (r) {
+      var tr = document.createElement('tr');
+      addCell(tr, formatTime(r.occurred_at));
+      addCell(tr, ACTION_LABELS[r.action] || r.action);
+      var detail = [];
+      var a = r.after_data || {};
+      if (a.email) detail.push(a.email);
+      if (a.employee_name && (a.effective_date || a.effective_month)) detail.push(a.employee_name + '（生效 ' + (a.effective_date || String(a.effective_month).slice(0, 7)) + '）');
+      else if (a.employee_name && 'termination_date' in a) detail.push(a.employee_name + ' 離職日：' + (a.termination_date || '清除'));
+      else if (a.employee_name && a.start_date) detail.push(a.employee_name + ' ' + a.start_date + ' ~ ' + (a.end_date || '未定'));
+      else if (a.employee_name && a.employment_type) detail.push(a.employee_name + ' → ' + a.employment_type);
+      else if (a.employee_name && a.work_date) detail.push(a.employee_name + ' ' + a.work_date + ' ' + (a.status === 'rejected' ? '不核准' : a.approved_minutes + ' 分鐘'));
+      else if (a.employee_name && a.allowance_type) detail.push(a.employee_name + ' ' + a.allowance_type);
+      else if (a.allowance_type) detail.push(a.allowance_type + ' 結束日：' + (a.end_date || '清除'));
+      else if (a.employee_name) detail.push(a.employee_name + ' ' + (a.category || ''));
+      if (a.month && !a.employee_name) detail.push(a.month);
+      if (r.note) detail.push(r.note);
+      addCell(tr, detail.join('　'), 'detail');
+      tbody.appendChild(tr);
+    });
+  }
+  $('auditMore').addEventListener('click', function () { auditAll = true; renderAudit(); });
+
+  // ---------- 首頁：要確認的事、帳務要處理、近期時程（只有件數和日期，沒有金額） ----------
+  var LIFF_URL = 'https://liff.line.me/2011700774-SyRPvpY4';
+  var PAY_STATUS = { none: '還沒產生', draft: '草稿', approved: '已核准', published: '已發布', closed: '已結案' };
+  function todoRow(box, n, label, unit, go) {
+    var row = document.createElement('div'); row.className = 'todo';
+    var b = document.createElement('span'); b.className = 'n' + (n ? '' : ' zero'); b.textContent = n; row.appendChild(b);
+    var a = document.createElement('a'); a.href = '#'; a.textContent = label + (unit ? '（' + n + ' ' + unit + '）' : '');
+    var g = document.createElement('span'); g.className = 'go'; g.textContent = '前往 ›';
+    a.addEventListener('click', function (e) { e.preventDefault(); go(); });
+    g.style.cursor = 'pointer'; g.addEventListener('click', go);
+    row.appendChild(a); row.appendChild(g); box.appendChild(row);
+  }
+  function openUrl(u, blank) { return function () { if (blank) window.open(u, '_blank', 'noopener'); else location.href = u; }; }
+  function loadHome() {
+    loadAudit();
+    var hasAcct = !!loadAcctSession();
+    $('hmAcctCard').classList.toggle('hidden', !hasAcct);
+    adminFn('homeTodo').then(renderHome).catch(function (e) {
+      $('hmReview').textContent = e.message; $('hmEvents').textContent = '';
+    });
+    if (hasAcct) acct('todo').then(renderHomeAcct).catch(function (e) { $('hmAcct').textContent = e.message; });
+  }
+  function renderHome(r) {
+    var box = $('hmReview'); box.innerHTML = ''; box.className = '';
+    var v = r.review, any = false;
+    [['leave', '請假待審核', openUrl(LIFF_URL, true)], ['makeup', '補卡待審核', openUrl(LIFF_URL, true)],
+     ['exchange', '換班待審核', openUrl(LIFF_URL, true)], ['holiday_swap', '國定假日調移待審核', openUrl('schedule.html')],
+     ['overtime', '加班待審核', function () { if (v.overtime_month) $('otMonth').value = v.overtime_month; switchTab('overtime'); }],
+     ['dispute', '員工對薪資有異議', function () { switchTab('payroll'); }]].forEach(function (x) {
+      if (v[x[0]]) { any = true; todoRow(box, v[x[0]], x[1], '', x[2]); }
+    });
+    if (!any) { var p = document.createElement('p'); p.className = 'muted'; p.style.margin = '4px 0 8px'; p.textContent = '目前沒有要審核的。'; box.appendChild(p); }
+    (r.payroll || []).forEach(function (pp) {
+      var row = document.createElement('div'); row.className = 'todo';
+      var a = document.createElement('a'); a.href = '#';
+      a.textContent = Number(pp.month.slice(5)) + ' 月薪資：' + (PAY_STATUS[pp.status] || pp.status);
+      a.addEventListener('click', function (e) { e.preventDefault(); $('prMonth').value = pp.month; switchTab('payroll'); });
+      var g = document.createElement('span'); g.className = 'go'; g.textContent = '薪資草稿 ›';
+      row.appendChild(a); row.appendChild(g); box.appendChild(row);
+    });
+    renderEvents(r.events || [], r.today);
+  }
+  function renderHomeAcct(r) {
+    var box = $('hmAcct'); box.innerHTML = ''; box.className = '';
+    var items = r.items.filter(function (x) { return x.n > 0; });
+    if (!items.length) { box.innerHTML = '<p class="muted" style="margin:4px 0">目前沒有要處理的。</p>'; return; }
+    items.forEach(function (x) {
+      todoRow(box, x.n, x.label, '', x.pane === 'ledger' ? openUrl('ledger.html', true) : function () {
+        if (x.month) $('acMonth').value = x.month; acctMonthLoaded = null; switchTab(x.pane);
+      });
+    });
+  }
+  function md(d) { return Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) + '（' + '日一二三四五六'.charAt(new Date(d + 'T00:00:00').getDay()) + '）'; }
+  function renderEvents(list, today) {
+    var box = $('hmEvents'); box.innerHTML = ''; box.className = '';
+    if (!list.length) { box.innerHTML = '<p class="muted" style="margin:4px 0">30 天內沒有排定的事。</p>'; return; }
+    var soon = new Date(today + 'T00:00:00').getTime() + 3 * 86400000;
+    list.forEach(function (e) {
+      var row = document.createElement('div'); row.className = 'ev';
+      var d = document.createElement('span'); d.className = 'd' + (new Date(e.date + 'T00:00:00').getTime() <= soon ? ' soon' : '');
+      d.textContent = (e.date < today ? '已過 ' : '') + md(e.date);
+      var t = document.createElement('span'); t.className = 't'; t.textContent = e.title + (e.note ? '　' + e.note : '');
+      row.appendChild(d); row.appendChild(t);
+      if (e.kind === 'manual') {
+        var ok = document.createElement('button'); ok.className = 'secondary'; ok.textContent = '完成';
+        ok.addEventListener('click', function () { eventSave({ op: 'done', id: e.id }); });
+        var del = document.createElement('button'); del.className = 'secondary'; del.textContent = '刪除';
+        del.addEventListener('click', function () { eventSave({ op: 'delete', id: e.id }); });
+        row.appendChild(ok); row.appendChild(del);
+      } else {
+        var tag = document.createElement('span'); tag.className = 'muted'; tag.textContent = '自動'; row.appendChild(tag);
+      }
+      box.appendChild(row);
+    });
+  }
+  function eventSave(data) {
+    hide($('hmEvErr'));
+    return adminFn('eventSave', { data: data }).then(function () {
+      return adminFn('homeTodo').then(function (r) { renderEvents(r.events || [], r.today); });
+    }).catch(function (e) { $('hmEvErr').textContent = e.message; show($('hmEvErr')); });
+  }
+  $('hmEvAdd').addEventListener('click', function () {
+    var t = $('hmEvTitle').value.trim(), d = $('hmEvDate').value;
+    if (!d || !t) { $('hmEvErr').textContent = '請選日期並填事項'; show($('hmEvErr')); return; }
+    eventSave({ date: d, title: t }).then(function () { $('hmEvTitle').value = ''; });
+  });
 
   // ---------- 員工薪資設定 ----------
   function loadSalary() {
@@ -2614,6 +2755,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-16-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-16-02</div>
 </body>
 </html>
