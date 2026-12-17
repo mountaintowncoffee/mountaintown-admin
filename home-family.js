@@ -1,7 +1,7 @@
 /*
 ===== 版本紀錄（最新在最上面）=====
 檔名：home-family.js（家庭餐費結算卡，共用）｜放在 GitHub Pages：mountaintown-admin
-用在：home-ledger.html（太太的家用記帳頁）、ledger.html（負責人記帳頁）最下面
+用在：home-ledger.html（太太的寶寶記帳頁）、ledger.html（負責人記帳頁）最下面
 2026-12-18-01  第一版：本月兩邊家庭餐費、即時誰欠誰；上個月起每月 1 號結算，付款的人按「我已付款」（轉帳／現金）、收款的人按「已收到」，兩本帳各記一筆
 ====================================
 用法：HomeFamily.render(容器, 呼叫後端的函式(action, data) → Promise)

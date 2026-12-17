@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <!--
 ===== 版本紀錄（最新在最上面）=====
-檔名：home-ledger.html（家用記帳頁，太太用）｜放在 GitHub Pages：mountaintown-admin
+檔名：home-ledger.html（寶寶記帳頁，太太用；12/18 前叫家用記帳頁）｜放在 GitHub Pages：mountaintown-admin
+2026-12-18-02  改名「寶寶記帳」（負責人 12/18）、顏色改愛馬仕橘 #F37021、主畫面圖示改「寶」字
 2026-12-18-01  第一版（負責人 12/18「可以寫」）：一打開就是大輸入框，打字或按鍵盤上的麥克風用講的（例：午餐便當 120、跟老公吃火鍋 1280 家庭），
                或拍單據 → AI 填好品名、金額、分類、帳戶、家庭餐費 → 看一眼按「確認記帳」；也可手動記一筆。最近 30 天明細可改、可作廢
                （老公改過的標「已被修改」）。「本月」看收支與各分類；「分類」可新增、改名、隱藏、排序。最下面是家庭餐費結算卡（home-family.js）。
@@ -16,16 +17,16 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="家用記帳">
-<meta name="theme-color" content="#5E8B6B">
+<meta name="apple-mobile-web-app-title" content="寶寶記帳">
+<meta name="theme-color" content="#F37021">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="apple-touch-icon" href="home-icon-180.png">
-<link rel="icon" href="home-icon-180.png">
-<title>家用記帳</title>
+<link rel="apple-touch-icon" href="home-icon-180.png?v=2">
+<link rel="icon" href="home-icon-180.png?v=2">
+<title>寶寶記帳</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="home-family.js"></script>
 <style>
-  :root { --brand:#5E8B6B; --soft:#e5efe7; --bg:#f5f4f0; --card:#fff; --text:#2b2a26; --muted:#85807a; --line:#e4e0da; --danger:#b3261e; --ok:#2e7d4f; --fam:#BE5A34; --famsoft:#f6e6df; }
+  :root { --brand:#F37021; --soft:#fde6d6; --bg:#f5f4f0; --card:#fff; --text:#2b2a26; --muted:#85807a; --line:#e4e0da; --danger:#b3261e; --ok:#2e7d4f; --fam:#9a4a12; --famsoft:#fbe1cc; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html { background:var(--brand); }
   body { margin:0; min-height:100vh; font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif; background:var(--bg); color:var(--text); font-size:16px; padding-bottom:calc(70px + env(safe-area-inset-bottom)); }
@@ -84,7 +85,7 @@
 </style>
 </head>
 <body>
-<header><h1>家用記帳</h1><button id="logout" class="hidden">登出</button></header>
+<header><h1>寶寶記帳</h1><button id="logout" class="hidden">登出</button></header>
 <main>
   <div id="login" class="hidden">
     <p>請用 Google 帳號登入</p>
@@ -93,7 +94,7 @@
   </div>
 
   <div id="app" class="hidden">
-    <div id="ownerBar" class="ownerBar hidden">你正在看太太的家用記帳。修改或作廢會留紀錄，她那邊會看到「已被修改」。</div>
+    <div id="ownerBar" class="ownerBar hidden">你正在看太太的寶寶記帳。修改或作廢會留紀錄，她那邊會看到「已被修改」。</div>
 
     <!-- 記帳 -->
     <section id="pgAdd">
@@ -148,7 +149,7 @@
   </div>
 </main>
 <nav id="nav" class="hidden"><button data-p="pgAdd" class="on">記帳</button><button data-p="pgMonth">本月</button><button data-p="pgCats">分類</button></nav>
-<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">家用記帳頁版本 2026-12-18-01</div>
+<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">寶寶記帳頁版本 2026-12-18-02</div>
 
 <script>
 (function () {
@@ -199,7 +200,7 @@
     fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'login', idToken: resp.credential }) })
       .then(function (r) { return r.json(); })
       .then(function (res) {
-        if (!res.ok) { var m = $('loginMsg'); m.textContent = '這個 Google 帳號沒有開通家用記帳'; show(m); return; }
+        if (!res.ok) { var m = $('loginMsg'); m.textContent = '這個 Google 帳號沒有開通寶寶記帳'; show(m); return; }
         localStorage.setItem(KEY, JSON.stringify({ token: res.token, expiresAt: res.expiresAt }));
         start();
       });
