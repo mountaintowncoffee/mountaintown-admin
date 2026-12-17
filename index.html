@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-17-02  14:40  出勤休假統計（含薪資草稿點開某人的出勤）改走 Supabase 雲端小程式 admin 的 attendanceStats，畫面沒改，應該會快很多
  2026-12-17-01  13:40  搬離 Apps Script 第 1、2 步：操作紀錄、員工薪資設定（存檔、同步身分、離職日、停權／恢復、留職停薪、固定加項）
                        改走 Supabase 雲端小程式 admin 2026-12-17-01（資料庫 hr_*）；畫面和規則沒改。登入、2026 年月份的加班審核與產生草稿仍走 Apps Script（1/6 停用）
  2026-12-16-02  17:20  首頁改成「要確認的事」：待審核（請假、補卡、換班、國定假日調移、加班、薪資異議）、薪資進度（沒有金額）、
@@ -681,7 +682,7 @@
   // 2026-12-17 起這些動作改走 Supabase 雲端小程式 admin（adminFn）；其他的（登入、2026 年加班與薪資計算）仍是 Apps Script，1/6 停用
   var HR_FN = { audit_recent: 'auditRecent', salary_list: 'salaryList', salary_save: 'salarySave', employee_sync_type: 'employeeSyncType',
     employee_set_termination: 'employeeSetTermination', employee_set_status: 'employeeSetStatus', break_add: 'breakAdd', break_delete: 'breakDelete',
-    allowance_add: 'allowanceAdd', allowance_end: 'allowanceEnd', allowance_delete: 'allowanceDelete' };
+    allowance_add: 'allowanceAdd', allowance_end: 'allowanceEnd', allowance_delete: 'allowanceDelete', attendance_stats: 'attendanceStats' };
   function authed(action, data) {
     if (HR_FN[action]) {
       return adminFn(HR_FN[action], data)
@@ -2766,6 +2767,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-17-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-17-02</div>
 </body>
 </html>
