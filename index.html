@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-18-01  02:00  人事「員工薪資設定」下方新增「員工端 Google 登入」：誰綁定了哪個 Google 信箱、最後登入時間，可幫員工解除綁定（他所有 Google 登入馬上失效）；走 admin googleLinks／googleUnbind
  2026-12-17-03  14:30  登入改走 Supabase 雲端小程式 admin（不再經過 Apps Script）：只有「負責人」能進後台；登入成功、被拒都寫操作紀錄，
                        不是後台帳號的人嘗試登入會 LINE 通知負責人。2026 年月份的加班審核、產生／重算薪資草稿還在舊 Apps Script（1/6 停用），
                        第一次用到時才用同一個 Google 登入向舊系統取通行證，取不到不會把整個後台登出
@@ -265,6 +266,18 @@
             </tr>
           </thead>
           <tbody id="salaryBody"><tr><td colspan="9" class="muted">載入中…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>員工端 Google 登入</h3>
+      <p class="muted">員工在 LINE 裡綁定自己的 Google 帳號後，在 LINE 外面也能用 Google 登入員工端（30 天有效，每次登入 LINE 通知本人）。解除綁定後，他所有用 Google 登入的裝置馬上失效。</p>
+      <div id="gLinkError" class="error hidden"></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>員工</th><th>Google 信箱</th><th>綁定時間</th><th>最後用 Google 登入</th><th></th></tr></thead>
+          <tbody id="gLinkBody"><tr><td colspan="5" class="muted">載入中…</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -972,12 +985,39 @@
         if (!res.ok) throw new Error(res.error);
         salaryData = { employees: res.employees || [], history: res.history || [], breaks: res.breaks || [], allowances: res.allowances || [] };
         renderSalaryTable();
+        loadGoogleLinks();
       })
       .catch(function (e) {
         if (e.message === 'unauthorized') return;
         $('salaryError').textContent = '資料載入失敗。';
         show($('salaryError'));
       });
+  }
+
+  // ---------- 員工端 Google 登入綁定 ----------
+  function loadGoogleLinks() {
+    var tbody = $('gLinkBody');
+    hide($('gLinkError'));
+    adminFn('googleLinks').then(function (res) {
+      var links = res.links || [];
+      tbody.innerHTML = '';
+      if (!links.length) { tbody.innerHTML = '<tr><td colspan="5" class="muted">還沒有員工綁定 Google。</td></tr>'; return; }
+      links.forEach(function (l) {
+        var emp = salaryData.employees.filter(function (e) { return e.employee_id === l.employee_id; })[0];
+        var tr = document.createElement('tr');
+        [emp ? emp.name : '（已不在名單）', l.email, l.bound_at ? formatTime(l.bound_at) : '', l.last_login_at ? formatTime(l.last_login_at) : '還沒用過'].forEach(function (t) {
+          var td = document.createElement('td'); td.textContent = t; tr.appendChild(td);
+        });
+        var td = document.createElement('td'), bt = document.createElement('button');
+        bt.className = 'secondary'; bt.textContent = '解除綁定';
+        bt.addEventListener('click', function () {
+          if (!confirm('確定要解除 ' + (emp ? emp.name : '這位員工') + ' 的 Google 綁定嗎？他所有用 Google 登入的裝置會馬上失效（LINE 不受影響）。')) return;
+          bt.disabled = true;
+          adminFn('googleUnbind', { employee_id: l.employee_id }).then(loadGoogleLinks).catch(function (e) { bt.disabled = false; alert('解除失敗：' + e.message); });
+        });
+        td.appendChild(bt); tr.appendChild(td); tbody.appendChild(tr);
+      });
+    }).catch(function (e) { $('gLinkError').textContent = '讀取失敗：' + e.message; show($('gLinkError')); tbody.innerHTML = ''; });
   }
 
   function todayStr() {
@@ -2800,6 +2840,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-17-03</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-18-01</div>
 </body>
 </html>
