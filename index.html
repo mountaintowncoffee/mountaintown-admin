@@ -2,6 +2,9 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-17-03  14:30  登入改走 Supabase 雲端小程式 admin（不再經過 Apps Script）：只有「負責人」能進後台；登入成功、被拒都寫操作紀錄，
+                       不是後台帳號的人嘗試登入會 LINE 通知負責人。2026 年月份的加班審核、產生／重算薪資草稿還在舊 Apps Script（1/6 停用），
+                       第一次用到時才用同一個 Google 登入向舊系統取通行證，取不到不會把整個後台登出
  2026-12-17-02  14:40  出勤休假統計（含薪資草稿點開某人的出勤）改走 Supabase 雲端小程式 admin 的 attendanceStats，畫面沒改，應該會快很多
  2026-12-17-01  13:40  搬離 Apps Script 第 1、2 步：操作紀錄、員工薪資設定（存檔、同步身分、離職日、停權／恢復、留職停薪、固定加項）
                        改走 Supabase 雲端小程式 admin 2026-12-17-01（資料庫 hr_*）；畫面和規則沒改。登入、2026 年月份的加班審核與產生草稿仍走 Apps Script（1/6 停用）
@@ -636,6 +639,7 @@
   var ACTION_LABELS = {
     login_ok: '登入成功',
     login_denied: '登入被拒（非負責人）',
+    sched_login_denied: '登入被拒（不是後台帳號）',
     login_invalid: '無效的登入嘗試',
     selftest: '系統自我檢查',
     salary_save: '儲存薪資設定',
@@ -679,7 +683,28 @@
     }).then(function (r) { return r.json(); });
   }
 
-  // 2026-12-17 起這些動作改走 Supabase 雲端小程式 admin（adminFn）；其他的（登入、2026 年加班與薪資計算）仍是 Apps Script，1/6 停用
+  // 舊 Apps Script 通行證：只給 2026 年月份的加班審核、產生／重算薪資草稿用（1/6 停用）。
+  // 第一次用到時才用登入時的 Google 憑證（只放在記憶體）去取，存在這個分頁的 sessionStorage
+  var GAS_KEY = 'mt_gas_session';
+  var lastCredential = null;
+  function gasSession() {
+    try { var g = JSON.parse(sessionStorage.getItem(GAS_KEY) || 'null'); if (g && g.token && g.exp > Date.now()) return g; } catch (e) {}
+    return null;
+  }
+  function clearGasSession() { try { sessionStorage.removeItem(GAS_KEY); } catch (e) {} }
+  function gasToken() {
+    var g = gasSession();
+    if (g) return Promise.resolve(g.token);
+    if (!lastCredential) return Promise.resolve(null);
+    return api('login', { idToken: lastCredential }).then(function (res) {
+      if (!res.ok) return null;
+      try { sessionStorage.setItem(GAS_KEY, JSON.stringify({ token: res.sessionToken, exp: res.expiresAt })); } catch (e) {}
+      return res.sessionToken;
+    }).catch(function () { return null; });
+  }
+  var GAS_RELOGIN = '2026 年的加班審核、薪資計算還在舊系統，需要重新登入一次：請按右上角登出後再登入，馬上操作。';
+
+  // 2026-12-17 起這些動作改走 Supabase 雲端小程式 admin（adminFn）；其他的（2026 年加班與薪資計算）仍是 Apps Script，1/6 停用
   var HR_FN = { audit_recent: 'auditRecent', salary_list: 'salaryList', salary_save: 'salarySave', employee_sync_type: 'employeeSyncType',
     employee_set_termination: 'employeeSetTermination', employee_set_status: 'employeeSetStatus', break_add: 'breakAdd', break_delete: 'breakDelete',
     allowance_add: 'allowanceAdd', allowance_end: 'allowanceEnd', allowance_delete: 'allowanceDelete', attendance_stats: 'attendanceStats' };
@@ -689,14 +714,14 @@
         .then(function (r) { return Object.assign({ ok: true }, r); })
         .catch(function (e) { return { ok: false, error: e.message }; });
     }
-    return api(action, Object.assign({ sessionToken: session && session.sessionToken }, data || {}))
-      .then(function (res) {
-        if (!res.ok && res.error === 'unauthorized') {
-          logout('登入已過期，請重新登入。');
-          throw new Error('unauthorized');
-        }
-        return res;
-      });
+    return gasToken().then(function (tok) {
+      if (!tok) return { ok: false, error: GAS_RELOGIN };
+      return api(action, Object.assign({ sessionToken: tok }, data || {}))
+        .then(function (res) {
+          if (!res.ok && res.error === 'unauthorized') { clearGasSession(); lastCredential = null; return { ok: false, error: GAS_RELOGIN }; }
+          return res;
+        });
+    });
   }
 
   // ---------- 通行證存放（只存在這個分頁，關掉分頁就清除） ----------
@@ -778,12 +803,18 @@
   // ---------- Google 登入 ----------
   function onGoogleCredential(resp) {
     hide($('loginError'));
-    api('login', { idToken: resp.credential })
+    // 2026-12-17-03 起登入走 Supabase 雲端小程式 admin；只有「負責人」能進後台（店長請用排班頁）
+    fetch(SCHED_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ action: 'login', idToken: resp.credential }) })
+      .then(function (r) { return r.json(); })
       .then(function (res) {
-        if (!res.ok) { showLogin('這個 Google 帳號沒有權限進入後台。'); return; }
-        var s = { sessionToken: res.sessionToken, expiresAt: res.expiresAt, email: res.email, ownerName: res.ownerName };
+        if (!res.ok) { clearSchedSession(); showLogin(res.error || '這個 Google 帳號沒有權限進入後台。'); return; }
+        if (res.role !== '負責人') { clearSchedSession(); showLogin('後台只有負責人能進入。店長請用排班頁（schedule.html）。'); return; }
+        try { sessionStorage.setItem(SCHED_KEY, JSON.stringify({ token: res.token, exp: res.expiresAt, role: res.role, name: res.name, email: res.email })); } catch (e) {}
+        clearGasSession();
+        lastCredential = resp.credential;
+        var s = { sessionToken: res.token, expiresAt: res.expiresAt, email: res.email, ownerName: res.name };
         saveSession(s);
-        return Promise.all([acctLogin(resp.credential), schedLogin(resp.credential)]).then(function () { showApp(s); });
+        return acctLogin(resp.credential).then(function () { showApp(s); });
       })
       .catch(function () { showLogin('連線失敗，請稍後再試。'); });
   }
@@ -2756,6 +2787,8 @@
     clearSession();
     clearAcctSession();
     clearSchedSession();
+    clearGasSession();
+    lastCredential = null;
     session = null;
     if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect();
     showLogin(msg);
@@ -2767,6 +2800,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-17-02</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-17-03</div>
 </body>
 </html>
