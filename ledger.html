@@ -2,6 +2,7 @@
 <!--
 ===== 版本紀錄（最新在最上面）=====
 檔名：ledger.html（負責人手機記帳）｜放在 GitHub Pages：mountaintown-admin
+2026-12-18-01  家庭餐費（負責人 12/18「可以寫」）：「跟太太一起的家庭支出」按鈕改名「👫 家庭餐費（兩人平分）」；最下面加家庭餐費結算卡（home-family.js，呼叫 home-api）：本月你付／太太付、目前誰欠誰，每月 1 號結算，按「我已付款」「已收到」兩本帳各記一筆。從 12/18 起算，之前的家庭分攤照舊
 2026-12-14-01  常用項目預設值：選到有預設的名稱（例：手機月租費）自動填金額 499、支付方式 街口＋台新街口聯名卡，下面寫「預設帶入，可修改」；只有支付方式預設的（例：Uber、GoShare、WeMo）只帶支付方式、金額自己填；記完如果金額或卡和預設不同，按鈕下方問「要設成新預設嗎？」，按一下就更新（acct-api 2026-12-14-02）
 2026-12-12-04  未付款：拍單據可按「未付款（月結或之後匯款）」，先記支出、不選支付方式；最上面顯示「未付款單據 N 張」，打廠商名稱（例：永誠行）時自動跳出這家的未付單據，清單按廠商分組（小計、全選這家），點品名可以直接改；勾選後用選好的支付方式、帳戶、日期「付款」，只改成已付、不另記一筆；明細裡未付的標「未付」、已付的標付款日，匯款那天多一行「付款：廠商 N 張 金額・帳戶」方便對銀行明細
 2026-12-12-03  03:20  按「記一筆」「存這張單據」「作廢」之後的通知（成功、沒填好、失敗）改顯示在按鈕正下方，不用滑回最上面看
@@ -227,7 +228,7 @@
 
       <label for="date">日期</label><input type="date" id="date">
       <label for="note">備註（可不填）</label><input id="note" autocomplete="off">
-      <button type="button" class="famBtn hidden" id="famBtn">跟太太一起的家庭支出</button>
+      <button type="button" class="famBtn hidden" id="famBtn">👫 家庭餐費（兩人平分）</button>
 
       <button class="btn" id="save">記一筆</button>
       <div id="msg2" class="msg hidden" style="margin:10px 0 0"></div>
@@ -241,9 +242,12 @@
       <div class="hint">近 7 天直接顯示，更早的在最下面點開。點一筆可以修改或作廢（營業額不能在這裡改）。</div>
       <div class="list" id="list"><div class="hint">載入中…</div></div>
     </div>
+
+    <div class="card" id="family"></div>
   </div>
 </main>
-<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-12-04</div>
+<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-18-01</div>
+<script src="home-family.js"></script>
 
 <script>
 (function () {
@@ -288,6 +292,15 @@
     clearTimeout(msg.t); if (ok) msg.t = setTimeout(function () { hide(m); }, 4000);
     setTimeout(function () { m.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50);
   }
+
+  // ---------- 家庭餐費結算卡（home-api，用同一張通行證） ----------
+  var HOME_API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/home-api';
+  function homeApi(action, data) {
+    var s = session(); if (!s) return Promise.reject(new Error('請重新登入'));
+    return fetch(HOME_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action: action, token: s.token }, data || {})) })
+      .then(function (r) { return r.json(); }).then(function (res) { if (!res.ok) throw new Error(res.error || '發生錯誤'); return res; });
+  }
+  function loadFamily() { if (window.HomeFamily) HomeFamily.render($('family'), homeApi); }
 
   // ---------- 登入 ----------
   function showLogin() {
@@ -350,7 +363,7 @@
     var b = $('famBtn'), can = !rc && st.book === 'personal' && st.dir === 'expense';
     if (!can) st.fam = false;
     b.classList.toggle('hidden', !can); b.classList.toggle('on', st.fam);
-    b.textContent = st.fam ? '✓ 跟太太一起的家庭支出' : '跟太太一起的家庭支出';
+    b.textContent = st.fam ? '✓ 👫 家庭餐費（兩人平分）' : '👫 家庭餐費（兩人平分）';
   }
   $('famBtn').addEventListener('click', function () { st.fam = !st.fam; renderFam(); });
   function renderTopCats() {
@@ -854,13 +867,13 @@
       try { localStorage.setItem(LAST_PAY, JSON.stringify({ pm: e.payment_method, pc: e.payment_channel, acct: e.payment_account_id })); } catch (x) {}
       var shown = e.vendor && e.description.indexOf(e.vendor) < 0 ? e.vendor + e.description : e.description;
       saveMsg((editing ? '已修改：' : '已記：') + shown + ' ' + money(e.amount), true);
-      resetForm(); loadList(); askDefault(ask);
+      resetForm(); loadList(); loadFamily(); askDefault(ask);
     }).catch(function (err) { saveMsg(err.message); }).then(function () { $('save').disabled = false; });
   });
   $('cancelEdit').addEventListener('click', function () { if (rc) { if (confirm('取消這張單據？照片會刪掉。')) rcClose(true); } else resetForm(); });
   $('voidBtn').addEventListener('click', function () {
     if (!editing || !confirm('作廢「' + editing.description + ' ' + money(editing.amount) + '」？')) return;
-    call('entry_void', { book: editing.book, id: editing.id }).then(function () { saveMsg('已作廢', true); resetForm(); loadList(); })
+    call('entry_void', { book: editing.book, id: editing.id }).then(function () { saveMsg('已作廢', true); resetForm(); loadList(); loadFamily(); })
       .catch(function (err) { saveMsg(err.message); });
   });
   function edit(x) {
@@ -944,7 +957,7 @@
       $('cat2').addEventListener('change', function () { st.cat = $('cat2').value; st.classified = !!st.cat; renderCls(); });
       renderQuick(); renderCls();
       try { var lp = JSON.parse(localStorage.getItem(LAST_PAY) || 'null'); if (lp) setPay(uiMethod(lp.pm, lp.pc), lp.acct, lp.pc); else setPay(''); } catch (e) { setPay(''); }
-      loadList(); loadUnpaid();
+      loadList(); loadUnpaid(); loadFamily();
     }).catch(function (e) { msg(e.message); });
   }
 

@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<!--
+===== 版本紀錄（最新在最上面）=====
+檔名：home-ledger.html（家用記帳頁，太太用）｜放在 GitHub Pages：mountaintown-admin
+2026-12-18-01  第一版（負責人 12/18「可以寫」）：一打開就是大輸入框，打字或按鍵盤上的麥克風用講的（例：午餐便當 120、跟老公吃火鍋 1280 家庭），
+               或拍單據 → AI 填好品名、金額、分類、帳戶、家庭餐費 → 看一眼按「確認記帳」；也可手動記一筆。最近 30 天明細可改、可作廢
+               （老公改過的標「已被修改」）。「本月」看收支與各分類；「分類」可新增、改名、隱藏、排序。最下面是家庭餐費結算卡（home-family.js）。
+               網址 #t=文字 會直接帶入並送出（給 iPhone 捷徑「記一筆」用；# 後面的文字不會送到網站主機）。
+               用 Google 登入，通行證 30 天只存在這支手機。老公（負責人）登入時看的是太太的帳，修改會留紀錄。
+====================================
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="家用記帳">
+<meta name="theme-color" content="#5E8B6B">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="home-icon-180.png">
+<link rel="icon" href="home-icon-180.png">
+<title>家用記帳</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="home-family.js"></script>
+<style>
+  :root { --brand:#5E8B6B; --soft:#e5efe7; --bg:#f5f4f0; --card:#fff; --text:#2b2a26; --muted:#85807a; --line:#e4e0da; --danger:#b3261e; --ok:#2e7d4f; --fam:#BE5A34; --famsoft:#f6e6df; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html { background:var(--brand); }
+  body { margin:0; min-height:100vh; font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif; background:var(--bg); color:var(--text); font-size:16px; padding-bottom:calc(70px + env(safe-area-inset-bottom)); }
+  header { background:var(--brand); color:#fff; padding:calc(10px + env(safe-area-inset-top)) 16px 10px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { margin:0; font-size:18px; }
+  header button { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.6); border-radius:8px; padding:4px 10px; font-size:13px; }
+  main { max-width:560px; margin:0 auto; padding:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+  textarea { width:100%; min-height:96px; font-size:18px; line-height:1.4; padding:12px; border:1.5px solid var(--line); border-radius:12px; resize:vertical; font-family:inherit; color:var(--text); }
+  textarea:focus, input:focus, select:focus { outline:2px solid var(--soft); border-color:var(--brand); }
+  input, select { width:100%; font-size:16px; padding:9px 10px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--text); font-family:inherit; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .row > * { flex:1; }
+  .btn { width:100%; border:0; border-radius:12px; background:var(--brand); color:#fff; font-size:17px; font-weight:600; padding:13px; }
+  .btn.sec { background:#fff; color:var(--text); border:1px solid var(--line); font-weight:400; font-size:15px; padding:10px; }
+  .btn.cam { background:#fff; color:var(--brand); border:1.5px solid var(--brand); }
+  .btn.danger { background:#fff; color:var(--danger); border:1px solid var(--danger); font-weight:400; font-size:15px; padding:10px; }
+  .btn:disabled { opacity:.6; }
+  .hint { font-size:13px; color:var(--muted); margin-top:6px; }
+  .link { background:none; border:0; color:var(--brand); font-size:14px; padding:8px 0 0; text-decoration:underline; }
+  .msg { border-radius:10px; padding:10px 12px; margin-top:10px; font-size:15px; }
+  .msg.ok { background:#e8f3ec; color:var(--ok); }
+  .msg.err { background:#fbeaea; color:var(--danger); }
+  .hidden { display:none !important; }
+  .draft { border:1.5px solid var(--line); border-radius:12px; padding:10px; margin-top:10px; position:relative; }
+  .draft .x { position:absolute; right:6px; top:4px; border:0; background:none; font-size:20px; color:var(--muted); }
+  .draft .amt { font-size:22px; font-weight:600; text-align:right; }
+  .draft label { display:block; font-size:12px; color:var(--muted); margin:8px 0 4px; }
+  .seg { display:flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .seg button { flex:1; border:0; background:#fff; padding:9px 4px; font-size:15px; color:var(--text); }
+  .seg button + button { border-left:1px solid var(--line); }
+  .seg button.on { background:var(--brand); color:#fff; font-weight:600; }
+  .fam { width:100%; margin-top:10px; padding:10px; border:1.5px dashed #d9cfc8; border-radius:10px; background:#fff; font-size:15px; color:#6b625c; }
+  .fam.on { border:1.5px solid var(--fam); background:var(--famsoft); color:var(--fam); font-weight:600; }
+  .tag { display:inline-block; font-size:11px; border-radius:4px; padding:1px 5px; margin-right:4px; vertical-align:1px; }
+  .tag.f { background:var(--famsoft); color:var(--fam); }
+  .tag.e { background:#fff1dc; color:#9a5a10; }
+  .day { font-size:13px; color:var(--muted); margin:12px 0 2px; font-weight:600; }
+  .item { display:flex; justify-content:space-between; gap:8px; padding:9px 2px; border-bottom:1px solid var(--line); }
+  .item .t { font-size:15px; } .item .s { font-size:12px; color:var(--muted); margin-top:2px; }
+  .item .a { font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; }
+  .item .a.in { color:var(--ok); }
+  .ownerBar { background:#fff1dc; color:#8a5a10; font-size:14px; padding:8px 12px; border-radius:10px; margin-bottom:12px; }
+  nav { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid var(--line); display:flex; padding-bottom:env(safe-area-inset-bottom); z-index:5; }
+  nav button { flex:1; border:0; background:none; padding:10px 0 12px; font-size:14px; color:var(--muted); }
+  nav button.on { color:var(--brand); font-weight:700; }
+  .bar { height:8px; background:var(--soft); border-radius:4px; overflow:hidden; margin-top:4px; } .bar i { display:block; height:100%; background:var(--brand); }
+  .grp { padding:10px 0; border-bottom:1px solid var(--line); }
+  .grp .hd { display:flex; justify-content:space-between; font-weight:600; }
+  .grp .sub { display:flex; justify-content:space-between; font-size:13px; color:var(--muted); padding:2px 0 0 10px; }
+  .tot { display:flex; gap:8px; } .tot div { flex:1; background:var(--bg); border-radius:10px; padding:8px 10px; font-size:13px; color:var(--muted); } .tot b { display:block; font-size:18px; color:var(--text); }
+  .cat { display:flex; align-items:center; gap:6px; padding:8px 0; border-bottom:1px solid var(--line); }
+  .cat .n { flex:1; } .cat.child .n { padding-left:16px; } .cat.hid .n { color:#bbb; text-decoration:line-through; }
+  .cat button { border:1px solid var(--line); background:#fff; border-radius:8px; padding:4px 8px; font-size:13px; }
+  #login { text-align:center; padding:40px 10px; }
+</style>
+</head>
+<body>
+<header><h1>家用記帳</h1><button id="logout" class="hidden">登出</button></header>
+<main>
+  <div id="login" class="hidden">
+    <p>請用 Google 帳號登入</p>
+    <div id="gbtn" style="display:inline-block"></div>
+    <div id="loginMsg" class="msg err hidden"></div>
+  </div>
+
+  <div id="app" class="hidden">
+    <div id="ownerBar" class="ownerBar hidden">你正在看太太的家用記帳。修改或作廢會留紀錄，她那邊會看到「已被修改」。</div>
+
+    <!-- 記帳 -->
+    <section id="pgAdd">
+      <div class="card">
+        <textarea id="say" placeholder="花了什麼？例：午餐便當 120、全聯 356&#10;跟老公吃火鍋 1280 家庭&#10;（按鍵盤上的 🎤 可以用講的）"></textarea>
+        <div class="row" style="margin-top:10px">
+          <button class="btn cam" id="camBtn" type="button" style="flex:0 0 38%">📷 拍單據</button>
+          <button class="btn" id="go" type="button">送出</button>
+        </div>
+        <input type="file" id="camFile" accept="image/*" multiple class="hidden">
+        <button class="link" id="manual" type="button">手動記一筆</button>
+        <div id="msg" class="msg hidden"></div>
+        <div id="drafts"></div>
+        <div id="draftBtns" class="hidden" style="margin-top:12px">
+          <button class="btn" id="saveAll" type="button">確認記帳</button>
+          <button class="btn sec" id="cancelAll" type="button" style="margin-top:8px">取消</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <strong>最近 30 天</strong>
+        <div class="hint">點一筆可以修改或作廢。</div>
+        <div id="list"><div class="hint">載入中…</div></div>
+      </div>
+
+      <div class="card" id="family"></div>
+    </section>
+
+    <!-- 本月 -->
+    <section id="pgMonth" class="hidden">
+      <div class="card">
+        <select id="monthSel"></select>
+        <div class="tot" style="margin-top:10px"><div>收入<b id="tIn">0</b></div><div>支出<b id="tOut">0</b></div><div>結餘<b id="tNet">0</b></div></div>
+        <div id="groups" style="margin-top:6px"></div>
+      </div>
+    </section>
+
+    <!-- 分類 -->
+    <section id="pgCats" class="hidden">
+      <div class="card">
+        <strong>分類</strong>
+        <div class="hint">可以新增、改名、調順序。用過的分類不能刪，按「隱藏」就不會出現在選單（舊帳不受影響）。</div>
+        <div id="cats"></div>
+        <div class="row" style="margin-top:12px">
+          <input id="newCat" placeholder="新分類名稱">
+          <select id="newParent" style="flex:0 0 42%"></select>
+        </div>
+        <button class="btn sec" id="addCat" type="button" style="margin-top:8px">＋ 新增分類</button>
+        <div id="catMsg" class="msg hidden"></div>
+      </div>
+    </section>
+  </div>
+</main>
+<nav id="nav" class="hidden"><button data-p="pgAdd" class="on">記帳</button><button data-p="pgMonth">本月</button><button data-p="pgCats">分類</button></nav>
+<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">家用記帳頁版本 2026-12-18-01</div>
+
+<script>
+(function () {
+  'use strict';
+  var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/home-api';
+  var GOOGLE_CLIENT_ID = '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com';
+  var KEY = 'mt_home_session';
+  function $(id) { return document.getElementById(id); }
+  function show(el) { el.classList.remove('hidden'); }
+  function hide(el) { el.classList.add('hidden'); }
+  function money(v) { return Number(v).toLocaleString('zh-TW'); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function today() { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+  function addDays(s, n) { var d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+
+  var meta = null, role = 'wife', drafts = [], editingId = null;
+
+  function msg(text, ok) {
+    var m = $('msg'); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'err');
+    clearTimeout(msg.t); if (ok) msg.t = setTimeout(function () { hide(m); }, 3500);
+  }
+
+  // ---------- 登入 ----------
+  function session() {
+    try { var s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.token && s.expiresAt > Date.now()) return s; } catch (e) {}
+    return null;
+  }
+  function api(action, data) {
+    var s = session();
+    if (!s) { showLogin(); return Promise.reject(new Error('請重新登入')); }
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action: action, token: s.token }, data || {})) })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (!res.ok && res.error === 'unauthorized') { localStorage.removeItem(KEY); showLogin(); throw new Error('登入已過期，請重新登入'); }
+        if (!res.ok) throw new Error(res.error || '發生錯誤');
+        return res;
+      });
+  }
+  function showLogin() {
+    hide($('app')); hide($('nav')); hide($('logout')); show($('login'));
+    (function init() {
+      if (!window.google || !google.accounts) return setTimeout(init, 200);
+      google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: onCredential });
+      google.accounts.id.renderButton($('gbtn'), { theme: 'outline', size: 'large', text: 'signin_with' });
+    })();
+  }
+  function onCredential(resp) {
+    fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'login', idToken: resp.credential }) })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (!res.ok) { var m = $('loginMsg'); m.textContent = '這個 Google 帳號沒有開通家用記帳'; show(m); return; }
+        localStorage.setItem(KEY, JSON.stringify({ token: res.token, expiresAt: res.expiresAt }));
+        start();
+      });
+  }
+  $('logout').addEventListener('click', function () { localStorage.removeItem(KEY); showLogin(); });
+
+  // ---------- 分類、帳戶 ----------
+  function catName(id) {
+    var c = meta.categories.find(function (x) { return x.id === id; }); if (!c) return '';
+    var p = c.parent_id && meta.categories.find(function (x) { return x.id === c.parent_id; });
+    return (p ? p.name + '／' : '') + c.name;
+  }
+  function isLeaf(c) { return !meta.categories.some(function (x) { return x.parent_id === c.id; }); }
+  function catOptions(sel) {
+    var h = '<option value="">請選分類</option>';
+    ['expense', 'income'].forEach(function (dir) {
+      h += '<optgroup label="' + (dir === 'expense' ? '支出' : '收入') + '">';
+      meta.categories.filter(function (c) { return c.direction === dir && isLeaf(c) && (!c.is_hidden && !c.is_system || c.id === sel); })
+        .forEach(function (c) { h += '<option value="' + c.id + '"' + (c.id === sel ? ' selected' : '') + '>' + esc(catName(c.id)) + '</option>'; });
+      h += '</optgroup>';
+    });
+    return h;
+  }
+  function catDir(id) { var c = meta.categories.find(function (x) { return x.id === id; }); return c ? c.direction : 'expense'; }
+  function foodCat() { var p = meta.categories.find(function (c) { return c.name === '餐飲' && !c.parent_id; }); var c = p && meta.categories.find(function (x) { return x.parent_id === p.id && x.name === '三餐'; }); return c ? c.id : null; }
+  function isFood(id) { var c = meta.categories.find(function (x) { return x.id === id; }); var p = c && meta.categories.find(function (x) { return x.id === c.parent_id; }); return !!(p && p.name === '餐飲'); }
+
+  // ---------- 草稿（AI 填好、或手動、或修改舊的） ----------
+  function renderDrafts() {
+    var box = $('drafts'); box.innerHTML = '';
+    drafts.forEach(function (d, i) {
+      var el = document.createElement('div'); el.className = 'draft';
+      var accs = meta.accounts.filter(function (a) { return !a.is_hidden || a.id === d.account_id; });
+      el.innerHTML = '<button class="x" type="button" title="移除">×</button>' +
+        '<div class="row"><input class="desc" placeholder="品名" value="' + esc(d.description) + '"><input class="amt" inputmode="numeric" placeholder="0" value="' + (d.amount || '') + '" style="flex:0 0 38%"></div>' +
+        '<label>分類</label><select class="cat">' + catOptions(d.category_id) + '</select>' +
+        '<label>從哪裡付／收到哪裡</label><div class="seg acc">' + accs.map(function (a) { return '<button type="button" data-a="' + a.id + '"' + (a.id === d.account_id ? ' class="on"' : '') + '>' + esc(a.name) + '</button>'; }).join('') + '</div>' +
+        '<label>日期</label><input type="date" class="date" value="' + d.entry_date + '" max="' + today() + '">' +
+        '<button type="button" class="fam' + (d.family ? ' on' : '') + (catDir(d.category_id) === 'income' ? ' hidden' : '') + '">' + (d.family ? '✓ 👫 家庭餐費（兩人平分）' : '👫 家庭餐費（兩人平分）') + '</button>' +
+        (d.id ? '<button class="btn danger void" type="button" style="margin-top:10px">作廢這筆</button>' : '');
+      el.querySelector('.x').onclick = function () { drafts.splice(i, 1); if (!drafts.length) editingId = null; renderDrafts(); };
+      el.querySelector('.desc').oninput = function (e) { d.description = e.target.value; };
+      el.querySelector('.amt').oninput = function (e) { d.amount = e.target.value.replace(/[^\d]/g, ''); };
+      el.querySelector('.cat').onchange = function (e) { d.category_id = Number(e.target.value) || null; if (catDir(d.category_id) === 'income' || !isFood(d.category_id)) d.family = false; renderDrafts(); };
+      el.querySelectorAll('.acc button').forEach(function (b) { b.onclick = function () { d.account_id = Number(b.getAttribute('data-a')); renderDrafts(); }; });
+      el.querySelector('.date').onchange = function (e) { d.entry_date = e.target.value; };
+      el.querySelector('.fam').onclick = function () {
+        d.family = !d.family;
+        if (d.family && !isFood(d.category_id)) d.category_id = foodCat();
+        renderDrafts();
+      };
+      var v = el.querySelector('.void');
+      if (v) v.onclick = function () {
+        v.disabled = true;
+        api('void', { id: d.id }).then(function () { drafts = []; editingId = null; renderDrafts(); msg('已作廢', true); loadList(); loadFamily(); })
+          .catch(function (e) { v.disabled = false; msg(e.message); });
+      };
+      box.appendChild(el);
+    });
+    if (drafts.length) { show($('draftBtns')); $('saveAll').textContent = editingId ? '儲存修改' : '確認記帳（' + drafts.length + ' 筆）'; }
+    else hide($('draftBtns'));
+  }
+  function blankDraft() {
+    var acc = meta.accounts.find(function (a) { return !a.is_hidden; });
+    return { description: '', amount: '', category_id: null, account_id: acc ? acc.id : null, entry_date: today(), family: false, source: 'manual' };
+  }
+
+  function sendText(text, images) {
+    if (!text && !(images && images.length)) { $('say').focus(); return; }
+    var b = $('go'); b.disabled = true; $('camBtn').disabled = true; b.textContent = images ? '讀單據中…' : '整理中…';
+    hide($('msg'));
+    api('draft', { text: text, images: images || [] }).then(function (r) {
+      editingId = null;
+      drafts = r.entries.map(function (e) { return Object.assign({ source: images ? 'receipt' : 'ai' }, e); });
+      if (!drafts.length) { drafts = [blankDraft()]; drafts[0].description = text.slice(0, 40); }
+      renderDrafts();
+      if (r.note) msg(r.note);
+    }).catch(function (e) { msg(e.message + '（可以按「手動記一筆」）'); })
+      .then(function () { b.disabled = false; $('camBtn').disabled = false; b.textContent = '送出'; });
+  }
+  $('go').addEventListener('click', function () { sendText($('say').value.trim()); });
+  $('manual').addEventListener('click', function () { editingId = null; drafts = [blankDraft()]; renderDrafts(); });
+  $('cancelAll').addEventListener('click', function () { drafts = []; editingId = null; renderDrafts(); });
+  $('saveAll').addEventListener('click', function () {
+    for (var i = 0; i < drafts.length; i++) {
+      var d = drafts[i];
+      if (!String(d.description).trim()) return msg('第 ' + (i + 1) + ' 筆沒有品名');
+      if (!(Number(d.amount) > 0)) return msg('第 ' + (i + 1) + ' 筆沒有金額');
+      if (!d.category_id) return msg('第 ' + (i + 1) + ' 筆還沒選分類');
+    }
+    var b = $('saveAll'); b.disabled = true;
+    api('save', { entries: drafts }).then(function (r) {
+      msg(editingId ? '已修改' : '記好了 ' + r.ids.length + ' 筆', true);
+      drafts = []; editingId = null; $('say').value = ''; renderDrafts(); loadList(); loadFamily(); loadMeta();
+    }).catch(function (e) { msg(e.message); }).then(function () { b.disabled = false; });
+  });
+
+  // 拍單據：先縮成長邊 1600 的 JPG（重畫一次，位置資訊不會帶出去），照片不存，只拿來讀
+  function shrink(file) {
+    return new Promise(function (ok, bad) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); bad(new Error('讀不到這張照片')); };
+      img.src = url;
+    });
+  }
+  $('camBtn').addEventListener('click', function () { $('camFile').click(); });
+  $('camFile').addEventListener('change', function (e) {
+    var files = Array.prototype.slice.call(e.target.files || [], 0, 4); e.target.value = '';
+    if (!files.length) return;
+    Promise.all(files.map(shrink)).then(function (imgs) { sendText($('say').value.trim(), imgs); }).catch(function (x) { msg(x.message); });
+  });
+
+  // ---------- 明細 ----------
+  var listData = [];
+  function loadList() {
+    var to = today(), from = addDays(to, -30);
+    api('entries', { from: from, to: to }).then(function (r) {
+      listData = r.entries;
+      var box = $('list'); box.innerHTML = '';
+      if (!listData.length) { box.innerHTML = '<div class="hint">還沒有記錄</div>'; return; }
+      var day = '';
+      listData.forEach(function (x) {
+        if (x.entry_date !== day) { day = x.entry_date; var dh = document.createElement('div'); dh.className = 'day'; dh.textContent = Number(day.slice(5, 7)) + '/' + Number(day.slice(8)); box.appendChild(dh); }
+        var it = document.createElement('div'); it.className = 'item';
+        it.innerHTML = '<div><div class="t">' + (x.family ? '<span class="tag f">家庭</span>' : '') + (x.owner_edited ? '<span class="tag e">已被修改</span>' : '') + esc(x.description) + '</div>' +
+          '<div class="s">' + esc(x.category) + (x.account ? '・' + esc(x.account) : '') + '</div></div>' +
+          '<div class="a' + (x.direction === 'income' ? ' in' : '') + '">' + (x.direction === 'income' ? '+' : '') + money(x.amount) + '</div>';
+        if (x.source !== 'settle') it.onclick = function () {
+          editingId = x.id;
+          drafts = [{ id: x.id, description: x.description, amount: x.amount, category_id: x.category_id, account_id: x.account_id, entry_date: x.entry_date, family: x.family }];
+          renderDrafts(); showPage('pgAdd'); window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+        box.appendChild(it);
+      });
+    }).catch(function (e) { $('list').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; });
+  }
+  function loadFamily() { if (window.HomeFamily) HomeFamily.render($('family'), api); }
+
+  // ---------- 本月 ----------
+  function loadMonth() {
+    api('month', { month: $('monthSel').value }).then(function (r) {
+      $('tIn').textContent = money(r.income); $('tOut').textContent = money(r.expense); $('tNet').textContent = money(r.income - r.expense);
+      var maxOut = Math.max.apply(null, [1].concat(r.groups.filter(function (g) { return g.direction === 'expense'; }).map(function (g) { return g.total; })));
+      $('groups').innerHTML = r.groups.length ? r.groups.map(function (g) {
+        return '<div class="grp"><div class="hd"><span>' + (g.direction === 'income' ? '收入・' : '') + esc(g.big) + '</span><span>' + money(g.total) + '</span></div>' +
+          (g.direction === 'expense' ? '<div class="bar"><i style="width:' + Math.round(g.total / maxOut * 100) + '%"></i></div>' : '') +
+          (g.items.length > 1 || g.items[0].name !== g.big ? g.items.map(function (s) { return '<div class="sub"><span>' + esc(s.name) + '</span><span>' + money(s.total) + '</span></div>'; }).join('') : '') + '</div>';
+      }).join('') : '<div class="hint">這個月還沒有記錄</div>';
+    }).catch(function (e) { $('groups').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; });
+  }
+  (function () {
+    var d = new Date(), h = '';
+    for (var i = 0; i < 12; i++) {
+      var y = d.getFullYear(), m = d.getMonth() + 1, v = y + '-' + String(m).padStart(2, '0');
+      h += '<option value="' + v + '">' + y + ' 年 ' + m + ' 月</option>'; d.setDate(1); d.setMonth(d.getMonth() - 1);
+    }
+    $('monthSel').innerHTML = h;
+  })();
+  $('monthSel').addEventListener('change', loadMonth);
+
+  // ---------- 分類管理 ----------
+  function renderCats() {
+    var box = $('cats'); box.innerHTML = '';
+    var tops = meta.categories.filter(function (c) { return !c.parent_id; });
+    function row(c, child) {
+      var el = document.createElement('div'); el.className = 'cat' + (child ? ' child' : '') + (c.is_hidden ? ' hid' : '');
+      el.innerHTML = '<span class="n">' + (c.direction === 'income' && !child ? '收入・' : '') + esc(c.name) + (c.is_system ? ' <small style="color:#aaa">（結算用）</small>' : '') + '</span>' +
+        (c.is_system ? '' : '<button data-k="up">↑</button><button data-k="ren">改名</button><button data-k="hid">' + (c.is_hidden ? '顯示' : '隱藏') + '</button>');
+      el.querySelectorAll('button').forEach(function (b) {
+        b.onclick = function () {
+          var k = b.getAttribute('data-k'), p;
+          if (k === 'ren') { var n = prompt('新的名稱', c.name); if (!n || !n.trim()) return; p = { id: c.id, name: n.trim() }; }
+          else if (k === 'hid') p = { id: c.id, is_hidden: !c.is_hidden };
+          else {
+            var sib = meta.categories.filter(function (x) { return x.parent_id === c.parent_id && x.direction === c.direction; });
+            var i = sib.indexOf(c); if (i <= 0) return;
+            var prev = sib[i - 1];
+            // 和上一個交換順序
+            p = { id: c.id, sort_order: prev.sort_order === c.sort_order ? c.sort_order - 1 : prev.sort_order };
+            return api('category_save', { category: { id: prev.id, sort_order: c.sort_order } })
+              .then(function () { return api('category_save', { category: p }); }).then(loadMeta)
+              .catch(function (e) { var m = $('catMsg'); m.textContent = e.message; m.className = 'msg err'; });
+          }
+          api('category_save', { category: p }).then(loadMeta).catch(function (e) { var m = $('catMsg'); m.textContent = e.message; m.className = 'msg err'; });
+        };
+      });
+      box.appendChild(el);
+    }
+    tops.forEach(function (t) { row(t, false); meta.categories.filter(function (c) { return c.parent_id === t.id; }).forEach(function (c) { row(c, true); }); });
+    $('newParent').innerHTML = '<option value="">（大分類・支出）</option><option value="income">（收入）</option>' +
+      tops.filter(function (t) { return t.direction === 'expense'; }).map(function (t) { return '<option value="' + t.id + '">放在「' + esc(t.name) + '」下</option>'; }).join('');
+  }
+  $('addCat').addEventListener('click', function () {
+    var n = $('newCat').value.trim(); if (!n) return;
+    var pv = $('newParent').value;
+    api('category_save', { category: { name: n, parent_id: pv && pv !== 'income' ? Number(pv) : null, direction: pv === 'income' ? 'income' : 'expense' } })
+      .then(function () { $('newCat').value = ''; var m = $('catMsg'); m.textContent = '已新增'; m.className = 'msg ok'; loadMeta(); })
+      .catch(function (e) { var m = $('catMsg'); m.textContent = e.message; m.className = 'msg err'; });
+  });
+
+  // ---------- 分頁 ----------
+  function showPage(id) {
+    ['pgAdd', 'pgMonth', 'pgCats'].forEach(function (p) { $(p).classList.toggle('hidden', p !== id); });
+    document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-p') === id); });
+    if (id === 'pgMonth') loadMonth();
+    if (id === 'pgCats') renderCats();
+  }
+  document.querySelectorAll('nav button').forEach(function (b) { b.onclick = function () { showPage(b.getAttribute('data-p')); }; });
+
+  function loadMeta() {
+    return api('meta').then(function (r) { meta = r; role = r.role; if (!$('pgCats').classList.contains('hidden')) renderCats(); return r; });
+  }
+  function start() {
+    hide($('login')); show($('app')); show($('nav')); show($('logout'));
+    loadMeta().then(function () {
+      $('ownerBar').classList.toggle('hidden', role !== 'owner');
+      loadList(); loadFamily();
+      // iPhone 捷徑「記一筆」：網址 #t=講的內容 → 直接送出
+      var m = location.hash.match(/^#t=(.*)$/);
+      if (m) { var t = decodeURIComponent(m[1]); history.replaceState(null, '', location.pathname); $('say').value = t; sendText(t); }
+    }).catch(function (e) { msg(e.message); });
+  }
+
+  if (session()) start(); else showLogin();
+})();
+</script>
+</body>
+</html>
