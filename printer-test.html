@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<!--
+ ===== 版本紀錄（最新在最上面）=====
+ 檔名：printer-test.html（出單機測試頁）｜ 放在 GitHub Pages：mountaintown-admin ｜ 不連後端、不存任何資料
+ 2026-12-17-01  23:50  新增：用 Star PassPRNT（USB）測試出單機：印測試單、只開錢櫃、印單＋開錢櫃、印長單；印完自動切回並顯示結果。
+                       負責人 12/17「可以寫測試頁」。取代 iCHEF 規劃的印單測試用，測完可刪。
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="format-detection" content="telephone=no">
+<title>出單機測試（PassPRNT）</title>
+<style>
+  body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;margin:0;padding:24px;background:#f5f1ea;color:#2b2622}
+  h1{font-size:22px;margin:0 0 4px}
+  p.note{color:#6b625a;font-size:14px;margin:0 0 20px;line-height:1.6}
+  .btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;max-width:760px}
+  button{font-size:19px;padding:22px 16px;border:0;border-radius:14px;background:#b5562c;color:#fff;font-weight:600}
+  button.sub{background:#5a524b}
+  button:active{opacity:.7}
+  #result{margin:22px 0;padding:16px;border-radius:12px;font-size:17px;max-width:728px;display:none}
+  #result.ok{background:#dcefd9;display:block}
+  #result.ng{background:#f6d2c8;display:block}
+  h2{font-size:16px;margin:26px 0 8px}
+  #log{font-size:13px;color:#5a524b;max-width:760px;white-space:pre-wrap;line-height:1.6}
+  .ver{position:fixed;right:10px;bottom:8px;font-size:11px;color:#a39a91}
+</style>
+</head>
+<body>
+<h1>出單機測試（Star PassPRNT・USB）</h1>
+<p class="note">
+  用之前：①iPad 已安裝「Star PassPRNT」並在它的設定選好這台出單機 ②先把 iCHEF App 完全關掉。<br>
+  按下按鈕後 iPad 會切到 PassPRNT 印，印完自動切回這頁，上方會顯示結果。這頁不連任何系統、不存資料。
+</p>
+
+<div class="btns">
+  <button onclick="run('print')">① 印測試單</button>
+  <button onclick="run('drawer')">② 只開錢櫃</button>
+  <button onclick="run('both')">③ 印測試單＋開錢櫃</button>
+  <button class="sub" onclick="run('long')">④ 印長單（測試結帳明細長度）</button>
+</div>
+
+<div id="result"></div>
+
+<h2>這台 iPad 的測試紀錄</h2>
+<div id="log"></div>
+<button class="sub" style="font-size:14px;padding:10px 14px;margin-top:10px" onclick="clearLog()">清除紀錄</button>
+
+<div class="ver">出單機測試頁 2026-12-17-01</div>
+
+<script>
+const LABEL = {print:'① 印測試單', drawer:'② 只開錢櫃', both:'③ 印測試單＋開錢櫃', long:'④ 印長單'};
+const LOG_KEY = 'mt_printer_test_log';
+
+function now(){
+  return new Date().toLocaleString('zh-TW',{hour12:false});
+}
+
+function receiptHtml(kind){
+  const rows = kind === 'long'
+    ? Array.from({length:12},(_,i)=>`<tr><td>測試品項 ${i+1}（冰）</td><td class="r">x1</td><td class="r">$${150+i*10}</td></tr>`).join('')
+    : `<tr><td>拿鐵（熱）</td><td class="r">x1</td><td class="r">$160</td></tr>
+       <tr><td>黎明（冰）</td><td class="r">x2</td><td class="r">$360</td></tr>
+       <tr><td>巴斯克</td><td class="r">x1</td><td class="r">$150</td></tr>`;
+  return `<html><head><meta charset="utf-8"><meta name="format-detection" content="telephone=no">
+<style>
+ body{width:576px;margin:0;font-family:"PingFang TC",sans-serif;color:#000}
+ h1{font-size:40px;text-align:center;margin:0 0 6px}
+ .c{text-align:center;font-size:24px}
+ table{width:100%;font-size:28px;border-collapse:collapse;margin-top:12px}
+ td{padding:4px 0}.r{text-align:right}
+ .t{font-size:34px;font-weight:bold;border-top:3px solid #000;padding-top:8px}
+ .small{font-size:22px;margin-top:14px}
+</style></head><body>
+<h1>出單機測試</h1>
+<div class="c">貓燙 Mountaintown Liming</div>
+<div class="c">${now()}</div>
+<div class="c">座位：A3（1 樓）</div>
+<table>${rows}
+<tr><td class="t" colspan="2">合計</td><td class="t r">$670</td></tr></table>
+<div class="small">這是測試單，不是發票。中文、英文 ABC 123、符號 ＄％＆ 都應該印得清楚。</div>
+</body></html>`;
+}
+
+function run(kind){
+  const back = location.origin + location.pathname + '?t=' + kind;
+  const p = new URLSearchParams();
+  p.set('back', back);
+  if (kind !== 'drawer') {
+    p.set('html', receiptHtml(kind));
+    p.set('size', '576');
+    p.set('cut', 'partial');
+  }
+  if (kind === 'drawer' || kind === 'both') {
+    p.set('drawer', kind === 'drawer' ? 'ahead' : 'after');
+    p.set('drawerpulse', '200');
+  }
+  // PassPRNT 規格：參數要用 encodeURIComponent 編碼
+  const q = [...p.entries()].map(([k,v]) => k + '=' + encodeURIComponent(v)).join('&');
+  addLog(`${now()}　送出 ${LABEL[kind]}（切到 PassPRNT）`);
+  location.href = 'starpassprnt://v1/print/nopreview?' + q;
+}
+
+function addLog(line){
+  const arr = JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
+  arr.unshift(line);
+  localStorage.setItem(LOG_KEY, JSON.stringify(arr.slice(0,50)));
+  showLog();
+}
+function showLog(){
+  const arr = JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
+  document.getElementById('log').textContent = arr.length ? arr.join('\n') : '（還沒有紀錄）';
+}
+function clearLog(){ localStorage.removeItem(LOG_KEY); showLog(); }
+
+// 印完切回來時，PassPRNT 會在網址加上 passprnt_code、passprnt_message
+(function(){
+  const sp = new URLSearchParams(location.search);
+  showLog();
+  if (!sp.has('passprnt_code')) return;
+  const code = sp.get('passprnt_code');
+  const msg = sp.get('passprnt_message') || '';
+  const kind = sp.get('t') || '';
+  const ok = code === '0';
+  const el = document.getElementById('result');
+  el.className = ok ? 'ok' : 'ng';
+  el.textContent = ok
+    ? `✓ ${LABEL[kind] || ''} 成功（${msg}）`
+    : `✗ ${LABEL[kind] || ''} 失敗：代碼 ${code}，${msg}。請拍這個畫面給 Claude。`;
+  addLog(`${now()}　結果 ${LABEL[kind] || ''}：代碼 ${code} ${msg}`);
+  history.replaceState(null, '', location.pathname);
+})();
+</script>
+</body>
+</html>
