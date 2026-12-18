@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-18-03  19:10  負責人 12/18「叫貨提示放首頁」：登入後每個分頁（菜單、拍單據）上方都會顯示「N 樣甜點要叫貨」橘色提示（列出甜點名稱），
+                       按「看叫貨清單」跳到甜點盤點的庫存總覽；每 30 秒更新，不會延長密碼的 10 分鐘。後端不用改。
  2026-12-18-02  19:00  負責人 12/18「可以改」：甜點盤點的「開店確認」和「打烊盤點」合成一個「每日盤點」，每天做一次，早上或晚上都可以；
                        算出上次盤點到現在賣了幾個，數到 0 的自動標 Sold Out（用後端原本的打烊盤點 stockClose，後端不用改）。
  2026-12-18-01  負責人 12/18「可以寫」：拍單據上傳完的頁面改成大橘框寫 iCHEF 臨時支出的項目和金額，按鈕改「我已經記在 iCHEF 了」；
@@ -226,6 +228,10 @@
       <span>你的密碼還是預設的 0000，請改成自己的密碼。</span>
       <button class="btn" onclick="openPin()">改密碼</button>
     </div>
+    <div id="lowBanner" class="banner hide">
+      <span id="lowText"></span>
+      <button class="btn" onclick="goLow()">看叫貨清單</button>
+    </div>
     <div class="top">
       <h2 id="catTitle"></h2>
       <div class="who">目前操作：<strong id="opName"></strong>
@@ -259,7 +265,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-18-02</div>
+<div class="ver">櫃檯版本 2026-12-18-03</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -359,11 +365,12 @@ function toMain() {
   lastAct = Date.now();
   show('sMain'); $('opName').textContent = op.name; $('pinBanner').classList.toggle('hide', !op.default_pin);
   setMode(mode);
+  if (mode !== 'stock') loadStock(true);
 }
 function setMode(m) {
   if (m !== 'edit') lockEdit();
   $('editBar').classList.add('hide');
-  mode = m;
+  mode = m; updateLow();
   $('mEdit').classList.toggle('on', m === 'edit'); $('mStock').classList.toggle('on', m === 'stock'); $('mRcpt').classList.toggle('on', m === 'rcpt');
   $('sideNote').textContent = '今天賣完按「供應中」變成 Sold Out，再按一次恢復。這陣子不賣按「下架」，會移到備用品項。客人的菜單 30 秒內更新。每次修改都會記在目前操作的人名下。';
   if (m === 'stock') { $('sideNote').textContent = '每天做一次「每日盤點」（早上或晚上都可以），進貨或出爐按「＋進貨」。白天賣完還是要到「菜單」手動標 Sold Out。'; $('editBar').classList.add('hide'); loadStock(); return; }
@@ -619,9 +626,18 @@ function today() { return S ? S.today : new Date().toISOString().slice(0, 10); }
 function loadStock(poll) {
   return api('stockGet', poll ? { poll: true } : null).then(function (r) {
     if (r.error) return toast(r.error);
-    S = r; if (mode === 'stock') { drawSCats(); drawStock(); }
+    S = r; updateLow(); if (mode === 'stock') { drawSCats(); drawStock(); }
   }).catch(function (e) { toast(e.message); });
 }
+// 首頁（每個分頁上方）的叫貨提示；甜點盤點的庫存總覽自己有叫貨清單，那裡不重複顯示
+function updateLow() {
+  var low = lowItems(), hideIt = !low.length || (mode === 'stock' && sview === 'list');
+  $('lowBanner').classList.toggle('hide', hideIt);
+  if (hideIt) return;
+  var names = low.slice(0, 4).map(function (i) { return esc(i.name); }).join('、') + (low.length > 4 ? ' 等' : '');
+  $('lowText').innerHTML = '<b>' + low.length + ' 樣甜點要叫貨</b>：' + names;
+}
+function goLow() { sview = 'list'; counts = {}; setMode('stock'); }
 function drawSCats() {
   $('cats').innerHTML = SVIEWS.map(function (v) {
     var badge = '';
@@ -972,6 +988,7 @@ setInterval(function () {
   if (document.hidden || !op || busy || $('sMain').classList.contains('hide')) return;
   if (mode === 'edit' && edata && !editing) refresh(true);
   else if (mode === 'stock' && sview === 'list' && !sdlg) loadStock(true);
+  if (mode !== 'stock') loadStock(true);
 }, 30000);
 // 整台櫃檯：10 分鐘沒人操作就鎖住，回到選名字＋輸入密碼（後端的員工通行證也是 10 分鐘）
 ['click', 'keydown', 'touchstart', 'pointerdown'].forEach(function (ev) { document.addEventListener(ev, function () { lastAct = Date.now(); }, true); });
