@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-18-01  負責人 12/18「可以寫」：拍單據上傳完的頁面改成大橘框寫 iCHEF 臨時支出的項目和金額，按鈕改「我已經記在 iCHEF 了」；
+                       今天已上傳清單裡，付現、還沒跟關帳配對的單據都用橘框寫出 iCHEF 項目和金額（後端 counter 2026-12-18-02 的 ichef_todo）。
  2026-12-15-05  負責人 12/15「可以寫」日文、韓文菜單：修改品項上方有「中文／EN／日本語／한국어」小分頁，看得到、也可以改各語言的品名和說明；
                        日韓顯示狀態（自動翻譯／手動／需要更新／還沒翻譯）。存檔後後端自動翻譯（英文空白也會補）。後端 counter 2026-12-15-04。
  2026-12-15-04  05:10  負責人 12/15 決定：整台櫃檯閒置 10 分鐘就鎖住，回到選名字＋輸入密碼；輸入一次後「菜單」不用再輸入第二次密碼。
@@ -127,6 +129,10 @@
   #toast.show { opacity:1; }
   .ver { position:fixed; right:8px; bottom:4px; font-size:11px; color:#9a9188; }
   /* 甜點盤點 */
+  .ichefbox { background:#F4A340; color:#3B2205; border-radius:14px; padding:16px 20px; font-size:20px; line-height:1.7; }
+  .ichefbox b { font-size:24px; }
+  .ichefbox.sm { font-size:16px; padding:10px 14px; margin-top:6px; line-height:1.5; }
+  .ichefbox.sm b { font-size:18px; }
   .lowbox { background:#FBE7CF; color:#5E3A0C; border-radius:12px; padding:14px 18px; display:flex; flex-direction:column; gap:8px; }
   .lowbox h3 { margin:0; font-size:17px; }
   .lowbox .grp { font-size:15px; line-height:1.6; }
@@ -251,7 +257,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-15-05</div>
+<div class="ver">櫃檯版本 2026-12-18-01</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -912,7 +918,8 @@ function rDraw() {
     h += R.today.length ? R.today.map(function (d) {
       return '<div class="row">' + (d.thumb ? '<img src="' + esc(d.thumb) + '" alt="" class="rc-th">' : '<div class="rc-th"></div>') +
         '<div class="grow"><div class="nm">' + esc(d.vendor || '單據') + ' ' + (d.total != null ? rMoney(d.total) : '') + '<span class="tag">' + (d.pay === 'unpaid' ? '未付款' : d.pay === 'cash' ? '現金' : '') + '</span></div>' +
-        '<div class="meta">' + esc(d.time) + '・' + esc(d.who || '') + '・' + esc(d.status) + (d.pay === 'cash' && d.ichef_name ? '・iCHEF 記「' + esc(d.ichef_name) + '」' : '') + '</div></div>' +
+        '<div class="meta">' + esc(d.time) + '・' + esc(d.who || '') + '・' + esc(d.status) + (d.pay === 'cash' && d.ichef_name && !d.ichef_todo ? '・iCHEF 記「' + esc(d.ichef_name) + '」' : '') + '</div>' +
+        (d.ichef_todo && d.ichef_name ? '<div class="ichefbox sm">iCHEF 臨時支出：項目「<b>' + esc(d.ichef_name) + '</b>」，金額 <b>' + rMoney(d.total) + '</b></div>' : '') + '</div>' +
         (d.can_delete ? '<button class="bt" onclick="rDelToday(' + d.id + ')">刪除</button>' : '') + '</div>';
     }).join('') : '<div class="empty">今天還沒有上傳單據。</div>';
   } else if (R.view === 'pend') {
@@ -950,9 +957,9 @@ function rDraw() {
   } else if (R.view === 'done') {
     var r = R.done;
     h += r.pay === 'cash'
-      ? '<div class="okbox" style="font-size:18px;line-height:1.7">已上傳 ✓<br>請到 iCHEF 記臨時支出：<br>項目「<b>' + esc(r.ichef_name) + '</b>」，金額 <b>' + rMoney(r.total) + '</b></div>'
-      : '<div class="okbox" style="font-size:18px;line-height:1.7">已上傳 ✓（未付款）<br>不用記 iCHEF。</div>';
-    h += '<div><button class="submit" onclick="rHome()">好</button></div>';
+      ? '<div class="okbox" style="font-size:18px">已上傳 ✓</div><div class="ichefbox">請到 iCHEF 記臨時支出：<br>項目「<b>' + esc(r.ichef_name) + '</b>」<br>金額 <b>' + rMoney(r.total) + '</b></div>' +
+        '<div><button class="submit" onclick="rHome()">我已經記在 iCHEF 了</button></div>'
+      : '<div class="okbox" style="font-size:18px;line-height:1.7">已上傳 ✓（未付款）<br>不用記 iCHEF。</div><div><button class="submit" onclick="rHome()">好</button></div>';
   }
   $('rows').innerHTML = h;
   if (R.view === 'confirm') { rSetPay(R.pay); rUpdateSum(); }
