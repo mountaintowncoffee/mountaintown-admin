@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：menu.html（菜單管理）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-18-01  19:00  甜點盤點分頁配合櫃檯改成「每日盤點」：每日表格改成「盤點數量」「賣出（上次盤點起）」，拿掉開店欄。
  2026-12-15-05  負責人登入後，頁首下方加後台共用選單 admin-nav.js（首頁／人事／帳務／門市），拿掉原本的「回後台」等連結
  2026-12-15-04  負責人 12/15「可以寫」日文、韓文菜單：修改品項、修改分類、店內規則上方有「中文／EN／日本語／한국어」小分頁，
                        看得到、也可以改各語言；日韓顯示狀態（自動翻譯／手動／需要更新／還沒翻譯）。存檔後後端自動翻譯（英文空白也會補）。後端 admin 2026-12-15-02。
@@ -347,7 +348,7 @@ function vStock() {
   if (!SD) { loadStock(); return '<div class="card muted">讀取中…</div>'; }
   var vopts = function (sel) { return '<option value="">（選廠商）</option>' + SD.vendors.map(function (v) { return '<option value="' + v.id + '"' + (v.id === sel ? ' selected' : '') + '>' + esc(v.name) + '</option>'; }).join(''); };
   var html = '<div class="card"><h3><span>來源與低庫存門檻</span><button class="btn p" onclick="saveStock()">儲存</button></h3>' +
-    '<div class="muted" style="margin-bottom:8px">打烊盤點後，剩下數量小於或等於門檻的甜點會出現在櫃檯的叫貨清單：自製的寫「該做了」，廠商的寫「跟某某叫貨」。廠商名單和記帳系統共用。</div>' +
+    '<div class="muted" style="margin-bottom:8px">每日盤點後，剩下數量小於或等於門檻的甜點會出現在櫃檯的叫貨清單：自製的寫「該做了」，廠商的寫「跟某某叫貨」。廠商名單和記帳系統共用。</div>' +
     '<table><tr><th>甜點</th><th>目前</th><th>來源</th><th>廠商</th><th style="width:90px">門檻</th></tr>' + SD.items.map(function (i) {
       return '<tr data-id="' + i.id + '"><td>' + esc(i.name) + '</td><td>' + i.on_hand + '</td>' +
         '<td><select class="i" data-f="source" onchange="this.closest(\'tr\').querySelector(\'[data-f=vendor_id]\').disabled = this.value === \'self\'">' +
@@ -360,14 +361,14 @@ function vStock() {
   var keys = Object.keys(days).sort().reverse();
   html += '<div class="card"><h3>每日盤點（最近 14 天）</h3>' + (keys.length ? keys.map(function (k) {
     var rows = days[k], sold = rows.reduce(function (a, d) { return a + (d.sold || 0); }, 0);
-    var who = rows.find(function (d) { return d.opened_by || d.closed_by; }) || {};
+    var who = rows.find(function (d) { return d.closed_by; }) || {};
     return '<details' + (k === keys[0] ? ' open' : '') + ' style="margin-bottom:8px"><summary style="cursor:pointer;padding:6px 0"><b>' + k + '</b>　賣出 ' + sold + ' 個' +
-      '<span class="muted">　開店：' + esc(who.opened_by || '—') + '・打烊：' + esc(who.closed_by || '—') + '</span></summary>' +
-      '<table><tr><th>甜點</th><th>開店</th><th>進貨</th><th>報廢</th><th>試吃</th><th>調整</th><th>賣出</th><th>打烊剩</th></tr>' + rows.map(function (d) {
+      '<span class="muted">　盤點：' + esc(who.closed_by || '還沒做') + '</span></summary>' +
+      '<table><tr><th>甜點</th><th>當天進貨</th><th>報廢</th><th>試吃</th><th>調整</th><th>賣出（上次盤點起）</th><th>盤點數量</th></tr>' + rows.map(function (d) {
         var n = function (v) { return v == null ? '<span class="muted">—</span>' : v; };
-        return '<tr><td>' + esc(d.item) + (d.backfilled ? '<span class="tag">補盤</span>' : '') + '</td><td>' + n(d.open) + '</td><td>' + (d.received || '') + '</td><td>' + (d.waste || '') + '</td><td>' + (d.tasting || '') + '</td><td>' + (d.adjust ? (d.adjust > 0 ? '+' : '') + d.adjust : '') + '</td><td><b>' + n(d.sold) + '</b></td><td>' + n(d.close) + '</td></tr>';
+        return '<tr><td>' + esc(d.item) + (d.backfilled ? '<span class="tag">補盤</span>' : '') + '</td><td>' + (d.received || '') + '</td><td>' + (d.waste || '') + '</td><td>' + (d.tasting || '') + '</td><td>' + (d.adjust ? (d.adjust > 0 ? '+' : '') + d.adjust : '') + '</td><td><b>' + n(d.sold) + '</b></td><td>' + n(d.close) + '</td></tr>';
       }).join('') + '</table></details>';
-  }).join('') : '<div class="muted">還沒有盤點紀錄。店員在櫃檯做第一次開店確認後就會出現。</div>') + '</div>';
+  }).join('') : '<div class="muted">還沒有盤點紀錄。店員在櫃檯做第一次每日盤點後就會出現。</div>') + '</div>';
   // 異動
   html += '<div class="card"><h3>異動紀錄（最近 100 筆）</h3>' + (SD.moves.length ? '<table><tr><th>時間</th><th>甜點</th><th>動作</th><th>數量</th><th>批次</th><th>誰</th><th>備註</th></tr>' + SD.moves.map(function (m) {
     return '<tr' + (m.undone ? ' class="hid"' : '') + '><td class="muted">' + dt(m.at) + '</td><td>' + esc(m.item) + '</td><td>' + (MT[m.type] || m.type) + (m.undone ? '<span class="tag">已撤銷</span>' : '') + '</td><td>' + (m.qty > 0 ? '+' : '') + m.qty + '</td><td class="muted">' + (m.batch_date || '日期不明') + '</td><td>' + esc(m.who || '—') + '</td><td class="muted">' + esc(m.reason || '') + '</td></tr>';

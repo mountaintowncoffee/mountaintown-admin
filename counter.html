@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-18-02  19:00  負責人 12/18「可以改」：甜點盤點的「開店確認」和「打烊盤點」合成一個「每日盤點」，每天做一次，早上或晚上都可以；
+                       算出上次盤點到現在賣了幾個，數到 0 的自動標 Sold Out（用後端原本的打烊盤點 stockClose，後端不用改）。
  2026-12-18-01  負責人 12/18「可以寫」：拍單據上傳完的頁面改成大橘框寫 iCHEF 臨時支出的項目和金額，按鈕改「我已經記在 iCHEF 了」；
                        今天已上傳清單裡，付現、還沒跟關帳配對的單據都用橘框寫出 iCHEF 項目和金額（後端 counter 2026-12-18-02 的 ichef_todo）。
  2026-12-15-05  負責人 12/15「可以寫」日文、韓文菜單：修改品項上方有「中文／EN／日本語／한국어」小分頁，看得到、也可以改各語言的品名和說明；
@@ -257,7 +259,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-18-01</div>
+<div class="ver">櫃檯版本 2026-12-18-02</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -364,7 +366,7 @@ function setMode(m) {
   mode = m;
   $('mEdit').classList.toggle('on', m === 'edit'); $('mStock').classList.toggle('on', m === 'stock'); $('mRcpt').classList.toggle('on', m === 'rcpt');
   $('sideNote').textContent = '今天賣完按「供應中」變成 Sold Out，再按一次恢復。這陣子不賣按「下架」，會移到備用品項。客人的菜單 30 秒內更新。每次修改都會記在目前操作的人名下。';
-  if (m === 'stock') { $('sideNote').textContent = '早上開店前做「開店確認」，進貨或出爐按「＋進貨」，打烊時做「打烊盤點」。白天賣完還是要到「菜單」手動標 Sold Out。'; $('editBar').classList.add('hide'); loadStock(); return; }
+  if (m === 'stock') { $('sideNote').textContent = '每天做一次「每日盤點」（早上或晚上都可以），進貨或出爐按「＋進貨」。白天賣完還是要到「菜單」手動標 Sold Out。'; $('editBar').classList.add('hide'); loadStock(); return; }
   if (m === 'rcpt') { $('sideNote').textContent = '買東西回來拍單據：確認品名、規格、數量、金額，選現金或未付款。現金的要照畫面寫的項目和金額記 iCHEF 臨時支出。'; $('editBar').classList.add('hide'); loadReceipts(); return; }
   loadEdit();
 }
@@ -610,7 +612,7 @@ function doDelete() {
 
 // ---------- 甜點盤點 ----------
 var S = null, sview = 'list', counts = {}, sdlg = null;
-var SVIEWS = [['list', '庫存總覽'], ['open', '開店確認'], ['close', '打烊盤點']];
+var SVIEWS = [['list', '庫存總覽'], ['close', '每日盤點']];
 var LOSS_REASONS = { waste: ['過期', '摔到／弄壞', '品質不好', '其他'], tasting: ['員工試吃', '客人試吃', '其他'] };
 function md(d) { if (!d) return ''; var p = String(d).split('-'); return (+p[1]) + '/' + (+p[2]); }
 function today() { return S ? S.today : new Date().toISOString().slice(0, 10); }
@@ -624,8 +626,7 @@ function drawSCats() {
   $('cats').innerHTML = SVIEWS.map(function (v) {
     var badge = '';
     if (v[0] === 'list') { var n = lowItems().length; if (n) badge = '<span class="cnt">' + n + ' 要叫貨</span>'; }
-    if (v[0] === 'open' && S && !S.opened_by) badge = '<span class="cnt">還沒做</span>';
-    if (v[0] === 'close' && S && S.closed_by) badge = '<span class="cnt" style="color:#9FD3B5">已完成</span>';
+    if (v[0] === 'close' && S) badge = S.closed_by ? '<span class="cnt" style="color:#9FD3B5">今天已完成</span>' : '<span class="cnt">今天還沒做</span>';
     return '<button class="cat' + (v[0] === sview ? ' on' : '') + '" data-v="' + v[0] + '">' + v[1] + badge + '</button>';
   }).join('');
   [].forEach.call($('cats').children, function (b) { b.onclick = function () { sview = b.getAttribute('data-v'); counts = {}; drawSCats(); drawStock(); }; });
@@ -644,7 +645,7 @@ function drawStock() {
 function drawStockList() {
   $('catTitle').textContent = '甜點庫存';
   var low = lowItems(), html = '';
-  if (!S.opened_by) html += '<div class="banner"><span>今天還沒做開店確認。開店前請核對每樣甜點的數量。</span><button class="btn" onclick="goView(\'open\')">開店確認</button></div>';
+  if (!S.closed_by) html += '<div class="banner"><span>今天還沒做每日盤點。每天做一次，才算得出每天賣了多少。</span><button class="btn" onclick="goView(\'close\')">每日盤點</button></div>';
   if (low.length) {
     var self = low.filter(function (i) { return i.source === 'self'; }), vend = {};
     low.filter(function (i) { return i.source !== 'self'; }).forEach(function (i) { var k = i.vendor || '廠商未設定'; (vend[k] = vend[k] || []).push(i); });
@@ -673,14 +674,14 @@ function drawStockList() {
 function goView(v) { sview = v; counts = {}; drawSCats(); drawStock(); }
 function findS(id) { return S.items.find(function (i) { return i.id === id; }); }
 
-// 開店確認（預填系統數字）／打烊盤點（空白，每樣都要填）
+// 每日盤點（空白，每樣都要填）；舊的開店確認（open）已不在畫面上
 function drawCount(kind) {
   var isOpen = kind === 'open';
-  $('catTitle').textContent = isOpen ? '開店確認' : '打烊盤點';
+  $('catTitle').textContent = isOpen ? '開店確認' : '每日盤點';
   if (isOpen) S.items.forEach(function (i) { if (counts[i.id] === undefined) counts[i.id] = i.on_hand; });
   var who = isOpen ? S.opened_by : S.closed_by;
   var intro = isOpen ? '每樣甜點實際點一次。數字對就不用動，不對就改成實際的數量，最後按「確認」。'
-                     : '每樣甜點數一下現在剩幾個，全部填完後按「完成打烊盤點」。系統會算出今天賣了幾個，剩 0 的會自動標 Sold Out。';
+                     : '每天做一次，早上或晚上都可以。每樣甜點數一下現在有幾個，全部填完後按「完成每日盤點」。系統會算出上次盤點到現在賣了幾個，數到 0 的會自動標 Sold Out。';
   var html = '<div class="meta" style="font-size:15px">' + intro + (who ? '<br>今天已由 ' + esc(who) + ' 做過，再做一次會用新的數字修正。' : '') + '</div>';
   html += S.items.map(function (i) {
     var v = counts[i.id], blank = v === undefined || v === '';
@@ -689,7 +690,7 @@ function drawCount(kind) {
       '<div class="step"><button onclick="bump(\'' + i.id + '\',-1)" aria-label="減一">−</button><input id="cnt_' + i.id + '" inputmode="numeric" class="' + (blank ? 'blank' : '') + '" value="' + (blank ? '' : v) + '" oninput="setCnt(\'' + i.id + '\', this.value)">' +
       '<button onclick="bump(\'' + i.id + '\',1)" aria-label="加一">＋</button></div></div>';
   }).join('');
-  html += '<div id="cntErr" class="err" style="color:var(--out);text-align:left"></div><div><button class="submit" onclick="submitCount(\'' + kind + '\')">' + (isOpen ? '確認開店數量' : '完成打烊盤點') + '</button></div>';
+  html += '<div id="cntErr" class="err" style="color:var(--out);text-align:left"></div><div><button class="submit" onclick="submitCount(\'' + kind + '\')">' + (isOpen ? '確認開店數量' : '完成每日盤點') + '</button></div>';
   $('rows').innerHTML = html;
   S.items.forEach(function (i) { calcRow(kind, i); });
 }
@@ -710,7 +711,7 @@ function calcRow(kind, i) {
   if (v === undefined || v === '') { el.textContent = kind === 'close' ? '還沒填' : ''; el.className = 'calc'; return; }
   var d = i.on_hand - v;
   if (kind === 'close') {
-    if (d >= 0) { el.textContent = '今天賣出 ' + d; el.className = 'calc'; }
+    if (d >= 0) { el.textContent = '賣出 ' + d; el.className = 'calc'; }
     else { el.textContent = '比系統多 ' + (-d) + '，可能漏記進貨'; el.className = 'calc warn'; }
   } else {
     if (d === 0) { el.textContent = '和系統一樣'; el.className = 'calc'; }
@@ -723,7 +724,7 @@ function submitCount(kind) {
   if (miss.length) { $('cntErr').textContent = '還有 ' + miss.length + ' 樣沒填：' + miss.map(function (i) { return i.name; }).join('、'); return; }
   var more = S.items.filter(function (i) { return counts[i.id] > i.on_hand; });
   if (kind === 'close' && more.length && !submitCount.ok) {
-    $('cntErr').innerHTML = more.map(function (i) { return esc(i.name); }).join('、') + ' 的數量比系統多，可能有進貨忘了按。如果有，請先回「庫存總覽」補按＋進貨；確定數字沒錯，再按一次「完成打烊盤點」。';
+    $('cntErr').innerHTML = more.map(function (i) { return esc(i.name); }).join('、') + ' 的數量比系統多，可能有進貨忘了按。如果有，請先回「庫存總覽」補按＋進貨；確定數字沒錯，再按一次「完成每日盤點」。';
     submitCount.ok = true; return;
   }
   submitCount.ok = false;
@@ -732,7 +733,7 @@ function submitCount(kind) {
     busy = false;
     if (r.error) { $('cntErr').textContent = r.error; return; }
     if (kind === 'open') toast('開店數量已確認' + (r.backfilled ? '（昨天沒有打烊盤點，已用今天的數字補算昨天賣出）' : ''));
-    else toast('打烊盤點完成：今天共賣出 ' + r.sold + ' 個' + (r.sold_out ? '，' + r.sold_out + ' 樣已自動標 Sold Out' : ''));
+    else toast('每日盤點完成：上次盤點到現在共賣出 ' + r.sold + ' 個' + (r.sold_out ? '，' + r.sold_out + ' 樣已自動標 Sold Out' : ''));
     counts = {}; sview = 'list'; loadStock();
   }).catch(function (e) { busy = false; $('cntErr').textContent = e.message; });
 }
