@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-19-03  20:30  負責人 12/18：選座位不分樓層分頁，1F、2F、3F、戶外一次全部顯示（每層只放大有桌子的範圍）；品項分類按鈕改成會換行，全部看得到。
  2026-12-19-02  20:10  負責人 12/18 實測後修改：拿掉紙寬選項（固定 58mm）；修好點完品項要往右滑才按得到按鈕（右邊欄改窄、左邊可縮）；
                        選座位改成和 iCHEF 一樣的平面圖（照後台「座位平面圖」的位置，分樓層，用餐中的桌子標金額）；拿掉「清空新點的」按鈕（每行還有 ✕）。後端 pos_seats_status 多回傳位置。
  2026-12-19-01  19:50  負責人 12/18「可以做」第 2 段：新分頁「點單結帳」（後端 pos）：選座位或外帶、點品項、送出並印單（Star PassPRNT＋USB）、加點、刪品項、折扣／備註、換座位、現金結帳（找零、開錢櫃、印消費明細）、作廢。測試版：還沒有電子發票，正式營業仍用 iCHEF。
@@ -72,7 +73,7 @@
   input.txt { font:inherit; padding:12px 14px; border-radius:10px; border:1px solid #6B645B; background:#45413C; color:var(--bg); width:100%; max-width:320px; }
   /* 點單結帳 */
   .pos-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(260px,320px); gap:12px; align-items:start; }
-  .pos-cats { display:flex; gap:8px; overflow:auto; padding-bottom:8px; }
+  .pos-cats { display:flex; gap:8px; flex-wrap:wrap; padding-bottom:8px; }
   .pos-cat { padding:10px 18px; border-radius:12px; background:#fff; border:1px solid var(--line); font-weight:600; white-space:nowrap; min-height:44px; }
   .pos-cat.on { background:var(--ink); color:#fff; border-color:var(--ink); }
   .pos-items { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:10px; }
@@ -103,7 +104,8 @@
   .pos-tb.round { border-radius:50%; } .pos-tb small { font-weight:400; font-size:11px; color:var(--muted); }
   .pos-tb.use { background:#FBE3D8; border-color:var(--brand); } .pos-tb.use small { color:var(--out); font-weight:700; }
   .pos-tb.sel { background:var(--ink); color:#fff; border-color:var(--ink); } .pos-tb.sel small { color:#ddd; }
-  #posDlg .box.wide { max-width:860px !important; }
+  #posDlg .box.wide { max-width:min(1180px,96vw) !important; }
+  .pos-plan { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; } .pos-fl { min-width:0; } .pos-fl b { display:block; margin-bottom:6px; }
   /* 主畫面 */
   .main { display:flex; min-height:100vh; }
   aside { width:220px; flex:none; background:var(--ink); color:var(--bg); padding:20px 12px; display:flex; flex-direction:column; gap:6px; }
@@ -302,7 +304,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-19-02</div>
+<div class="ver">櫃檯版本 2026-12-19-03</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -1193,14 +1195,11 @@ function posOptOk() {
 }
 
 // ---------- 座位 ----------
-var PFLOOR = null;
 var FLOOR_ORDER = ['1F', '2F', '3F', '戶外', '備用'];
 function posSeats() {
   posApi('seats').then(function (r) {
     if (r.error) return toast(r.error);
     P.seats = r.seats;
-    var mine = P.order && P.order.order.table_code, cur = (P.seats.filter(function (s) { return s.code === (mine || P.table); })[0] || {}).floor;
-    if (cur) PFLOOR = cur;
     posSeatDraw();
   }).catch(function (e) { toast(e.message); });
 }
@@ -1209,18 +1208,29 @@ function posFloors() {
   return f.sort(function (a, b) { var x = FLOOR_ORDER.indexOf(a), y = FLOOR_ORDER.indexOf(b); return (x < 0 ? 99 : x) - (y < 0 ? 99 : y) || a.localeCompare(b); });
 }
 function posSeatDraw() {
-  var floors = posFloors(); if (floors.indexOf(PFLOOR) < 0) PFLOOR = floors[0];
-  var mine = P.order && P.order.order.table_code;
-  var h = '<h3 style="margin-top:0">選座位</h3><div class="pos-floors">' + floors.map(function (f) {
-    var n = P.seats.filter(function (s) { return s.floor === f && s.order_id; }).length;
-    return '<button class="pos-cat' + (f === PFLOOR ? ' on' : '') + '" onclick="PFLOOR=\'' + esc(f) + '\';posSeatDraw()">' + esc(f) + (n ? '（' + n + '）' : '') + '</button>';
-  }).join('') + '<button class="pos-cat" onclick="posPickSeat(\'\',true)">外帶</button></div><div class="pos-stage">';
-  P.seats.filter(function (s) { return s.floor === PFLOOR; }).forEach(function (s) {
-    var cls = 'pos-tb' + (s.shape === '圓桌' ? ' round' : '') + (s.order_id ? ' use' : '') + (mine === s.code ? ' sel' : '');
-    var st = 'left:' + (s.x / 10) + '%;top:' + (s.y / 7) + '%;width:' + (s.w / 10) + '%;height:' + (s.h / 7) + '%';
-    h += '<button class="' + cls + '" style="' + st + '" onclick="posPickSeat(\'' + esc(s.code) + '\')">' + esc(s.code) + '<small>' + (s.order_id ? money(s.total) : '') + '</small></button>';
+  var floors = posFloors(), mine = P.order && P.order.order.table_code, spare = [];
+  var K = 0.62;   // 所有樓層同一個比例，桌子一樣大（90 → 約 56 點）
+  var h = '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px"><h3 style="margin:0">選座位</h3>' +
+    '<button class="pos-cat" onclick="posPickSeat(\'\',true)">外帶</button></div><div class="pos-plan">';
+  floors.forEach(function (f) {
+    var list = P.seats.filter(function (s) { return s.floor === f; });
+    if (f === '備用') { spare = list; return; }
+    var x0 = Math.min.apply(null, list.map(function (s) { return s.x; })) - 30, y0 = Math.min.apply(null, list.map(function (s) { return s.y; })) - 30;
+    var x1 = Math.max.apply(null, list.map(function (s) { return s.x + s.w; })) + 30, y1 = Math.max.apply(null, list.map(function (s) { return s.y + s.h; })) + 30;
+    var W = Math.max(x1 - x0, 200), H = Math.max(y1 - y0, 160);
+    h += '<div class="pos-fl" style="flex:0 0 auto;width:' + Math.round(W * K) + 'px;max-width:100%"><b>' + esc(f) + '</b><div class="pos-stage" style="aspect-ratio:' + W + ' / ' + H + '">';
+    list.forEach(function (s) {
+      var cls = 'pos-tb' + (s.shape === '圓桌' ? ' round' : '') + (s.order_id ? ' use' : '') + (mine === s.code ? ' sel' : '');
+      var st = 'left:' + ((s.x - x0) / W * 100) + '%;top:' + ((s.y - y0) / H * 100) + '%;width:' + (s.w / W * 100) + '%;height:' + (s.h / H * 100) + '%';
+      h += '<button class="' + cls + '" style="' + st + '" onclick="posPickSeat(\'' + esc(s.code) + '\')">' + esc(s.code) + '<small>' + (s.order_id ? money(s.total) : '') + '</small></button>';
+    });
+    h += '</div></div>';
   });
-  h += '</div><div class="note" style="margin-top:8px;font-size:13px;color:var(--muted)">橘色＝用餐中（點一下打開那一桌）。桌子位置在後台「座位平面圖」調整。</div>';
+  h += '</div>';
+  if (spare.length) h += '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span style="color:var(--muted);font-size:14px">備用</span>' + spare.map(function (s) {
+    return '<button class="pos-cat' + (s.order_id ? ' on' : '') + '" onclick="posPickSeat(\'' + esc(s.code) + '\')">' + esc(s.code) + (s.order_id ? ' ' + money(s.total) : '') + '</button>';
+  }).join('') + '</div>';
+  h += '<div class="note" style="margin-top:8px;font-size:13px;color:var(--muted)">橘色＝用餐中（點一下打開那一桌）。桌子位置在後台「座位平面圖」調整。</div>';
   posDlg(h + '<div class="acts" style="margin-top:12px"><button class="btn" onclick="posClose()">取消</button></div>');
   $('posBox').classList.add('wide');
 }
