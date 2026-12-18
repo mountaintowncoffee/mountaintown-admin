@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：printer-test.html（出單機測試頁）｜ 放在 GitHub Pages：mountaintown-admin ｜ 不連後端、不存任何資料
+ 2026-12-18-01  18:30  修正：12/18 實測單子右邊被切掉（價格欄不見），推測紙寬是 58mm。加「紙寬」選擇（58mm＝384 點，預設；80mm＝576 點），字級跟著紙寬縮放，單子最右邊加「|右邊界」記號方便確認。
  2026-12-17-01  23:50  新增：用 Star PassPRNT（USB）測試出單機：印測試單、只開錢櫃、印單＋開錢櫃、印長單；印完自動切回並顯示結果。
                        負責人 12/17「可以寫測試頁」。取代 iCHEF 規劃的印單測試用，測完可刪。
 -->
@@ -34,6 +35,10 @@
   按下按鈕後 iPad 會切到 PassPRNT 印，印完自動切回這頁，上方會顯示結果。這頁不連任何系統、不存資料。
 </p>
 
+<p class="note">紙寬：
+  <label><input type="radio" name="pw" value="384" checked onchange="savePw()"> 58mm（窄）</label>
+  <label style="margin-left:14px"><input type="radio" name="pw" value="576" onchange="savePw()"> 80mm（寬）</label>
+</p>
 <div class="btns">
   <button onclick="run('print')">① 印測試單</button>
   <button onclick="run('drawer')">② 只開錢櫃</button>
@@ -47,11 +52,16 @@
 <div id="log"></div>
 <button class="sub" style="font-size:14px;padding:10px 14px;margin-top:10px" onclick="clearLog()">清除紀錄</button>
 
-<div class="ver">出單機測試頁 2026-12-17-01</div>
+<div class="ver">出單機測試頁 2026-12-18-01</div>
 
 <script>
 const LABEL = {print:'① 印測試單', drawer:'② 只開錢櫃', both:'③ 印測試單＋開錢櫃', long:'④ 印長單'};
 const LOG_KEY = 'mt_printer_test_log';
+
+const PW_KEY = 'mt_printer_test_pw';
+function pw(){ const v = document.querySelector('input[name=pw]:checked'); return v ? Number(v.value) : 384; }
+function savePw(){ localStorage.setItem(PW_KEY, String(pw())); }
+(function(){ const v = localStorage.getItem(PW_KEY); if (v){ const r = document.querySelector('input[name=pw][value="'+v+'"]'); if (r) r.checked = true; } })();
 
 function now(){
   return new Date().toLocaleString('zh-TW',{hour12:false});
@@ -63,15 +73,16 @@ function receiptHtml(kind){
     : `<tr><td>拿鐵（熱）</td><td class="r">x1</td><td class="r">$160</td></tr>
        <tr><td>黎明（冰）</td><td class="r">x2</td><td class="r">$360</td></tr>
        <tr><td>巴斯克</td><td class="r">x1</td><td class="r">$150</td></tr>`;
+  const W = pw(), k = W / 576, px = n => Math.round(n * k) + 'px';
   return `<html><head><meta charset="utf-8"><meta name="format-detection" content="telephone=no">
 <style>
- body{width:576px;margin:0;font-family:"PingFang TC",sans-serif;color:#000}
- h1{font-size:40px;text-align:center;margin:0 0 6px}
- .c{text-align:center;font-size:24px}
- table{width:100%;font-size:28px;border-collapse:collapse;margin-top:12px}
+ body{width:${W}px;box-sizing:border-box;padding:0 4px;margin:0;font-family:"PingFang TC",sans-serif;color:#000}
+ h1{font-size:${px(40)};text-align:center;margin:0 0 6px}
+ .c{text-align:center;font-size:${px(24)}}
+ table{width:100%;font-size:${px(28)};border-collapse:collapse;margin-top:12px}
  td{padding:4px 0}.r{text-align:right}
- .t{font-size:34px;font-weight:bold;border-top:3px solid #000;padding-top:8px}
- .small{font-size:22px;margin-top:14px}
+ .t{font-size:${px(34)};font-weight:bold;border-top:3px solid #000;padding-top:8px}
+ .small{font-size:${px(22)};margin-top:14px}
 </style></head><body>
 <h1>出單機測試</h1>
 <div class="c">貓燙 Mountaintown Liming</div>
@@ -80,6 +91,7 @@ function receiptHtml(kind){
 <table>${rows}
 <tr><td class="t" colspan="2">合計</td><td class="t r">$670</td></tr></table>
 <div class="small">這是測試單，不是發票。中文、英文 ABC 123、符號 ＄％＆ 都應該印得清楚。</div>
+<div style="text-align:right;font-size:${px(22)}">紙寬 ${W} 點 ｜右邊界</div>
 </body></html>`;
 }
 
@@ -89,7 +101,7 @@ function run(kind){
   p.set('back', back);
   if (kind !== 'drawer') {
     p.set('html', receiptHtml(kind));
-    p.set('size', '576');
+    p.set('size', String(pw()));
     p.set('cut', 'partial');
   }
   if (kind === 'drawer' || kind === 'both') {
