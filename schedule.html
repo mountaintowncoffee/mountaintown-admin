@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：schedule.html（排班後台）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-19-01  00:50  核准清單多「改回休國定假日」申請（kind=rest）
  2026-12-18-01  21:20  核准清單多顯示員工寫的備註（代班）和「改補休」申請（資料庫 swap_review_list 的 kind、note）
  2026-12-15-01  20:30  負責人登入時，頁首下方加後台共用選單 admin-nav.js（首頁／人事／帳務／門市），拿掉原本的「回後台」等連結；店長帳號看不到這條選單
  2026-12-03-01  14:40  上方加「員工端 LIFF ↗」連結（開新分頁）
@@ -312,12 +313,12 @@ function renderSwapReviews() {
   if (!list.length) { $('swapBox').classList.add('hide'); return; }
   $('swapBox').classList.remove('hide');
   $('swapBox').innerHTML = '<b>國定假日調移、改補休申請（等核准）</b>' + list.map(function (x) {
-    var what = x.kind === 'keep' ? '改成當天上班、之後補休' : '換到 ' + md(x.swap_date);
+    var what = x.kind === 'keep' ? '改成當天上班、之後補休' : x.kind === 'rest' ? '改回當天休國定假日' : '換到 ' + md(x.swap_date);
     return '<div>' + esc(x.name) + '：' + md(x.holiday_date) + ' ' + esc(x.holiday_name || '') + ' ' + what +
       (x.old_swap_date ? '<span class="m">（原本換到 ' + md(x.old_swap_date) + '，要放掉）</span>' : '') +
       (x.note ? '<span class="m">　備註：' + esc(x.note) + '</span>' : '') +
       ' <button onclick="swapReview(\'' + x.swap_id + '\', true)">同意</button> <button onclick="swapReview(\'' + x.swap_id + '\', false)">不同意</button></div>';
-  }).join('') + '<div class="m">同意後請調整那幾天的班：調移是國定假日當天可排班、對調日改成「國定假日」；改補休是國定假日當天排班、原本放掉的休假日也要補人。</div>';
+  }).join('') + '<div class="m">同意後請調整那幾天的班：調移是國定假日當天可排班、對調日改成「國定假日」；改補休是國定假日當天排班、原本放掉的休假日也要補人；改回休是國定假日當天改成休、原本調移的那天改成上班。</div>';
 }
 function swapReview(id, ok) {
   var note = ok ? '' : prompt('不同意的原因（會傳給員工，可留空）：', '');
