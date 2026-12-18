@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-19-01  19:50  負責人 12/18「可以做」第 2 段：新分頁「點單結帳」（後端 pos）：選座位或外帶、點品項、送出並印單（Star PassPRNT＋USB）、加點、刪品項、折扣／備註、換座位、現金結帳（找零、開錢櫃、印消費明細）、作廢。測試版：還沒有電子發票，正式營業仍用 iCHEF。
  2026-12-18-03  19:10  負責人 12/18「叫貨提示放首頁」：登入後每個分頁（菜單、拍單據）上方都會顯示「N 樣甜點要叫貨」橘色提示（列出甜點名稱），
                        按「看叫貨清單」跳到甜點盤點的庫存總覽；每 30 秒更新，不會延長密碼的 10 分鐘。後端不用改。
  2026-12-18-02  19:00  負責人 12/18「可以改」：甜點盤點的「開店確認」和「打烊盤點」合成一個「每日盤點」，每天做一次，早上或晚上都可以；
@@ -67,6 +68,32 @@
   .keys button.t { background:transparent; color:#C9C2B8; font-size:16px; }
   .err { color:#F2A48A; font-size:14px; min-height:20px; text-align:center; }
   input.txt { font:inherit; padding:12px 14px; border-radius:10px; border:1px solid #6B645B; background:#45413C; color:var(--bg); width:100%; max-width:320px; }
+  /* 點單結帳 */
+  .pos-grid { display:grid; grid-template-columns:1fr 360px; gap:14px; align-items:start; }
+  .pos-cats { display:flex; gap:8px; overflow:auto; padding-bottom:8px; }
+  .pos-cat { padding:10px 18px; border-radius:12px; background:#fff; border:1px solid var(--line); font-weight:600; white-space:nowrap; min-height:44px; }
+  .pos-cat.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .pos-items { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+  .pos-it { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px; min-height:92px; display:flex; flex-direction:column; justify-content:space-between; text-align:left; }
+  .pos-it b { font-size:17px; } .pos-it span { color:var(--muted); font-size:14px; }
+  .pos-it.out { opacity:.45; background:var(--soft); } .pos-it em { font-style:normal; color:var(--out); font-size:13px; margin-left:6px; }
+  .pos-right { background:#fff; border:1px solid var(--line); border-radius:16px; display:flex; flex-direction:column; position:sticky; top:12px; max-height:calc(100vh - 24px); }
+  .pos-seat { padding:12px 14px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; } .pos-seat b { font-size:22px; } .pos-seat small { color:var(--muted); }
+  .pos-lines { flex:1; overflow:auto; padding:6px 14px; min-height:120px; }
+  .pos-ln { display:grid; grid-template-columns:1fr auto auto auto; gap:8px; padding:10px 0; border-bottom:1px dashed var(--line); align-items:center; } .pos-ln small { display:block; color:var(--muted); } .pos-ln.new { background:#FFF8EC; margin:0 -14px; padding:10px 14px; }
+  .pos-q { display:flex; align-items:center; gap:8px; } .pos-q i { width:34px; height:34px; border-radius:50%; background:var(--soft); display:grid; place-items:center; font-style:normal; font-weight:700; }
+  .pos-x { border:0; background:transparent; color:var(--muted); font-size:18px; min-width:32px; min-height:32px; }
+  .pos-sum { padding:12px 14px; border-top:1px solid var(--line); } .pos-r { display:flex; justify-content:space-between; margin-bottom:4px; }
+  .pos-tot { display:flex; justify-content:space-between; font-size:22px; font-weight:800; margin-bottom:10px; }
+  .pos-btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .pos-btns .btn { min-height:52px; font-weight:700; }
+  .btn.pri { background:var(--brand); color:#fff; border-color:var(--brand); } .pos-btns .pri { grid-column:1/3; font-size:18px; min-height:58px; } .btn:disabled { opacity:.4; }
+  .pos-chips { display:flex; flex-wrap:wrap; gap:8px; } .pos-chip { min-height:46px; padding:0 16px; border-radius:12px; border:2px solid var(--line); background:#fff; font-weight:600; } .pos-chip.on { border-color:var(--brand); color:var(--brand); } .pos-chip.out { opacity:.4; }
+  .pos-seatgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px; }
+  .pos-seatbtn { border:2px solid var(--line); border-radius:12px; padding:12px 4px; background:#fff; font-weight:700; min-height:62px; } .pos-seatbtn small { display:block; font-weight:400; color:var(--muted); font-size:12px; }
+  .pos-seatbtn.use { background:#FBE3D8; border-color:var(--brand); } .pos-seatbtn.sel { background:var(--ink); color:#fff; border-color:var(--ink); }
+  #posDlg .box { background:#fff; border-radius:16px; padding:20px; max-height:90vh; overflow:auto; } #posDlg label { display:block; margin:10px 0; font-size:14px; color:var(--muted); } #posDlg label input { display:block; width:100%; margin-top:4px; font:inherit; font-size:18px; padding:12px; border:1px solid var(--line); border-radius:10px; color:var(--ink); }
+  #posDlg .acts { display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; }
+  @media (max-width:900px) { .pos-grid { grid-template-columns:1fr; } .pos-right { position:static; max-height:none; } }
   /* 主畫面 */
   .main { display:flex; min-height:100vh; }
   aside { width:220px; flex:none; background:var(--ink); color:var(--bg); padding:20px 12px; display:flex; flex-direction:column; gap:6px; }
@@ -219,7 +246,7 @@
 <!-- 3. 主畫面：菜單（Sold Out、上下架、修改）、甜點盤點、拍單據 -->
 <section id="sMain" class="main hide">
   <aside>
-    <div class="mode"><button id="mEdit" onclick="setMode('edit')">菜單</button><button id="mStock" onclick="setMode('stock')">甜點盤點</button><button id="mRcpt" onclick="setMode('rcpt')">拍單據</button></div>
+    <div class="mode"><button id="mPos" onclick="setMode('pos')">點單結帳</button><button id="mEdit" onclick="setMode('edit')">菜單</button><button id="mStock" onclick="setMode('stock')">甜點盤點</button><button id="mRcpt" onclick="setMode('rcpt')">拍單據</button></div>
     <div id="cats" style="display:contents"></div>
     <div class="note" id="sideNote"></div>
   </aside>
@@ -265,7 +292,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-18-03</div>
+<div class="ver">櫃檯版本 2026-12-19-01</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -371,10 +398,11 @@ function setMode(m) {
   if (m !== 'edit') lockEdit();
   $('editBar').classList.add('hide');
   mode = m; updateLow();
-  $('mEdit').classList.toggle('on', m === 'edit'); $('mStock').classList.toggle('on', m === 'stock'); $('mRcpt').classList.toggle('on', m === 'rcpt');
+  $('mEdit').classList.toggle('on', m === 'edit'); $('mStock').classList.toggle('on', m === 'stock'); $('mRcpt').classList.toggle('on', m === 'rcpt'); $('mPos').classList.toggle('on', m === 'pos');
   $('sideNote').textContent = '今天賣完按「供應中」變成 Sold Out，再按一次恢復。這陣子不賣按「下架」，會移到備用品項。客人的菜單 30 秒內更新。每次修改都會記在目前操作的人名下。';
   if (m === 'stock') { $('sideNote').textContent = '每天做一次「每日盤點」（早上或晚上都可以），進貨或出爐按「＋進貨」。白天賣完還是要到「菜單」手動標 Sold Out。'; $('editBar').classList.add('hide'); loadStock(); return; }
   if (m === 'rcpt') { $('sideNote').textContent = '買東西回來拍單據：確認品名、規格、數量、金額，選現金或未付款。現金的要照畫面寫的項目和金額記 iCHEF 臨時支出。'; $('editBar').classList.add('hide'); loadReceipts(); return; }
+  if (m === 'pos') { posEnter(); return; }
   loadEdit();
 }
 // 品項與加選項目的 Sold Out 狀態（誰、幾點標的）；每 30 秒更新，不會延長密碼的 10 分鐘
@@ -982,6 +1010,7 @@ function rDraw() {
   if (R.view === 'confirm') { rSetPay(R.pay); rUpdateSum(); }
 }
 
+if (/passprnt_code/.test(location.search)) mode = 'pos';
 deviceToken = read(DKEY); op = read(OKEY);
 if (!deviceToken) toApprove(); else if (!op) toLogin(); else toMain();
 setInterval(function () {
@@ -999,5 +1028,321 @@ setInterval(function () {
   }
 }, 15000);
 </script>
+<!-- ===== 點單結帳（第 2 段，2026-12-19-01）：後端 pos，印單用 Star PassPRNT（USB） ===== -->
+<div id="posDlg" class="modal hide"><div class="box" id="posBox" style="max-width:560px;width:100%"></div></div>
+<script>
+var POS_API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/pos';
+var P = { menu: null, seats: null, cat: 0, order: null, table: null, tableSet: false, cart: [], loaded: false };
+function posApi(action, extra) {
+  var body = Object.assign({ action: action, deviceToken: deviceToken, opToken: op && op.token }, extra || {});
+  return fetch(POS_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (r) {
+      if (r.code === 'DEVICE') { deviceToken = null; store(DKEY, null); op = null; store(OKEY, null); toApprove(); throw new Error(r.error); }
+      if (r.code === 'OP') { op = null; store(OKEY, null); lockEdit(); toLogin(); throw new Error(r.error); }
+      if (r.opToken && op) { op.token = r.opToken; store(OKEY, op); }
+      return r;
+    });
+}
+function money(n) { return '$' + Number(n || 0).toLocaleString('en-US'); }
+function posPaper() { return parseInt(localStorage.getItem('mt_pos_paper') || '384', 10) === 576 ? 576 : 384; }
+function posSetPaper(v) { try { localStorage.setItem('mt_pos_paper', String(v)); } catch (e) {} posDraw(); }
+function posDlg(html) { $('posBox').innerHTML = html; $('posDlg').classList.remove('hide'); }
+function posClose() { $('posDlg').classList.add('hide'); $('posBox').innerHTML = ''; }
+
+// ---------- 進入分頁 ----------
+function posEnter() {
+  $('cats').innerHTML = ''; $('catTitle').textContent = '點單結帳';
+  $('sideNote').textContent = '先選座位（或外帶），點品項，按「送出並印單」。要結帳時按「結帳」。目前是測試版：還沒有電子發票，正式營業請繼續用 iCHEF。';
+  posLoad();
+}
+function posLoad() {
+  P.loaded = false; posDraw();
+  Promise.all([posApi('menu'), posApi('seats')]).then(function (rs) {
+    if (rs[0].error) return toast(rs[0].error);
+    P.menu = rs[0].categories; P.seats = rs[1].seats || []; if (P.cat >= P.menu.length) P.cat = 0;
+    P.loaded = true;
+    var cur = read('mt_pos_cur');
+    if (cur && !P.order) {
+      return posApi('orderGet', { order_id: cur }).then(function (o) {
+        if (!o.error && o.order && o.order.status === 'open') { P.order = o; P.table = o.order.table_code; P.tableSet = true; } else store('mt_pos_cur', null);
+        posDraw(); posAfterPrint();
+      });
+    }
+    posDraw(); posAfterPrint();
+  }).catch(function (e) { toast(e.message); });
+}
+function posReload(keep) {
+  return Promise.all([posApi('menu'), posApi('seats')]).then(function (rs) { if (!rs[0].error) { P.menu = rs[0].categories; P.seats = rs[1].seats || []; } if (!keep) posDraw(); });
+}
+
+// ---------- 畫面 ----------
+function posCartSum() { return P.cart.reduce(function (a, l) { return a + l.unit * l.qty; }, 0); }
+function posSeatLabel() { return P.tableSet ? (P.table || '外帶') : '選座位'; }
+function posDraw() {
+  var h = '<div class="banner" style="margin-bottom:10px"><span>測試版：還沒接電子發票，正式營業請繼續用 iCHEF。</span>' +
+    '<span style="font-size:14px">紙寬 <select onchange="posSetPaper(this.value)" style="font-size:14px;padding:4px"><option value="384"' + (posPaper() === 384 ? ' selected' : '') + '>58mm</option><option value="576"' + (posPaper() === 576 ? ' selected' : '') + '>80mm</option></select></span></div>';
+  if (!P.loaded) { $('rows').innerHTML = h + '<div class="note" style="color:var(--muted)">載入中…</div>'; return; }
+  var cats = P.menu || [], c = cats[P.cat] || { items: [] };
+  h += '<div class="pos-grid"><div class="pos-left"><div class="pos-cats">' + cats.map(function (x, i) {
+    return '<button class="pos-cat' + (i === P.cat ? ' on' : '') + '" onclick="P.cat=' + i + ';posDraw()">' + esc(x.name) + '</button>';
+  }).join('') + '</div><div class="pos-items">' + c.items.map(function (it) {
+    var pr = it.variants.map(function (v) { return (it.variants.length > 1 ? esc(v.name) + ' ' : '') + money(v.price); }).join('／');
+    return '<button class="pos-it' + (it.sold_out ? ' out' : '') + '" onclick="posTap(\'' + it.id + '\')"><b>' + esc(it.name) + (it.sold_out ? '<em>售完</em>' : '') + '</b><span>' + pr + '</span></button>';
+  }).join('') + '</div></div>';
+  h += '<div class="pos-right">' + posRight() + '</div></div>';
+  $('rows').innerHTML = h;
+}
+function posRight() {
+  var o = P.order, lines = o ? o.lines.filter(function (l) { return l.status === 'active'; }) : [];
+  var h = '<div class="pos-seat"><div><small>座位</small><br><b>' + esc(posSeatLabel()) + '</b>' + (o ? ' <small>單號 ' + esc(o.order.order_no) + '</small>' : '') + '</div>' +
+    '<button class="btn" onclick="posSeats()">' + (P.tableSet ? '換座位' : '選座位') + '</button></div><div class="pos-lines">';
+  if (!lines.length && !P.cart.length) h += '<div class="note" style="padding:20px 6px;color:var(--muted)">點左邊的品項加入訂單</div>';
+  lines.forEach(function (l) {
+    h += '<div class="pos-ln"><div>' + esc(l.name_snapshot) + '<small>' + esc(lineDesc(l)) + ' ・已送出</small></div><div>×' + l.qty + '</div><b>' + money(l.line_total) + '</b>' +
+      '<button class="pos-x" onclick="posLineVoid(\'' + l.line_id + '\')">✕</button></div>';
+  });
+  P.cart.forEach(function (l, i) {
+    h += '<div class="pos-ln new"><div>' + esc(l.name) + '<small>' + esc(cartDesc(l)) + '</small></div>' +
+      '<div class="pos-q"><i onclick="posQty(' + i + ',-1)">−</i>' + l.qty + '<i onclick="posQty(' + i + ',1)">＋</i></div><b>' + money(l.unit * l.qty) + '</b>' +
+      '<button class="pos-x" onclick="posQty(' + i + ',-99)">✕</button></div>';
+  });
+  var base = o ? o.order.total : 0, total = base + posCartSum();
+  h += '</div><div class="pos-sum">';
+  if (o && o.order.discount) h += '<div class="pos-r"><span>折扣</span><span>−' + money(o.order.discount) + '</span></div>';
+  if (o && o.order.note) h += '<div class="pos-r" style="color:var(--muted);font-size:14px"><span>備註</span><span>' + esc(o.order.note) + '</span></div>';
+  h += '<div class="pos-tot"><span>合計</span><span>' + money(total) + '</span></div><div class="pos-btns">';
+  if (P.cart.length) h += '<button class="btn" onclick="P.cart=[];posDraw()">清空新點的</button><button class="btn pri" onclick="posSubmit()">送出並印單</button>';
+  else if (o) h += '<button class="btn" onclick="posAdjust()">折扣／備註</button><button class="btn" onclick="posLeave()">離開這桌</button>' +
+    '<button class="btn del" onclick="posVoid()">作廢訂單</button><button class="btn pri" onclick="posPay()"' + (o.order.total > 0 ? '' : ' disabled') + '>結帳</button>';
+  else h += '<button class="btn" disabled>先點品項</button>';
+  return h + '</div></div>';
+}
+function lineDesc(l) {
+  var s = [l.variant_snapshot].concat((l.options || []).map(function (o) { return o.name; }));
+  if (l.note) s.push('備註：' + l.note);
+  return s.filter(Boolean).join('・');
+}
+function cartDesc(l) { return [l.variant].concat(l.optNames).concat(l.note ? ['備註：' + l.note] : []).filter(Boolean).join('・'); }
+
+// ---------- 點品項 ----------
+function posFind(id) { var f = null; (P.menu || []).forEach(function (c) { c.items.forEach(function (i) { if (i.id === id) f = i; }); }); return f; }
+function posTap(id) {
+  var it = posFind(id); if (!it) return;
+  if (it.sold_out) return toast('「' + it.name + '」已售完（要恢復請到「菜單」分頁）');
+  if (!it.variants.length) return toast('這個品項還沒有設定價格');
+  if (it.variants.length === 1 && !it.groups.length) return posPush(it, it.variants[0], [], '');
+  posOptDlg(it);
+}
+function posPush(it, v, opts, note) {
+  var delta = opts.reduce(function (a, o) { return a + o.price_delta; }, 0);
+  var key = [it.id, v.id, opts.map(function (o) { return o.id; }).sort().join(','), note].join('|');
+  var ex = P.cart.filter(function (l) { return l.key === key; })[0];
+  if (ex) ex.qty++; else P.cart.push({ key: key, item_id: it.id, variant_id: v.id, options: opts.map(function (o) { return o.id; }), name: it.name, variant: it.variants.length > 1 ? v.name : '',
+    optNames: opts.map(function (o) { return o.name; }), note: note, unit: v.price + delta, qty: 1 });
+  posDraw();
+}
+function posQty(i, d) { var l = P.cart[i]; if (!l) return; l.qty += d; if (l.qty < 1) P.cart.splice(i, 1); posDraw(); }
+var POPT = null;
+function posOptDlg(it) {
+  POPT = { it: it, v: it.variants[0], sel: {} };
+  posOptDraw();
+}
+function posOptDraw() {
+  var it = POPT.it, h = '<h3>' + esc(it.name) + '</h3>';
+  if (it.variants.length > 1) {
+    h += '<div class="pos-chips">' + it.variants.map(function (v) {
+      return '<button class="pos-chip' + (POPT.v.id === v.id ? ' on' : '') + '" onclick="POPT.v=posFind(\'' + it.id + '\').variants.filter(function(x){return x.id===\'' + v.id + '\'})[0];posOptDraw()">' + esc(v.name) + ' ' + money(v.price) + '</button>';
+    }).join('') + '</div>';
+  }
+  it.groups.forEach(function (g) {
+    if (g.show_when_variant && g.show_when_variant !== POPT.v.name) return;
+    h += '<div style="margin:12px 0 4px;font-weight:600">' + esc(g.name) + (g.required ? ' <small style="color:var(--out)">必選</small>' : '') + '</div><div class="pos-chips">' + g.options.map(function (o) {
+      var on = (POPT.sel[g.id] || []).indexOf(o.id) >= 0;
+      return '<button class="pos-chip' + (on ? ' on' : '') + (o.sold_out ? ' out' : '') + '" onclick="posOptPick(\'' + g.id + '\',\'' + o.id + '\')">' + esc(o.name) + (o.price_delta ? ' +' + o.price_delta : '') + '</button>';
+    }).join('') + '</div>';
+  });
+  h += '<input id="poNote" placeholder="備註（例：少糖、去冰）" maxlength="60" style="margin-top:14px;width:100%;font:inherit;padding:12px;border:1px solid var(--line);border-radius:10px">' +
+    '<div class="acts" style="margin-top:14px"><button class="btn" onclick="posClose()">取消</button><button class="btn pri" onclick="posOptOk()">加入</button></div>';
+  var keep = $('poNote') ? $('poNote').value : '';
+  posDlg(h); if (keep) $('poNote').value = keep;
+}
+function posOptPick(gid, oid) {
+  var it = POPT.it, g = it.groups.filter(function (x) { return x.id === gid; })[0], arr = POPT.sel[gid] || [];
+  var single = g.select_type === 'single' || g.max_select === 1, i = arr.indexOf(oid);
+  if (i >= 0) arr.splice(i, 1); else if (single) arr = [oid]; else if (!g.max_select || arr.length < g.max_select) arr.push(oid); else toast('最多選 ' + g.max_select + ' 項');
+  POPT.sel[gid] = arr; posOptDraw();
+}
+function posOptOk() {
+  var it = POPT.it, opts = [], miss = null;
+  it.groups.forEach(function (g) {
+    if (g.show_when_variant && g.show_when_variant !== POPT.v.name) return;
+    var sel = POPT.sel[g.id] || []; if (g.required && !sel.length) miss = g.name;
+    g.options.forEach(function (o) { if (sel.indexOf(o.id) >= 0) opts.push(o); });
+  });
+  if (miss) return toast('請選「' + miss + '」');
+  var note = ($('poNote').value || '').trim(); posClose(); posPush(it, POPT.v, opts, note);
+}
+
+// ---------- 座位 ----------
+function posSeats() {
+  posApi('seats').then(function (r) {
+    if (r.error) return toast(r.error);
+    P.seats = r.seats; var floors = {}, order = [];
+    P.seats.forEach(function (s) { if (!floors[s.floor]) { floors[s.floor] = []; order.push(s.floor); } floors[s.floor].push(s); });
+    var h = '<h3>選座位</h3><button class="pos-seatbtn" style="width:100%;margin-bottom:8px" onclick="posPickSeat(\'\',true)">外帶</button>';
+    order.forEach(function (f) {
+      h += '<div style="margin:10px 0 4px;font-weight:600">' + esc(f) + '</div><div class="pos-seatgrid">' + floors[f].map(function (s) {
+        var mine = P.order && P.order.order.table_code === s.code;
+        return '<button class="pos-seatbtn' + (s.order_id ? ' use' : '') + (mine ? ' sel' : '') + '" onclick="posPickSeat(\'' + s.code + '\')">' + esc(s.code) + '<small>' + (s.order_id ? '用餐中 ' + money(s.total) : '空位') + '</small></button>';
+      }).join('') + '</div>';
+    });
+    posDlg(h + '<div class="acts" style="margin-top:14px"><button class="btn" onclick="posClose()">取消</button></div>');
+  }).catch(function (e) { toast(e.message); });
+}
+function posPickSeat(code, takeout) {
+  var seat = (P.seats || []).filter(function (s) { return s.code === code; })[0];
+  if (takeout) code = null;
+  if (P.order) {   // 已經有訂單：換座位
+    if (seat && seat.order_id && seat.order_id !== P.order.order.order_id) return toast(code + ' 已經有人用餐中');
+    return posApi('adjust', { order_id: P.order.order.order_id, discount: P.order.order.discount, note: P.order.order.note, table_code: code || '' }).then(function (r) {
+      if (r.error) return toast(r.error);
+      P.order = r; P.table = r.order.table_code; posClose(); posDraw();
+    }).catch(function (e) { toast(e.message); });
+  }
+  if (seat && seat.order_id) {   // 點到用餐中的桌子：打開那一桌
+    if (P.cart.length) return toast(code + ' 已經有訂單，請先送出或清空目前新點的品項');
+    return posApi('orderGet', { order_id: seat.order_id }).then(function (o) {
+      if (o.error) return toast(o.error);
+      P.order = o; P.table = code; P.tableSet = true; store('mt_pos_cur', o.order.order_id); posClose(); posDraw();
+    }).catch(function (e) { toast(e.message); });
+  }
+  P.table = code; P.tableSet = true; posClose(); posDraw();
+}
+function posLeave() { P.order = null; P.table = null; P.tableSet = false; P.cart = []; store('mt_pos_cur', null); posDraw(); }
+
+// ---------- 送出、改單 ----------
+function posSubmit() {
+  if (P.busy) return;
+  if (!P.tableSet) return posSeats();
+  P.busy = true;
+  var body = { order: { order_id: P.order ? P.order.order.order_id : null, table_code: P.table || '', lines: P.cart.map(function (l) {
+    return { item_id: l.item_id, variant_id: l.variant_id, options: l.options, qty: l.qty, note: l.note }; }) } };
+  posApi('submit', body).then(function (r) {
+    P.busy = false;
+    if (r.error) { toast(r.error); return posReload(); }
+    P.order = r; P.cart = []; P.table = r.order.table_code; store('mt_pos_cur', r.order.order_id);
+    var ids = r.new_line_ids || [], lines = r.lines.filter(function (l) { return ids.indexOf(l.line_id) >= 0; });
+    posDraw(); posPrint('ticket', ticketHtml(r.order, lines), 'off', { order_id: r.order.order_id, line_ids: ids });
+  }).catch(function (e) { P.busy = false; toast(e.message); });
+}
+function posLineVoid(id) {
+  if (!confirm('這個品項要刪掉嗎？（已經送出印單的，記得告訴出餐的人）')) return;
+  posApi('lineVoid', { line_id: id }).then(function (r) { if (r.error) return toast(r.error); P.order = r; posDraw(); }).catch(function (e) { toast(e.message); });
+}
+function posAdjust() {
+  var o = P.order.order;
+  posDlg('<h3>折扣／備註</h3><label>折扣金額（元，0～' + o.subtotal + '）<input id="paDisc" type="number" inputmode="numeric" value="' + o.discount + '"></label>' +
+    '<label>備註<input id="paNote" maxlength="100" value="' + esc(o.note || '') + '"></label><div class="acts"><button class="btn" onclick="posClose()">取消</button><button class="btn pri" onclick="posAdjustOk()">儲存</button></div>');
+}
+function posAdjustOk() {
+  var o = P.order.order;
+  posApi('adjust', { order_id: o.order_id, discount: parseInt($('paDisc').value || '0', 10), note: $('paNote').value, table_code: o.table_code || '' }).then(function (r) {
+    if (r.error) return toast(r.error); P.order = r; posClose(); posDraw();
+  }).catch(function (e) { toast(e.message); });
+}
+function posVoid() {
+  if (!confirm('整張訂單要作廢嗎？作廢後不能恢復。')) return;
+  posApi('voidOrder', { order_id: P.order.order.order_id, reason: '店員作廢' }).then(function (r) { if (r.error) return toast(r.error); toast('訂單已作廢'); posLeave(); }).catch(function (e) { toast(e.message); });
+}
+
+// ---------- 現金結帳 ----------
+var PAY = 0;
+function posPay() {
+  var o = P.order.order; PAY = 0;
+  var q = [o.total, 100, 500, 1000, 2000].filter(function (v, i, a) { return a.indexOf(v) === i; });
+  posDlg('<h3>結帳　' + esc(posSeatLabel()) + '</h3><div class="pos-tot"><span>應收</span><span>' + money(o.total) + '</span></div>' +
+    '<div class="pos-chips" style="margin:12px 0">' + q.map(function (v) { return '<button class="pos-chip" onclick="posRecv(' + v + ')">' + (v === o.total ? '剛好 ' : '') + money(v) + '</button>'; }).join('') + '</div>' +
+    '<label>收到的金額<input id="ppRecv" type="number" inputmode="numeric" oninput="posChange()"></label>' +
+    '<div class="pos-tot" style="color:var(--ok)"><span>找零</span><span id="ppChange">—</span></div>' +
+    '<div class="acts" style="margin-top:14px"><button class="btn" onclick="posClose()">取消</button><button class="btn pri" id="ppOk" onclick="posPayOk()">確認收款（開錢櫃）</button></div>');
+}
+function posRecv(v) { $('ppRecv').value = v; posChange(); }
+function posChange() { var v = parseInt($('ppRecv').value || '0', 10), t = P.order.order.total; $('ppChange').textContent = v >= t ? money(v - t) : '金額不夠'; }
+function posPayOk() {
+  if (P.busy) return; var v = parseInt($('ppRecv').value || '0', 10), o = P.order.order;
+  if (!(v >= o.total)) return toast('收到的金額不夠');
+  P.busy = true;
+  posApi('payCash', { order_id: o.order_id, received: v }).then(function (r) {
+    P.busy = false;
+    if (r.error) return toast(r.error);
+    posClose(); var done = r; P.order = null; P.table = null; P.tableSet = false; P.cart = []; store('mt_pos_cur', null); posDraw();
+    toast('已收款，找零 ' + money(v - o.total));
+    posPrint('receipt', receiptHtml(done), 'after', { order_id: o.order_id, reprint: true });
+  }).catch(function (e) { P.busy = false; toast(e.message); });
+}
+
+// ---------- 印單（Star PassPRNT，USB；印完會自動切回這頁） ----------
+function posTime(t) { var d = t ? new Date(t) : new Date(); return d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+function posCss() {
+  var W = posPaper(), k = W / 576, px = function (n) { return Math.round(n * k) + 'px'; };
+  return '<style>body{width:' + W + 'px;box-sizing:border-box;padding:0 4px;margin:0;font-family:"PingFang TC",sans-serif;color:#000}' +
+    'h1{font-size:' + px(52) + ';text-align:center;margin:0 0 4px}.c{text-align:center;font-size:' + px(24) + '}' +
+    'table{width:100%;font-size:' + px(28) + ';border-collapse:collapse;margin-top:10px}td{padding:4px 0;vertical-align:top}.r{text-align:right;white-space:nowrap}' +
+    '.s{font-size:' + px(22) + ';padding-left:' + px(16) + '}.t{font-size:' + px(34) + ';font-weight:bold;border-top:3px solid #000;padding-top:8px}hr{border:0;border-top:2px dashed #000;margin:10px 0}</style>';
+}
+function ticketHtml(o, lines) {
+  var rows = lines.map(function (l) {
+    var sub = [l.variant_snapshot].concat((l.options || []).map(function (x) { return x.name; })).filter(Boolean).join('・');
+    return '<tr><td>' + esc(l.name_snapshot) + '</td><td class="r">×' + l.qty + '</td></tr>' + (sub ? '<tr><td class="s" colspan="2">' + esc(sub) + '</td></tr>' : '') + (l.note ? '<tr><td class="s" colspan="2">※ ' + esc(l.note) + '</td></tr>' : '');
+  }).join('');
+  return '<html><head><meta charset="utf-8">' + posCss() + '</head><body><h1>' + esc(o.table_code || '外帶') + '</h1><div class="c">單號 ' + esc(o.order_no) + '　' + esc(posTime()) + '</div><hr><table>' + rows + '</table><hr><div class="c">' + esc(o.staff_name || '') + '</div></body></html>';
+}
+function receiptHtml(r) {
+  var o = r.order, pay = (r.payments || [])[0] || {};
+  var rows = r.lines.filter(function (l) { return l.status === 'active'; }).map(function (l) {
+    var sub = [l.variant_snapshot].concat((l.options || []).map(function (x) { return x.name; })).filter(Boolean).join('・');
+    return '<tr><td>' + esc(l.name_snapshot) + ' ×' + l.qty + '</td><td class="r">' + money(l.line_total) + '</td></tr>' + (sub ? '<tr><td class="s" colspan="2">' + esc(sub) + '</td></tr>' : '');
+  }).join('');
+  return '<html><head><meta charset="utf-8">' + posCss() + '</head><body><div class="c" style="font-size:28px;font-weight:bold">貓燙 Mountaintown Liming</div><div class="c">消費明細（非發票）</div><div class="c">' + esc(posTime(o.paid_at)) + '　單號 ' + esc(o.order_no) + '　' + esc(o.table_code || '外帶') + '</div><table>' + rows +
+    (o.discount ? '<tr><td>折扣</td><td class="r">−' + money(o.discount) + '</td></tr>' : '') +
+    '<tr><td class="t">合計</td><td class="t r">' + money(o.total) + '</td></tr>' + (pay.received ? '<tr><td>現金</td><td class="r">' + money(pay.received) + '</td></tr><tr><td>找零</td><td class="r">' + money(pay.change_given) + '</td></tr>' : '') + '</table></body></html>';
+}
+function posPrint(kind, html, drawer, pending) {
+  store('mt_pos_print', { kind: kind, drawer: drawer, pending: pending, ts: Date.now() });
+  var p = { back: location.origin + location.pathname + '?pp=' + kind, html: html, size: String(posPaper()), cut: 'partial' };
+  if (drawer && drawer !== 'off') { p.drawer = drawer; p.drawerpulse = '200'; }
+  var q = Object.keys(p).map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&');
+  location.href = 'starpassprnt://v1/print/nopreview?' + q;
+}
+// 印完切回來：網址會帶 passprnt_code（0＝成功）
+function posAfterPrint() {
+  var sp = new URLSearchParams(location.search); if (!sp.has('passprnt_code')) return;
+  var code = sp.get('passprnt_code'), msg = sp.get('passprnt_message') || '', pr = read('mt_pos_print');
+  history.replaceState(null, '', location.pathname); store('mt_pos_print', null);
+  if (code === '0') {
+    toast('已印出 ✓');
+    if (pr && pr.pending && pr.pending.line_ids) posApi('printed', { line_ids: pr.pending.line_ids, poll: true }).catch(function () {});
+    return;
+  }
+  var kind = pr ? pr.kind : '', oid = pr && pr.pending ? pr.pending.order_id : null;
+  posDlg('<h3 style="color:var(--out)">' + (kind === 'receipt' ? '明細／錢櫃沒有成功' : '出單沒有成功') + '</h3><p>PassPRNT 回報：代碼 ' + esc(code) + '　' + esc(msg) + '</p>' +
+    '<p>請檢查出單機電源、USB 線，並確認 iCHEF 已經關掉。</p><div class="acts"><button class="btn" onclick="posClose()">先不印</button>' +
+    (oid ? '<button class="btn pri" onclick="posReprint(\'' + oid + '\',\'' + kind + '\')">重印</button>' : '') + '<button class="btn" onclick="posDrawerOnly()">只開錢櫃</button></div>');
+}
+function posReprint(oid, kind) {
+  posApi('orderGet', { order_id: oid }).then(function (r) {
+    if (r.error) return toast(r.error);
+    if (kind === 'receipt') posPrint('receipt', receiptHtml(r), 'after', { order_id: oid, reprint: true });
+    else posPrint('ticket', ticketHtml(r.order, r.lines.filter(function (l) { return l.status === 'active' && !l.printed_at; })), 'off', { order_id: oid, line_ids: r.lines.filter(function (l) { return !l.printed_at; }).map(function (l) { return l.line_id; }) });
+  }).catch(function (e) { toast(e.message); });
+}
+function posDrawerOnly() {
+  store('mt_pos_print', { kind: 'drawer' });
+  var q = 'back=' + encodeURIComponent(location.origin + location.pathname + '?pp=drawer') + '&drawer=' + 'ahead' + '&drawerpulse=200';
+  location.href = 'starpassprnt://v1/print/nopreview?' + q;
+}
+</script>
+
 </body>
 </html>
