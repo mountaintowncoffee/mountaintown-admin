@@ -2,7 +2,8 @@
 <!--
 ===== 版本紀錄（最新在最上面）=====
 檔名：home-ledger.html（寶寶記帳頁，太太用；12/18 前叫家用記帳頁）｜放在 GitHub Pages：mountaintown-admin
-2026-12-19-01  第二步（負責人 12/19）：「分類」分頁改名「設定」，加「Siri 捷徑」（產生專屬金鑰＋設定步驟，對 Siri 說「寶寶記帳」就直接記）和「付款方式」管理（新增、改名、隱藏、排序）
+2026-12-19-02  取消 Siri 捷徑（負責人 12/19：太太設定太複雜），設定分頁拿掉捷徑
+2026-12-19-01  第二步（負責人 12/19）：「分類」分頁改名「設定」，加「付款方式」管理（新增、改名、隱藏、排序）
 2026-12-18-02  改名「寶寶記帳」（負責人 12/18）、顏色改愛馬仕橘 #F37021、主畫面圖示改「寶」字
 2026-12-18-01  第一版（負責人 12/18「可以寫」）：一打開就是大輸入框，打字或按鍵盤上的麥克風用講的（例：午餐便當 120、跟老公吃火鍋 1280 家庭），
                或拍單據 → AI 填好品名、金額、分類、帳戶、家庭餐費 → 看一眼按「確認記帳」；也可手動記一筆。最近 30 天明細可改、可作廢
@@ -136,30 +137,6 @@
     <!-- 分類 -->
     <section id="pgCats" class="hidden">
       <div class="card">
-        <strong>Siri 捷徑（用講的記帳）</strong>
-        <div class="hint">對 iPhone 說「嘿 Siri，寶寶記帳」，再講「午餐便當 120」，就直接記好，不用開 App。</div>
-        <button class="btn" id="keyNew" type="button" style="margin-top:10px">產生捷徑金鑰</button>
-        <div id="keyBox" class="hidden" style="margin-top:12px">
-          <div class="msg ok" style="word-break:break-all"><b>你的金鑰（只會顯示這一次）</b><br><span id="keyText" style="font-family:monospace"></span></div>
-          <button class="btn sec" id="keyCopy" type="button">複製金鑰</button>
-        </div>
-        <div id="keyState" class="hint"></div>
-        <details style="margin-top:10px"><summary>捷徑怎麼設定（約 3 分鐘，只要做一次）</summary>
-          <ol style="padding-left:20px;line-height:1.7;font-size:15px">
-            <li>先按上面「產生捷徑金鑰」並複製（金鑰不要給別人）。</li>
-            <li>打開 iPhone 的「捷徑」App → 右上角「＋」→ 名稱改成<b>寶寶記帳</b>。</li>
-            <li>加入動作 <b>聽寫文字</b>（語言選「中文（台灣）」）。</li>
-            <li>加入動作 <b>取得 URL 內容</b>：網址貼 <span style="font-family:monospace;word-break:break-all">https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/home-api</span>，按「顯示更多」→ 方法選 <b>POST</b>、要求本文選 <b>JSON</b>，新增三個欄位（文字）：<br>
-              <span style="font-family:monospace">action</span> ＝ <span style="font-family:monospace">shortcut</span><br>
-              <span style="font-family:monospace">key</span> ＝ 貼上你的金鑰<br>
-              <span style="font-family:monospace">text</span> ＝ 選「聽寫的文字」</li>
-            <li>加入動作 <b>取得詞典值</b>：取得「say」的值（從「URL 的內容」）。</li>
-            <li>加入動作 <b>朗讀文字</b>：朗讀「詞典值」。</li>
-            <li>完成。對 Siri 說「嘿 Siri，寶寶記帳」，聽到提示後講內容。記錯了就打開寶寶記帳 App 改或作廢。</li>
-          </ol>
-        </details>
-      </div>
-      <div class="card">
         <strong>付款方式</strong>
         <div class="hint">記帳時選的「從哪裡付」。可以新增、改名、調順序；隱藏後選單不會出現，舊帳不受影響。</div>
         <div id="accs"></div>
@@ -185,7 +162,7 @@
   </div>
 </main>
 <nav id="nav" class="hidden"><button data-p="pgAdd" class="on">記帳</button><button data-p="pgMonth">本月</button><button data-p="pgCats">設定</button></nav>
-<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">寶寶記帳頁版本 2026-12-19-01</div>
+<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">寶寶記帳頁版本 2026-12-19-02</div>
 
 <script>
 (function () {
@@ -463,23 +440,6 @@
       .then(function () { $('newAcc').value = ''; var m = $('accMsg'); m.textContent = '已新增'; m.className = 'msg ok'; loadMeta(); })
       .catch(function (e) { var m = $('accMsg'); m.textContent = e.message; m.className = 'msg err'; });
   });
-  function loadKeyState() {
-    api('shortcut_keys').then(function (r) {
-      var act = r.keys.filter(function (k) { return !k.revoked_at; })[0];
-      $('keyState').textContent = act ? ('目前有 1 把有效金鑰，' + (act.last_used_at ? '最後使用 ' + act.last_used_at.slice(0, 16).replace('T', ' ') + '（UTC）' : '還沒用過') + '。重新產生會讓舊的失效。') : '還沒有金鑰。';
-    }).catch(function () {});
-  }
-  $('keyNew').addEventListener('click', function () {
-    if (!confirm('產生新金鑰後，舊的金鑰會失效，捷徑裡要換成新的。要繼續嗎？')) return;
-    api('shortcut_key_new').then(function (r) { $('keyText').textContent = r.key; show($('keyBox')); loadKeyState(); })
-      .catch(function (e) { var m = $('catMsg'); m.textContent = e.message; m.className = 'msg err'; });
-  });
-  $('keyCopy').addEventListener('click', function () {
-    var t = $('keyText').textContent;
-    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { $('keyCopy').textContent = '已複製'; }, function () {
-      var r = document.createRange(); r.selectNodeContents($('keyText')); var sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); $('keyCopy').textContent = '請長按選取後拷貝';
-    });
-  });
   $('addCat').addEventListener('click', function () {
     var n = $('newCat').value.trim(); if (!n) return;
     var pv = $('newParent').value;
@@ -493,7 +453,7 @@
     ['pgAdd', 'pgMonth', 'pgCats'].forEach(function (p) { $(p).classList.toggle('hidden', p !== id); });
     document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-p') === id); });
     if (id === 'pgMonth') loadMonth();
-    if (id === 'pgCats') { renderCats(); renderAccs(); loadKeyState(); }
+    if (id === 'pgCats') { renderCats(); renderAccs(); }
   }
   document.querySelectorAll('nav button').forEach(function (b) { b.onclick = function () { showPage(b.getAttribute('data-p')); }; });
 

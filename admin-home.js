@@ -1,8 +1,9 @@
 /*
  * ===== 版本紀錄（最新在最上面）=====
  * 檔名：admin-home.js（後台「帳務 › 寶寶帳務」）｜放在 GitHub Pages：mountaintown-admin
+ * 2026-12-19-02  取消 Siri 捷徑，拿掉金鑰區塊
  * 2026-12-19-01  第一版（負責人 12/19「可以寫」）：看太太（寶寶記帳）的帳。每月收入／支出／結餘與各分類、家庭餐費結算卡（home-family.js）、
- *                逐筆明細（可改、可作廢、看修改紀錄；改了會標「已被修改」讓她看到）、分類與付款方式管理、Siri 捷徑金鑰（看、作廢）。
+ *                逐筆明細（可改、可作廢、看修改紀錄；改了會標「已被修改」讓她看到）、分類與付款方式管理。
  *                後端 home-api 2026-12-19-01；負責人的後台通行證（和帳務同一張）home-api 認得，只有負責人。
  * 用法：index.html 載入這個檔和 home-family.js，切到「寶寶帳務」時呼叫 renderBaobao(容器元素)。
  * 登入沿用後台帳務的登入（sessionStorage 的 mt_acct_session），這個檔不另外登入、不存任何資料。
@@ -166,7 +167,7 @@
 
   function loadFamily() { if (window.HomeFamily) HomeFamily.render(box.querySelector('#bbFamily'), call); }
 
-  // ---------- 設定：分類、付款方式、捷徑金鑰 ----------
+  // ---------- 設定：分類、付款方式 ----------
   function drawSetup() {
     var el = box.querySelector('#bbSetup');
     var m = st.meta, tops = m.categories.filter(function (c) { return !c.parent_id; });
@@ -183,7 +184,7 @@
       '<h3>分類</h3>' + cats +
       '<div style="display:flex;gap:6px;margin-top:8px"><input id="bbNewCat" placeholder="新增分類"><select id="bbNewCatP" style="width:auto"><option value="">大分類（支出）</option><option value="income">收入</option>' +
       tops.filter(function (t) { return t.direction === 'expense'; }).map(function (t) { return '<option value="' + t.id + '">放在「' + esc(t.name) + '」下</option>'; }).join('') + '</select><button class="small" id="bbAddCat">新增</button></div>' +
-      '<h3>Siri 捷徑金鑰</h3><div id="bbKeys" class="muted">載入中…</div>';
+      '';
 
     function done(p) { return p.then(reload).catch(function (e) { msg(e.message); }); }
     Array.prototype.forEach.call(el.querySelectorAll('button[data-k]'), function (b) {
@@ -204,16 +205,6 @@
       var v = el.querySelector('#bbNewCat').value.trim(), pv = el.querySelector('#bbNewCatP').value; if (!v) return;
       done(call('category_save', { category: { name: v, parent_id: pv && pv !== 'income' ? Number(pv) : null, direction: pv === 'income' ? 'income' : 'expense' } }));
     };
-    call('shortcut_keys').then(function (r) {
-      var k = el.querySelector('#bbKeys');
-      k.innerHTML = r.keys.length ? r.keys.map(function (x) {
-        return '<div class="bb-cat' + (x.revoked_at ? ' hid' : '') + '"><span class="n">' + esc(x.email) + '・建立 ' + String(x.created_at).slice(0, 10) + (x.last_used_at ? '・最後使用 ' + String(x.last_used_at).slice(0, 16).replace('T', ' ') + '（UTC）' : '・沒用過') + (x.revoked_at ? '・已作廢' : '') + '</span>' +
-          (x.revoked_at ? '' : '<button class="secondary small" data-key="' + x.id + '">作廢</button>') + '</div>';
-      }).join('') : '還沒有人產生金鑰（在寶寶記帳頁「設定」產生）。';
-      Array.prototype.forEach.call(k.querySelectorAll('button[data-key]'), function (b) {
-        b.onclick = function () { if (confirm('作廢這把金鑰？她的 Siri 捷徑會立刻失效，要到寶寶記帳頁重新產生。')) done(call('shortcut_key_revoke', { id: Number(b.getAttribute('data-key')) })); };
-      });
-    }).catch(function () {});
   }
   function reload() { return call('meta').then(function (r) { st.meta = r; drawSetup(); loadMonth(); }); }
 
