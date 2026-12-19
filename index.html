@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-19-02  帳務加小分頁「寶寶帳務」（admin-home.js、home-family.js）：看太太寶寶記帳的每月收支、明細（可改、可作廢、有修改紀錄）、家庭餐費結算、分類與付款方式管理、Siri 捷徑金鑰作廢（後端 home-api 2026-12-19-01）
  2026-12-18-01  02:00  人事「員工薪資設定」下方新增「員工端 Google 登入」：誰綁定了哪個 Google 信箱、最後登入時間，可幫員工解除綁定（他所有 Google 登入馬上失效）；走 admin googleLinks／googleUnbind
  2026-12-17-03  14:30  登入改走 Supabase 雲端小程式 admin（不再經過 Apps Script）：只有「負責人」能進後台；登入成功、被拒都寫操作紀錄，
                        不是後台帳號的人嘗試登入會 LINE 通知負責人。2026 年月份的加班審核、產生／重算薪資草稿還在舊 Apps Script（1/6 停用），
@@ -51,6 +52,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 <script src="admin-nav.js"></script>
 <script src="admin-invest.js"></script>
+<script src="home-family.js"></script>
+<script src="admin-home.js"></script>
 <style>
   :root {
     --brand: #BE5A34;
@@ -576,6 +579,8 @@
 
     <div data-pane="acInvest"><div id="acInvest"></div></div>
 
+    <div data-pane="acBaobao"><div id="acBaobao"></div></div>
+
     <div data-pane="acUpload">
     <div class="card">
       <div class="toolbar">
@@ -810,6 +815,10 @@
     if (pane === 'acInvest') {
       if (window.renderInvest) window.renderInvest($('acInvest'));
       else $('acInvest').innerHTML = '<div class="card error">投資專區程式沒有載入，請重新整理。</div>';
+    }
+    if (pane === 'acBaobao') {
+      if (window.renderBaobao) window.renderBaobao($('acBaobao'));
+      else $('acBaobao').innerHTML = '<div class="card error">寶寶帳務程式沒有載入，請重新整理。</div>';
     }
   }
 
@@ -2840,6 +2849,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-18-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-19-02</div>
 </body>
 </html>
