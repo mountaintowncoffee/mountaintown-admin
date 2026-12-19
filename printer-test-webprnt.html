@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<!--
+ ===== 版本紀錄（最新在最上面）=====
+ 檔名：printer-test-webprnt.html（出單機測試頁：Star webPRNT Browser）｜ 放在 GitHub Pages：mountaintown-admin ｜ 不連後端、不存任何資料
+ 2026-12-19-01  15:40  新增（負責人 12/19「可以寫」）：解決 PassPRNT 印完開新 Safari 分頁的問題。這頁要在 Star 免費 App「Star webPRNT Browser」裡開，
+                       按鈕直接從 USB 印，不跳轉：①印中文測試單（畫成圖片印）②只開錢櫃 ③印單＋開錢櫃 ④Google 登入測試（只顯示結果，不送到任何地方）。
+                       沒有使用 Star 的 SDK 檔（授權不能轉散布），列印指令是照 Star webPRNT 公開格式自己寫的。測完可刪。
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>出單機測試（webPRNT Browser）</title>
+<style>
+  body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;margin:0;padding:24px;background:#f5f1ea;color:#2b2622}
+  h1{font-size:24px;margin:0 0 8px}.note{color:#5a524b;line-height:1.7;max-width:760px}
+  .btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;max-width:760px;margin-top:14px}
+  button{font-size:19px;padding:22px 16px;border:0;border-radius:14px;background:#b5562c;color:#fff;font-weight:600}
+  button.sub{background:#5a524b}
+  #env{margin:12px 0;padding:12px 14px;border-radius:10px;max-width:732px;font-size:15px}
+  .ok{background:#dff0e3;color:#1f5130}.ng{background:#f8dcd5;color:#7a2a16}
+  #log{font-size:13px;color:#5a524b;white-space:pre-wrap;line-height:1.6;max-width:760px}
+  .ver{position:fixed;right:10px;bottom:6px;font-size:12px;color:#8a8178}
+</style>
+</head>
+<body>
+<h1>出單機測試（Star webPRNT Browser・USB）</h1>
+<p class="note">這頁要在「Star webPRNT Browser」App 裡打開，不能用 Safari。先把 iCHEF 完全關掉。按鈕會直接印，不會跳到別的 App。這頁不連任何系統、不存資料。</p>
+<div id="env"></div>
+<div class="btns">
+  <button onclick="run('print')">① 印中文測試單</button>
+  <button onclick="run('drawer')">② 只開錢櫃</button>
+  <button onclick="run('both')">③ 印測試單＋開錢櫃</button>
+  <button class="sub" onclick="gTest()">④ Google 登入測試</button>
+</div>
+<div id="gbtn" style="margin-top:14px"></div>
+<h2 style="font-size:18px">測試紀錄</h2>
+<div id="log"></div>
+<div class="ver">出單機測試頁（webPRNT）2026-12-19-01</div>
+
+<script>
+var URL_PRN = 'http://localhost:8001/StarWebPRNT/SendMessage';
+var W = 384;   // 58mm 紙
+var inApp = navigator.userAgent.indexOf('webPRNTSupportMessageHandler') >= 0 && window.webkit && webkit.messageHandlers && webkit.messageHandlers.sendMessageHandler;
+(function () {
+  var e = document.getElementById('env');
+  e.className = inApp ? 'ok' : 'ng';
+  e.textContent = inApp ? '✓ 偵測到 Star webPRNT Browser，可以直接印。' : '✗ 這不是 Star webPRNT Browser，請改用那個 App 打開這頁（網址：' + location.href + '）';
+})();
+function log(t) { var d = new Date(), el = document.getElementById('log'); el.textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0') + '　' + t + '\n' + el.textContent; }
+
+// ---------- 把測試單畫成圖片（中文用圖片印，最不會亂碼） ----------
+function drawReceipt() {
+  var c = document.createElement('canvas'), x = c.getContext('2d'), y = 0, lines = [];
+  c.width = W; c.height = 1200;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height); x.fillStyle = '#000'; x.textBaseline = 'top';
+  function t(s, size, align, bold) { x.font = (bold ? 'bold ' : '') + size + 'px "PingFang TC", sans-serif'; x.textAlign = align || 'left'; x.fillText(s, align === 'center' ? W / 2 : align === 'right' ? W - 4 : 4, y); y += Math.round(size * 1.35); }
+  function row(l, r, size) { x.font = size + 'px "PingFang TC", sans-serif'; x.textAlign = 'left'; x.fillText(l, 4, y); x.textAlign = 'right'; x.fillText(r, W - 4, y); y += Math.round(size * 1.35); }
+  t('A3', 46, 'center', true);
+  t('單號 007　' + new Date().toLocaleString('zh-TW', { hour12: false }), 17, 'center');
+  y += 6; x.fillRect(0, y, W, 2); y += 10;
+  row('拿鐵', '×1', 22); t('熱・少糖', 16);
+  row('黎明', '×2', 22); t('冰', 16);
+  row('巴斯克', '×1', 22);
+  y += 4; x.fillRect(0, y, W, 2); y += 10;
+  row('已收現金', '$670', 22);
+  t('這是測試單。中文、English ABC 123、＄％＆', 15);
+  t('右邊界 →|', 15, 'right');
+  y += 6;
+  var out = document.createElement('canvas'); out.width = W; out.height = y;
+  out.getContext('2d').drawImage(c, 0, 0);
+  return out;
+}
+// 圖片轉成出單機要的黑白點陣（每列 8 點一個位元組，黑＝1），再轉 base64
+function rasterB64(cv) {
+  var w = cv.width, h = cv.height, d = cv.getContext('2d').getImageData(0, 0, w, h).data, bytes = [], rowB = Math.ceil(w / 8);
+  for (var yy = 0; yy < h; yy++) for (var bx = 0; bx < rowB; bx++) {
+    var v = 0;
+    for (var k = 0; k < 8; k++) { var xx = bx * 8 + k; if (xx < w) { var i = (yy * w + xx) * 4, lum = (0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) * d[i + 3] / 255 + (255 - d[i + 3]); if (lum < 128) v |= 128 >> k; } }
+    bytes.push(v);
+  }
+  var s = ''; for (var j = 0; j < bytes.length; j++) s += String.fromCharCode(bytes[j]);
+  return btoa(s);
+}
+// ---------- 送給 webPRNT Browser（照 Star webPRNT 公開格式） ----------
+var pending = null;
+window._onFinish = function (a) {   // webPRNT Browser 印完會呼叫這個
+  var p = pending; pending = null; if (!p) return;
+  var res = String(a.response || ''), ok = a.htmlCode == 200 && /&lt;success&gt;true|<success>true/.test(res);
+  var code = (res.match(/(?:&lt;|<)code(?:&gt;|>)(.*?)(?:&lt;|<)\/code/) || [])[1] || '';
+  log((ok ? '✓ 成功：' : '✗ 失敗：') + p + '（HTTP ' + a.htmlCode + (code ? '，代碼 ' + code : '') + '）' + (ok ? '' : '　' + res.replace(/&lt;/g, '<').replace(/&gt;/g, '>').slice(0, 300)));
+};
+function send(label, req) {
+  if (!inApp) return log('✗ 請用 Star webPRNT Browser 打開這頁');
+  if (pending) return log('上一個還在印，請稍等');
+  var root = '<root>' + req + '</root>';
+  var body = '<StarWebPrint xmlns="http://www.star-m.jp" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"><Request>' + root.replace(/[<>&]/g, function (c) { return c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;'; }) + '</Request></StarWebPrint>';
+  pending = label; log('送出：' + label);
+  try { webkit.messageHandlers.sendMessageHandler.postMessage(JSON.stringify({ url: URL_PRN, body: body })); }
+  catch (e) { pending = null; log('✗ 送不出去：' + e.message); }
+  setTimeout(function () { if (pending === label) { pending = null; log('✗ 30 秒沒有回應：' + label); } }, 30000);
+}
+function run(kind) {
+  var req = '';
+  if (kind !== 'drawer') { var cv = drawReceipt(); req += '<bitimage width="' + cv.width + '" height="' + cv.height + '">' + rasterB64(cv) + '</bitimage><cutpaper feed="true" type="partial"/>'; }
+  if (kind === 'drawer' || kind === 'both') req += '<peripheral channel="1" on="200"/>';
+  send({ print: '① 印中文測試單', drawer: '② 只開錢櫃', both: '③ 印單＋開錢櫃' }[kind], req);
+}
+// ---------- Google 登入測試（櫃檯核可 iPad 要用；只在畫面顯示結果，不送出） ----------
+function gTest() {
+  log('載入 Google 登入…');
+  var s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client';
+  s.onerror = function () { log('✗ Google 登入程式載入失敗'); };
+  s.onload = function () {
+    try {
+      google.accounts.id.initialize({ client_id: '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com', callback: function (r) {
+        try { var p = JSON.parse(decodeURIComponent(escape(atob(r.credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); log('✓ Google 登入成功（' + p.email + '），這個 App 可以核可櫃檯'); }
+        catch (e) { log('✓ Google 登入有回應，但讀不到帳號'); }
+      } });
+      google.accounts.id.renderButton(document.getElementById('gbtn'), { theme: 'filled_black', size: 'large', text: 'signin_with' });
+      log('請按下面出現的 Google 按鈕登入；如果跳出錯誤畫面，請截圖給 Claude');
+    } catch (e) { log('✗ Google 登入初始化失敗：' + e.message); }
+  };
+  document.head.appendChild(s);
+}
+</script>
+</body>
+</html>
