@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-21-02  18:50  月營業額獎金卡片拿掉手動輸入（市集活動營收改讀記帳「市集活動」收入，未稅）；人事新增「員工基本資料」（誰填了、點開看完整資料含身分證字號，查看會留紀錄）
  2026-12-21-01  18:20  薪資草稿加「月營業額獎金」卡片（看整月店內營業額、輸入市集活動營收、級距與金額）；出勤休假統計加「排班工時（含工作室）」欄與全店總人力（雲端小程式 admin 2026-12-21-02）
  2026-12-19-03  拿掉寶寶帳務的 Siri 金鑰區塊（取消 Siri 捷徑）
  2026-12-19-02  帳務加小分頁「寶寶帳務」（admin-home.js、home-family.js）：看太太寶寶記帳的每月收支、明細（可改、可作廢、有修改紀錄）、家庭餐費結算、分類與付款方式管理（後端 home-api）
@@ -287,6 +288,19 @@
       </div>
     </div>
 
+    <div class="card">
+      <h3>員工基本資料</h3>
+      <p class="muted">員工在員工端填寫的姓名、生日、地址、身分證字號等。身分證字號加密存放，點「查看」才會解開（每次查看都有紀錄）。生日禮金提醒用這裡的生日。</p>
+      <div id="pfError" class="error hidden"></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>員工</th><th>身分</th><th>狀態</th><th>生日</th><th></th></tr></thead>
+          <tbody id="pfBody"><tr><td colspan="5" class="muted">載入中…</td></tr></tbody>
+        </table>
+      </div>
+      <div id="pfDetail" class="hidden" style="margin-top:10px;padding:10px;border:1px solid #ddd;border-radius:8px;line-height:1.8"></div>
+    </div>
+
     <!-- 編輯表單 -->
     <div class="card hidden" id="editCard">
       <h3 id="editTitle">新增設定</h3>
@@ -460,7 +474,7 @@
 
     <div class="card hidden" id="bmCard">
       <h3 style="margin:0 0 6px">月營業額獎金</h3>
-      <p class="muted" style="margin:0 0 8px">月營業額＝整月店內營業淨額（關帳單）＋市集活動營收。市集活動的營收請在下面填，按「存」後重新產生草稿才會套用。只發給有領班或店長加給的正職，當月有曠職不發。</p>
+      <p class="muted" style="margin:0 0 8px">月營業額＝整月店內營業淨額（關帳單）＋市集活動營收（記帳頁收入項目「市集活動」，未稅，自動加總）。記帳有新增或修改後，要重新產生草稿才會套用。只發給有領班或店長加給的正職，當月有曠職不發。</p>
       <div id="bmError" class="error hidden"></div>
       <div id="bmMsg" class="success hidden"></div>
       <div class="table-wrap">
@@ -1008,13 +1022,44 @@
         if (!res.ok) throw new Error(res.error);
         salaryData = { employees: res.employees || [], history: res.history || [], breaks: res.breaks || [], allowances: res.allowances || [] };
         renderSalaryTable();
-        loadGoogleLinks();
+        loadGoogleLinks(); loadProfiles();
       })
       .catch(function (e) {
         if (e.message === 'unauthorized') return;
         $('salaryError').textContent = '資料載入失敗。';
         show($('salaryError'));
       });
+  }
+
+  // ---------- 員工基本資料（admin profileAdminList／profileAdminGet）----------
+  function loadProfiles() {
+    var tbody = $('pfBody'); hide($('pfError')); hide($('pfDetail'));
+    adminFn('profileAdminList').then(function (res) {
+      tbody.innerHTML = '';
+      (res.list || []).forEach(function (p) {
+        var tr = document.createElement('tr');
+        [p.name, p.type || '', p.completed ? '已填' : '還沒填', p.birthday || ''].forEach(function (t) {
+          var td = document.createElement('td'); td.textContent = t; tr.appendChild(td);
+        });
+        var td = document.createElement('td');
+        if (p.completed) {
+          var bt = document.createElement('button'); bt.className = 'secondary'; bt.textContent = '查看';
+          bt.addEventListener('click', function () {
+            bt.disabled = true;
+            adminFn('profileAdminGet', { employee_id: p.employee_id }).then(function (r) {
+              var d = $('pfDetail'); d.innerHTML = '';
+              [['員工', r.employee_name], ['姓名', r.full_name], ['生日', r.birthday], ['地址', r.address], ['身分證字號', r.national_id],
+               ['電話', r.phone], ['緊急聯絡人', (r.emergency_name || '') + ' ' + (r.emergency_phone || '')]].forEach(function (kv) {
+                var div = document.createElement('div'); div.textContent = kv[0] + '：' + (kv[1] || ''); d.appendChild(div);
+              });
+              show(d); bt.disabled = false;
+            }).catch(function (e) { bt.disabled = false; alert('讀取失敗：' + e.message); });
+          });
+          td.appendChild(bt);
+        }
+        tr.appendChild(td); tbody.appendChild(tr);
+      });
+    }).catch(function (e) { $('pfError').textContent = '讀取失敗：' + e.message; show($('pfError')); tbody.innerHTML = ''; });
   }
 
   // ---------- 員工端 Google 登入綁定 ----------
@@ -1720,7 +1765,7 @@
   var prData = null;
   var prSelected = null;
 
-  // 月營業額獎金：市集活動營收（2027-01 起，admin bonusMonthInfo／bonusMonthMarketSet）
+  // 月營業額獎金（2027-01 起，admin bonusMonthInfo）
   function loadBonusMonth() {
     var m = $('prMonth').value, card = $('bmCard');
     if (m < '2027-01') { hide(card); return Promise.resolve(); }
@@ -1738,25 +1783,7 @@
         tr.appendChild(a); tr.appendChild(b); tbody.appendChild(tr);
       }
       row('店內營業淨額（整月）', money(res.store_revenue) + (res.missing_days ? '　⚠️ 還沒有關帳：' + res.missing_days : ''));
-      var c = document.createElement('span');
-      var inp = document.createElement('input');
-      inp.type = 'number'; inp.min = '0'; inp.step = '1'; inp.style.width = '110px'; inp.value = res.market_revenue || ''; inp.placeholder = '0';
-      var btn = document.createElement('button');
-      btn.className = 'secondary'; btn.textContent = '存'; btn.style.marginLeft = '6px';
-      if (res.locked) { inp.disabled = true; btn.disabled = true; }
-      btn.onclick = function () {
-        var v = inp.value === '' ? 0 : Number(inp.value);
-        if (!(Number.isInteger(v) && v >= 0)) { showErr('bmError', '金額請填 0 以上的整數'); return; }
-        btn.disabled = true; hide($('bmError')); hide($('bmMsg'));
-        newPayroll('bonusMonthMarketSet', { month: m, amount: v }).then(function (r) {
-          if (!r.ok) { showErr('bmError', r.error || '儲存失敗'); btn.disabled = false; return; }
-          return loadBonusMonth().then(function () {
-            var msg = $('bmMsg'); msg.textContent = '市集活動營收 ' + money(v) + ' 已存。薪資草稿要按「重新產生草稿」才會套用。'; show(msg);
-          });
-        }).catch(function (e) { showErr('bmError', '連線失敗：' + e.message); btn.disabled = false; });
-      };
-      c.appendChild(inp); c.appendChild(btn);
-      row('市集活動營收', c);
+      row('市集活動營收（記帳）', money(res.market_revenue));
       row('月營業額', money(res.revenue));
       row('級距與金額', res.level ? '第 ' + res.level + ' 級，每位符合資格的正職 ' + money(res.amount) : '未達 55 萬，不發');
     }).catch(function (e) { if (e.message !== 'unauthorized') { tbody.innerHTML = ''; showErr('bmError', '載入失敗：' + e.message); } });
@@ -2913,6 +2940,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-21-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-21-02</div>
 </body>
 </html>
