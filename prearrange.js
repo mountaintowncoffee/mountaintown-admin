@@ -1,6 +1,7 @@
 /**
  * ===== 版本紀錄（最新在最上面）=====
  * 檔名：prearrange.js　｜　所屬：mountaintown-admin（排班頁 schedule.html 的自動預排）
+ * 2026-12-21-01  17:00  正職國定假日選「補休」（劃假頁的保留）沒排到班會扣分（優先排上班）；兼職有交劃假、只點「休」的，休以外的日子不再當成「沒給的日子」扣分
  * 2026-12-01-01  23:40  新增：兩週一段的自動預排（模擬退火＋收尾修整），在瀏覽器裡算，結果存成草稿格子
  * ====================================
  *
@@ -22,7 +23,7 @@ var PRE = (function () {
 
   // inp: {
   //   days: ['YYYY-MM-DD' x14], need: [2|3], hol: [bool], half: [0|1], weekday: [bool],
-  //   emps: [{ id, name, ft, lead, bar, w, cost, submitted, hasCan, can: [bool x14], no: [bool x14], holOff: [bool x14], prevRun, prevCycleMin }],
+  //   emps: [{ id, name, ft, lead, bar, w, cost, submitted, hasCan, can: [bool x14], no: [bool x14], holOff: [bool x14], holWork: [bool x14], prevRun, prevCycleMin }],
   //   fixed: [[ null | { kind: 'leave', lt } | { kind: 'shift', st, en, pos } | { kind: 'event', min } ] x14 ] x E,
   //   budgetMs, seed
   // }
@@ -171,7 +172,7 @@ var PRE = (function () {
           var em = emps[x.e];
           if (!em.ft) {
             cost += em.cost;
-            if (!em.submitted || !em.can[d]) cost += 30;
+            if (!em.submitted || (em.hasCan && !em.can[d])) cost += 30;
             if (inp.hol[d]) cost += 200;
           }
         });
@@ -188,6 +189,7 @@ var PRE = (function () {
           if (works[e][d]) { run++; if (run > maxRun) maxRun = run; } else run = 0;
           tot += workMin[e][d]; wk[inp.half[d]] += workMin[e][d];
           var f2 = fixed[e][d];
+          if (em.ft && em.holWork && em.holWork[d] && !works[e][d] && !f2) cost += 150;   // 選了國定假日補休：優先排上班
           if (!works[e][d] && ((!f2 && !(em.holOff && em.holOff[d])) || (f2 && f2.kind === 'leave' && (f2.lt === '例假' || f2.lt === '休息日')))) rest++;
         }
         if (em.ft) {

@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：schedule.html（排班後台）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-21-01  17:00  國定假日照休／補休（劃假頁選的，資料庫 holiday_keep）：自動預排把照休固定排「國定假日」、補休優先排上班；格子與當天詳情顯示；
+                       兼職有交劃假、只點「休」的不再提醒「請和本人確認」；工具列加「清除草稿」（清空這一段的草稿格子，劃假資料不動）
  2026-12-19-01  00:50  核准清單多「改回休國定假日」申請（kind=rest）
  2026-12-18-01  21:20  核准清單多顯示員工寫的備註（代班）和「改補休」申請（資料庫 swap_review_list 的 kind、note）
  2026-12-15-01  20:30  負責人登入時，頁首下方加後台共用選單 admin-nav.js（首頁／人事／帳務／門市），拿掉原本的「回後台」等連結；店長帳號看不到這條選單
@@ -27,7 +29,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>貓燙排班</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="prearrange.js?v=2026-12-01-01"></script>
+<script src="prearrange.js?v=2026-12-21-01"></script>
 <style>
   :root { --brand:#BE5A34; --bg:#f6f3f0; --card:#fff; --text:#2b2420; --muted:#8a7f78; --line:#e6dfd9; --danger:#b3261e; --ok:#2e7d4f; --warn:#a0620b;
           --can:#e3f1e5; --cant:#e9e6e3; --dp:#fbe7cf; --wishR:#5b7fa6; --wishA:#BE5A34; --wishH:#b5651d; }
@@ -113,6 +115,7 @@
     <span style="flex:1"></span>
     <button onclick="reload()">重新整理</button>
     <button id="btnPre" onclick="runPrearrange()">自動預排</button>
+    <button id="btnClear" onclick="clearDraft()">清除草稿</button>
     <button id="btnSubmit" onclick="submitPeriod()">送負責人認可</button>
     <button id="btnReopen" class="hide" onclick="reopenPeriod()">退回</button>
     <button id="btnPublish" class="pri hide" onclick="publishPeriod()">認可並發布</button>
@@ -236,7 +239,8 @@ function reload() {
 // ---------- 資料整理 ----------
 function key(e, d) { return e + '|' + d; }
 function index() {
-  D.cellMap = {}; D.pubMap = {}; D.wishMap = {}; D.hasCan = {}; D.dpMap = {}; D.noteMap = {}; D.subMap = {}; D.swapMap = {};
+  D.cellMap = {}; D.pubMap = {}; D.wishMap = {}; D.hasCan = {}; D.dpMap = {}; D.noteMap = {}; D.subMap = {}; D.swapMap = {}; D.keepMap = {};
+  (D.holiday_keeps || []).forEach(function (k) { D.keepMap[key(k.employee_id, k.holiday_date)] = k.mode; });
   D.cells.forEach(function (c) { D.cellMap[key(c.employee_id, c.work_date)] = c; });
   D.published.forEach(function (c) { D.pubMap[key(c.employee_id, c.work_date)] = c; });
   D.wishes.forEach(function (w) { D.wishMap[key(w.employee_id, w.work_date)] = w.wish_type; if (w.wish_type === '可') D.hasCan[w.employee_id + '|' + periodOf(w.work_date)] = true; });
@@ -266,6 +270,7 @@ function render() {
   $('btnPublish').classList.toggle('hide', !owner);
   $('btnReopen').classList.toggle('hide', !(owner && p.status === '待認可'));
   $('btnSubmit').classList.toggle('hide', p.status === '待認可' || p.status === '已發布');
+  $('btnClear').classList.toggle('hide', p.status === '已發布');
 
   var h = '<tr><th class="nm"></th>';
   D.days.forEach(function (d) {
@@ -290,7 +295,7 @@ function render() {
           if (w === '可') cls += ' can'; else if (w === '休') cls += ' cant';
           else if (D.hasCan[e.employee_id + '|' + pr]) cls += ' cant';
         }
-        if (w === '例假') cls += ' wR'; if (w === '特休') cls += ' wA'; if (w === '國定假日') cls += ' wH';
+        if (w === '例假') cls += ' wR'; if (w === '特休') cls += ' wA'; if (w === '國定假日' || D.keepMap[key(e.employee_id, d)] === '照休') cls += ' wH';
         if (edCell && edCell.e === e.employee_id && edCell.d === d) cls += ' sel';
         if (pr === 'cur' && c && !c.leave_type) tot += c.is_event && !c.start ? 480 : mins(c.start, c.end);
         h += '<td class="' + cls + '"' + (pr === 'prev' ? '' : ' onclick="openEd(\'' + e.employee_id + '\',\'' + d + '\')"') + '>' + cellHtml(c) + '</td>';
@@ -364,6 +369,8 @@ function showDay(d) {
       if (w === '可' || (!w && !D.hasCan[e.employee_id + '|' + pr])) can.push(e.name); else cant.push(e.name);
     } else if (e.role !== '負責人' && !c) free.push(e.name);
     if (w === '例假' || w === '特休' || w === '國定假日') wishLv.push(e.name + ' ' + (w === '國定假日' ? '國定假日補休' : w));
+    var hk = D.keepMap[key(e.employee_id, d)];
+    if (hk) wishLv.push(e.name + ' ' + (hk === '照休' ? '國定假日照休' : '國定假日上班（之後補休）'));
   });
   lines.push('<div><b>已排</b>：' + (work.join('、') || '無') + '</div>');
   if (leave.length) lines.push('<div><b>休假</b>：' + leave.join('、') + '</div>');
@@ -380,7 +387,8 @@ function openEd(e, d) {
   edCell = { e: e, d: d };
   var c = D.cellMap[key(e, d)] || {}, emp = empById(e), w = D.wishMap[key(e, d)];
   $('edTitle').textContent = emp.name + '　' + md(d) + '（' + DOW[dow(d)] + '）' + (D.dpMap[d] ? '・雙倍薪資' : '');
-  $('edWish').textContent = w ? '劃假：' + (w === '休' ? '不能上班' : w === '可' ? '可以上班' : w) : (emp.employment_type === '兼職' && D.hasCan[e + '|' + periodOf(d)] ? '劃假：這天沒有點「可」' : '');
+  var hk = D.keepMap[key(e, d)];
+  $('edWish').textContent = hk ? '劃假：' + (hk === '照休' ? '國定假日照休（不要排班）' : '國定假日上班，之後補休') : w ? '劃假：' + (w === '休' ? '不能上班' : w === '可' ? '可以上班' : w) : (emp.employment_type === '兼職' && D.hasCan[e + '|' + periodOf(d)] ? '劃假：這天沒有點「可」' : '');
   $('edS').value = c.start || ''; $('edE').value = c.end || '';
   edPos = c.position || ''; edLv = c.leave_type || ''; edEv = !!c.is_event;
   $('edQuick').innerHTML = QUICK.map(function (q) { return '<button onclick="quick(\'' + q[0] + '\',\'' + q[1] + '\')">' + q[0] + '–' + q[1] + '</button>'; }).join('');
@@ -453,7 +461,7 @@ function preCompute(src, redo) {
     if (em.role === '負責人') return;
     var ft = em.employment_type === '正職', r = rules[em.employee_id] || {};
     var e = { id: em.employee_id, name: em.name, ft: ft, lead: r.lead_rank, bar: r.bar_rank, w: r.w_rank, cost: r.shift_cost == null ? 6 : r.shift_cost,
-      submitted: !!D.subMap[em.employee_id + '|' + p.period_id], can: [], no: [], holOff: [], hasCan: false };
+      submitted: !!D.subMap[em.employee_id + '|' + p.period_id], can: [], no: [], holOff: [], holWork: [], hasCan: false };
     var fx = [], fw = [], ko = [];
     days.forEach(function (dd, i) {
       var w = D.wishMap[key(em.employee_id, dd)], c = D.cellMap[key(em.employee_id, dd)];
@@ -461,6 +469,8 @@ function preCompute(src, redo) {
       var swapOff = ft && Object.keys(D.swapMap).some(function (k) { return k.indexOf(em.employee_id + '|') === 0 && D.swapMap[k] === dd; });
       var swappedAway = ft && !!D.swapMap[key(em.employee_id, dd)];
       e.holOff[i] = ft && !!D.dpMap[dd] && !swappedAway;
+      var hk = ft && D.dpMap[dd] ? D.keepMap[key(em.employee_id, dd)] : null;   // 劃假頁選的：照休＝一定休；保留＝上班之後補休
+      e.holWork[i] = hk === '保留';
       var keep = null;
       if (c) {
         if (!redo) keep = c;
@@ -471,6 +481,9 @@ function preCompute(src, redo) {
         fx[i] = keep.leave_type ? { kind: 'leave', lt: keep.leave_type } : keep.is_event ? { kind: 'event', min: keep.start ? PRE.mins(keep.start, keep.end) : 480 } : { kind: 'shift', st: keep.start, en: keep.end, pos: keep.position };
         if (w && ft && (w === '例假' || w === '特休' || w === '國定假日') && keep.leave_type !== w && !keep.leave_type) conflicts.push(em.name + ' ' + md(dd) + ' 劃了「' + w + '」，但格子已排班，沒有更動');
         if (w === '休' && !keep.leave_type) conflicts.push(em.name + ' ' + md(dd) + ' 點了不能上班，但格子已排班，沒有更動');
+        if (hk === '照休' && !keep.leave_type) conflicts.push(em.name + ' ' + md(dd) + ' 選了國定假日照休，但格子已排班，沒有更動');
+      } else if (hk === '照休') {
+        fx[i] = { kind: 'leave', lt: '國定假日' }; fw[i] = true;
       } else if (ft && (w === '例假' || w === '特休' || w === '國定假日')) {
         fx[i] = { kind: 'leave', lt: w }; fw[i] = true;
       } else if (swapOff) {
@@ -542,9 +555,9 @@ function preCompute(src, redo) {
   other.forEach(function (t) { lines.push('⛔ ' + t); });
   conflicts.forEach(function (t) { lines.push('⚠️ ' + t); });
   emps.forEach(function (e, ei) {
-    if (e.ft || e.hasCan) return;
+    if (e.ft || e.hasCan || e.submitted) return;   // 有交劃假、只點「休」＝休以外的日子都可以排，不用提醒
     var ds = days.filter(function (_, i) { return !!res.plan[ei][i]; });
-    if (ds.length) lines.push('⚠️ ' + e.name + (e.submitted ? ' 沒有點「可」' : ' 沒有交劃假') + '，排了 ' + ds.map(md).join('、') + '，請和本人確認');
+    if (ds.length) lines.push('⚠️ ' + e.name + ' 沒有交劃假，排了 ' + ds.map(md).join('、') + '，請和本人確認');
   });
   var cnt = emps.map(function (e, ei) { return e.name + ' ' + res.works[ei].filter(Boolean).length; }).join('、');
   preResult = { cells: cells };
@@ -553,6 +566,19 @@ function preCompute(src, redo) {
     '<br><span class="m">上班天數：' + esc(cnt) + '</span><br>' +
     '<span class="m">要寫入 ' + cells.length + ' 格，寫入後可以再手動改。</span><br>' +
     '<button class="pri" onclick="preSave()">寫入草稿</button> <button onclick="preCancel()">不要</button>';
+}
+function clearDraft() {
+  var p = D.period;
+  if (p.status === '已發布') return toast('已發布的班表不能清除');
+  var cells = D.cells.filter(function (c) { return c.work_date >= p.start_date && c.work_date <= p.end_date; });
+  if (!cells.length) return toast('這一段沒有草稿格子');
+  if (!confirm('清除 ' + md(p.start_date) + '–' + md(p.end_date) + ' 的草稿？\n\n會把這一段 ' + cells.length + ' 格（班、例假、休息日、各種假）全部清空。員工的劃假資料不會動，之後按「自動預排」會照劃假重新填。' + (p.status === '待認可' ? '\n\n這一段目前「待認可」，清除後會回到「排班中」。' : ''))) return;
+  var blank = cells.map(function (c) { return { employee_id: c.employee_id, work_date: c.work_date, start: '', end: '', position: '', leave_type: '', is_event: false }; });
+  api('saveCells', { period_id: p.period_id, cells: blank }).then(function (r) {
+    if (r.error) return alert('沒有清除：' + r.error);
+    preResult = null; $('preBox').classList.add('hide');
+    toast('已清除 ' + r.saved + ' 格'); reload();
+  }).catch(function (e) { alert('沒有清除：' + (e.message || e)); });
 }
 function preCancel() { preResult = null; $('preBox').classList.add('hide'); }
 function preSave() {
