@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：schedule.html（排班後台）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-21-02  17:30  預排規則「不參加自動預排」的人（支援人員）：自動預排不排新班、重新排也保留他的格子、摘要不提醒劃假；工作室兩次至少隔 5 天
  2026-12-21-01  17:00  國定假日照休／補休（劃假頁選的，資料庫 holiday_keep）：自動預排把照休固定排「國定假日」、補休優先排上班；格子與當天詳情顯示；
                        兼職有交劃假、只點「休」的不再提醒「請和本人確認」；工具列加「清除草稿」（清空這一段的草稿格子，劃假資料不動）
  2026-12-19-01  00:50  核准清單多「改回休國定假日」申請（kind=rest）
@@ -29,7 +30,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>貓燙排班</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="prearrange.js?v=2026-12-21-01"></script>
+<script src="prearrange.js?v=2026-12-21-02"></script>
 <style>
   :root { --brand:#BE5A34; --bg:#f6f3f0; --card:#fff; --text:#2b2420; --muted:#8a7f78; --line:#e6dfd9; --danger:#b3261e; --ok:#2e7d4f; --warn:#a0620b;
           --can:#e3f1e5; --cant:#e9e6e3; --dp:#fbe7cf; --wishR:#5b7fa6; --wishA:#BE5A34; --wishH:#b5651d; }
@@ -461,7 +462,7 @@ function preCompute(src, redo) {
     if (em.role === '負責人') return;
     var ft = em.employment_type === '正職', r = rules[em.employee_id] || {};
     var e = { id: em.employee_id, name: em.name, ft: ft, lead: r.lead_rank, bar: r.bar_rank, w: r.w_rank, cost: r.shift_cost == null ? 6 : r.shift_cost,
-      submitted: !!D.subMap[em.employee_id + '|' + p.period_id], can: [], no: [], holOff: [], holWork: [], hasCan: false };
+      submitted: !!D.subMap[em.employee_id + '|' + p.period_id], can: [], no: [], holOff: [], holWork: [], hasCan: false, skip: !!r.skip_prearrange };
     var fx = [], fw = [], ko = [];
     days.forEach(function (dd, i) {
       var w = D.wishMap[key(em.employee_id, dd)], c = D.cellMap[key(em.employee_id, dd)];
@@ -473,7 +474,7 @@ function preCompute(src, redo) {
       e.holWork[i] = hk === '保留';
       var keep = null;
       if (c) {
-        if (!redo) keep = c;
+        if (!redo || e.skip) keep = c;
         else if ((c.leave_type && c.leave_type !== '例假' && c.leave_type !== '休息日') || c.is_event) keep = c;
       }
       if (keep) {
@@ -497,10 +498,16 @@ function preCompute(src, redo) {
     e.prevRun = run; e.prevCycleMin = cyc;
     emps.push(e); fixed.push(fx); fromWish.push(fw); keepOld.push(ko);
   });
+  var lastW = null;   // 上一段最後一次工作室：開始前第幾天（負數）
+  (src.prev || []).forEach(function (x) {
+    if (!x.w) return;
+    var off = -Math.round((Date.parse(p.start_date) - Date.parse(x.work_date)) / 86400000);
+    if (lastW == null || off > lastW) lastW = off;
+  });
   var dw = days.map(dow);
   var res = PRE.solve({ days: days, emps: emps, fixed: fixed, need: dw.map(function (x) { return x === 0 || x === 6 ? 3 : 2; }),
     weekday: dw.map(function (x) { return x !== 0 && x !== 6; }), half: days.map(function (_, i) { return i < 7 ? 0 : 1; }),
-    hol: days.map(function (dd) { return !!D.dpMap[dd]; }), budgetMs: 3000 });
+    hol: days.map(function (dd) { return !!D.dpMap[dd]; }), prevW: lastW, budgetMs: 3000 });
   // 產生要存的格子
   var cells = [];
   emps.forEach(function (e, ei) {
@@ -538,7 +545,7 @@ function preCompute(src, redo) {
   });
   // 結果摘要
   var lines = [];
-  var notSub = emps.filter(function (e) { return !e.submitted; }).map(function (e) { return e.name; });
+  var notSub = emps.filter(function (e) { return !e.submitted && !e.skip; }).map(function (e) { return e.name; });
   if (notSub.length) lines.push('沒有送出劃假：' + notSub.join('、'));
   var dayIssue = {}, other = [];
   res.issues.forEach(function (x) {
@@ -546,6 +553,7 @@ function preCompute(src, redo) {
       var t = x.kind === '缺人' ? '缺 ' + x.n + ' 人' : x.kind === '領班' ? '沒有可當領班的人' : '3 人以上沒有吧台';
       (dayIssue[x.d] = dayIssue[x.d] || []).push(t);
     } else if (x.kind === '工作室') other.push('第 ' + (x.half + 1) + ' 週排不到工作室');
+    else if (x.kind === '工作室間隔') other.push('工作室 ' + (x.d1 < 0 ? md(addDay(p.start_date, x.d1)) : md(days[x.d1])) + ' 和 ' + md(days[x.d2]) + ' 只隔 ' + (x.d2 - x.d1) + ' 天（至少 5 天）');
     else other.push(emps[x.e].name + '：' + (x.kind === '休假天數' ? '休假 ' + x.n + ' 天（要 4 天）' : x.kind === '連續上班' ? '連續上班 ' + x.n + ' 天' : x.kind === '工時' ? '28 天週期 ' + x.n + ' 小時' : '一週 ' + x.n + ' 小時'));
   });
   Object.keys(dayIssue).forEach(function (i) {
@@ -555,7 +563,7 @@ function preCompute(src, redo) {
   other.forEach(function (t) { lines.push('⛔ ' + t); });
   conflicts.forEach(function (t) { lines.push('⚠️ ' + t); });
   emps.forEach(function (e, ei) {
-    if (e.ft || e.hasCan || e.submitted) return;   // 有交劃假、只點「休」＝休以外的日子都可以排，不用提醒
+    if (e.ft || e.hasCan || e.submitted || e.skip) return;   // 有交劃假、只點「休」＝休以外的日子都可以排，不用提醒
     var ds = days.filter(function (_, i) { return !!res.plan[ei][i]; });
     if (ds.length) lines.push('⚠️ ' + e.name + ' 沒有交劃假，排了 ' + ds.map(md).join('、') + '，請和本人確認');
   });

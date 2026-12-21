@@ -1,6 +1,7 @@
 /**
  * ===== 版本紀錄（最新在最上面）=====
  * 檔名：prearrange.js　｜　所屬：mountaintown-admin（排班頁 schedule.html 的自動預排）
+ * 2026-12-21-02  17:30  不參加自動預排的人（skip，例：支援人員）不排新班；工作室兩次至少隔 5 天（上一段最後一次也算）
  * 2026-12-21-01  17:00  正職國定假日選「補休」（劃假頁的保留）沒排到班會扣分（優先排上班）；兼職有交劃假、只點「休」的，休以外的日子不再當成「沒給的日子」扣分
  * 2026-12-01-01  23:40  新增：兩週一段的自動預排（模擬退火＋收尾修整），在瀏覽器裡算，結果存成草稿格子
  * ====================================
@@ -10,7 +11,7 @@
  *
  * 規則（細節見專案文件「兩週排班頁面_決定紀錄」）：
  *  - 門市平日 2 人、週六日 3 人；剛好 1 位領班；3 人時要有吧台；活動、工作室不算門市人數
- *  - 平日 3 人時兼職的外場排 13:00–19:00，其他 10:30–19:00；工作室 12:00–18:00、每週（每段前 7 天、後 7 天）一次
+ *  - 平日 3 人時兼職的外場排 13:00–19:00，其他 10:30–19:00；工作室 12:00–18:00、每週（每段前 7 天、後 7 天）一次，兩次至少隔 5 天
  *  - 正職：每段休 4 天（例假＋休息日；劃的特休、國定假日等另計），例假至少 2 天；28 天週期正常工時 ≤160 小時；連續上班 ≤12 天
  *  - 兼職：有點「可」的只排「可」的日子；點「休」的不排；每週 ≤40 小時、每天 ≤8 小時、連續上班 ≤6 天
  *  - 正職在國定假日（雙倍薪資日、沒調移）沒排班＝放國定假日，不算在 4 天休假裡；調移的對調日是固定的「國定假日」
@@ -23,9 +24,9 @@ var PRE = (function () {
 
   // inp: {
   //   days: ['YYYY-MM-DD' x14], need: [2|3], hol: [bool], half: [0|1], weekday: [bool],
-  //   emps: [{ id, name, ft, lead, bar, w, cost, submitted, hasCan, can: [bool x14], no: [bool x14], holOff: [bool x14], holWork: [bool x14], prevRun, prevCycleMin }],
+  //   emps: [{ id, name, ft, lead, bar, w, cost, submitted, hasCan, can: [bool x14], no: [bool x14], holOff: [bool x14], holWork: [bool x14], skip, prevRun, prevCycleMin }],
   //   fixed: [[ null | { kind: 'leave', lt } | { kind: 'shift', st, en, pos } | { kind: 'event', min } ] x14 ] x E,
-  //   budgetMs, seed
+  //   prevW: 上一次工作室在第幾天（負數，-3＝開始前 3 天；沒有就 null）, budgetMs, seed
   // }
   function solve(inp) {
     var E = inp.emps.length, D = inp.days.length, emps = inp.emps, fixed = inp.fixed;
@@ -37,7 +38,7 @@ var PRE = (function () {
       for (var d = 0; d < D; d++) {
         if (fixed[e][d]) { dom[e][d] = null; continue; }
         var em = emps[e], opts = [0];
-        var ok = em.ft || (!em.no[d] && (!em.hasCan || em.can[d]));
+        var ok = !em.skip && (em.ft || (!em.no[d] && (!em.hasCan || em.can[d])));
         if (ok) { opts.push(1); if (em.w != null) opts.push(2); }
         dom[e][d] = opts;
         if (opts.length > 1) free.push([e, d]);
@@ -126,7 +127,7 @@ var PRE = (function () {
       var cost = 0, issues = [], plan = [];
       var workMin = [], works = [];
       for (var e = 0; e < E; e++) { workMin[e] = new Array(D).fill(0); works[e] = new Array(D).fill(false); plan[e] = new Array(D).fill(null); }
-      var wCount = [0, 0];
+      var wCount = [0, 0], wDays = inp.prevW != null ? [inp.prevW] : [];
       for (var d = 0; d < D; d++) {
         var store = [], lead = 0, bar = 0;
         for (var e = 0; e < E; e++) {
@@ -134,14 +135,14 @@ var PRE = (function () {
           if (f) {
             if (f.kind === 'shift') {
               works[e][d] = true; workMin[e][d] = mins(f.st, f.en);
-              if (f.pos === '工作室') wCount[inp.half[d]]++;
+              if (f.pos === '工作室') { wCount[inp.half[d]]++; wDays.push(d); }
               else { store.push({ e: e, pos: f.pos, fixed: true }); if (f.pos === '領班') lead++; if (f.pos === '吧台') bar++; }
             } else if (f.kind === 'event') { works[e][d] = true; workMin[e][d] = f.min || MIN_A; }
             continue;
           }
           var v = s[e][d];
           if (v === 1) { store.push({ e: e, pos: null }); works[e][d] = true; }
-          else if (v === 2) { works[e][d] = true; workMin[e][d] = MIN_W; plan[e][d] = { st: T_W[0], en: T_W[1], pos: '工作室' }; wCount[inp.half[d]]++; cost += emps[e].w === 1 ? 0 : 100 * (emps[e].w - 1); }
+          else if (v === 2) { works[e][d] = true; workMin[e][d] = MIN_W; plan[e][d] = { st: T_W[0], en: T_W[1], pos: '工作室' }; wCount[inp.half[d]]++; wDays.push(d); cost += emps[e].w === 1 ? 0 : 100 * (emps[e].w - 1); }
         }
         var n = store.length, need = inp.need[d];
         if (n < need) { cost += BIG * (need - n); issues.push({ d: d, kind: '缺人', n: need - n }); }
@@ -181,6 +182,12 @@ var PRE = (function () {
       for (var h = 0; h < 2; h++) {
         if (wCount[h] === 0) { cost += 300; issues.push({ half: h, kind: '工作室' }); }
         if (wCount[h] > 1) cost += 500 * (wCount[h] - 1);
+      }
+      // 工作室：兩次至少隔 5 天
+      wDays.sort(function (a, b) { return a - b; });
+      for (h = 1; h < wDays.length; h++) {
+        var gap = wDays[h] - wDays[h - 1];
+        if (gap > 0 && gap < 5) { cost += 300; issues.push({ kind: '工作室間隔', d1: wDays[h - 1], d2: wDays[h] }); }
       }
       // 每個人
       for (e = 0; e < E; e++) {
