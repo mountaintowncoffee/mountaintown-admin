@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-21-01  18:20  薪資草稿加「月營業額獎金」卡片（看整月店內營業額、輸入市集活動營收、級距與金額）；出勤休假統計加「排班工時（含工作室）」欄與全店總人力（雲端小程式 admin 2026-12-21-02）
  2026-12-19-03  拿掉寶寶帳務的 Siri 金鑰區塊（取消 Siri 捷徑）
  2026-12-19-02  帳務加小分頁「寶寶帳務」（admin-home.js、home-family.js）：看太太寶寶記帳的每月收支、明細（可改、可作廢、有修改紀錄）、家庭餐費結算、分類與付款方式管理（後端 home-api）
  2026-12-18-01  02:00  人事「員工薪資設定」下方新增「員工端 Google 登入」：誰綁定了哪個 Google 信箱、最後登入時間，可幫員工解除綁定（他所有 Google 登入馬上失效）；走 admin googleLinks／googleUnbind
@@ -406,8 +407,8 @@
       <div id="stError" class="error hidden"></div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>員工</th><th class="num">出勤天數</th><th class="num">在場時數</th><th class="num">打卡工時</th><th class="num">遲到</th><th class="num">加班核准</th><th class="num">事假</th><th class="num">病假</th><th class="num">生理假</th><th class="num">公假</th><th class="num">颱風假</th><th class="num">特休 當月／本期／剩餘</th><th class="num">餘假 當月／今年／剩餘</th></tr></thead>
-          <tbody id="stBody"><tr><td colspan="13" class="muted">載入中…</td></tr></tbody>
+          <thead><tr><th>員工</th><th class="num">出勤天數</th><th class="num">排班工時（含工作室）</th><th class="num">在場時數</th><th class="num">打卡工時</th><th class="num">遲到</th><th class="num">加班核准</th><th class="num">事假</th><th class="num">病假</th><th class="num">生理假</th><th class="num">公假</th><th class="num">颱風假</th><th class="num">特休 當月／本期／剩餘</th><th class="num">餘假 當月／今年／剩餘</th></tr></thead>
+          <tbody id="stBody"><tr><td colspan="14" class="muted">載入中…</td></tr></tbody>
           <tfoot id="stFoot"></tfoot>
         </table>
       </div>
@@ -453,6 +454,18 @@
           <thead><tr><th>員工</th><th>身分</th><th>應發明細</th><th class="num">應發合計</th><th>扣除明細</th><th class="num">扣除合計</th><th class="num">實領</th><th>狀態</th><th>提醒</th><th></th></tr></thead>
           <tbody id="prBody"><tr><td colspan="10" class="muted">載入中…</td></tr></tbody>
           <tfoot id="prFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+
+    <div class="card hidden" id="bmCard">
+      <h3 style="margin:0 0 6px">月營業額獎金</h3>
+      <p class="muted" style="margin:0 0 8px">月營業額＝整月店內營業淨額（關帳單）＋市集活動營收。市集活動的營收請在下面填，按「存」後重新產生草稿才會套用。只發給有領班或店長加給的正職，當月有曠職不發。</p>
+      <div id="bmError" class="error hidden"></div>
+      <div id="bmMsg" class="success hidden"></div>
+      <div class="table-wrap">
+        <table>
+          <tbody id="bmBody"></tbody>
         </table>
       </div>
     </div>
@@ -1413,20 +1426,21 @@
     var tbody = $('stBody');
     hide($('stError'));
     $('stFoot').innerHTML = '';
-    tbody.innerHTML = '<tr><td colspan="13" class="muted">載入中…</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="14" class="muted">載入中…</td></tr>';
     authed('attendance_stats', { month: $('stMonth').value })
       .then(function (res) {
         if (!res.ok) throw new Error(res.error);
         stRows = res.rows;
         tbody.innerHTML = '';
-        if (!res.rows.length) { tbody.innerHTML = '<tr><td colspan="13" class="muted">這個月沒有資料</td></tr>'; return; }
-        var tot = { days: 0, on: 0, wk: 0, lc: 0, lm: 0, ot: 0 };
+        if (!res.rows.length) { tbody.innerHTML = '<tr><td colspan="14" class="muted">這個月沒有資料</td></tr>'; return; }
+        var tot = { days: 0, sch: 0, on: 0, wk: 0, lc: 0, lm: 0, ot: 0 };
         res.rows.forEach(function (r) {
-          tot.days += r.days; tot.on += r.onsite_minutes; tot.wk += r.worked_minutes; tot.lc += r.late_count; tot.lm += r.late_minutes; tot.ot += r.overtime_minutes;
+          tot.days += r.days; tot.sch += (r.sched_minutes || 0); tot.on += r.onsite_minutes; tot.wk += r.worked_minutes; tot.lc += r.late_count; tot.lm += r.late_minutes; tot.ot += r.overtime_minutes;
           var tr = document.createElement('tr');
           var nameTd = addCell(tr, '▸ ' + r.name + '（' + (r.employment_type || '') + '）');
           nameTd.style.cursor = 'pointer'; nameTd.style.whiteSpace = 'nowrap';
           addCell(tr, String(r.days), 'num');
+          addCell(tr, fmtH(r.sched_minutes) + (r.studio_minutes ? '（含工作室 ' + fmtH(r.studio_minutes) + '）' : ''), 'num');
           addCell(tr, fmtH(r.onsite_minutes), 'num');
           addCell(tr, fmtH(r.worked_minutes), 'num');
           addCell(tr, r.late_count ? r.late_count + ' 次／' + r.late_minutes + ' 分' : '—', 'num');
@@ -1439,7 +1453,7 @@
           var dt = document.createElement('tr');
           dt.className = 'hidden';
           var td = document.createElement('td');
-          td.colSpan = 13;
+          td.colSpan = 14;
           td.style.background = '#faf7f5';
           var lines = [];
           lines.push('特休本期：' + r.annual.period + (r.annual.remain.expiry ? '；最近到期 ' + r.annual.remain.expiry : ''));
@@ -1461,23 +1475,30 @@
         fr.style.fontWeight = '600';
         addCell(fr, '合計');
         addCell(fr, String(tot.days), 'num');
+        addCell(fr, fmtH(tot.sch), 'num');
         addCell(fr, fmtH(tot.on), 'num');
         addCell(fr, fmtH(tot.wk), 'num');
         addCell(fr, tot.lc ? tot.lc + ' 次／' + tot.lm + ' 分' : '—', 'num');
         addCell(fr, tot.ot ? fmtH(tot.ot) : '—', 'num');
         for (var i = 0; i < 7; i++) addCell(fr, '');
         $('stFoot').appendChild(fr);
+        if (res.totals) {
+          var tf = document.createElement('tr');
+          var tc = addCell(tf, '全店總人力排班工時（含負責人 ' + fmtH(res.totals.owner_sched_minutes) + '、工作室班 ' + fmtH(res.totals.studio_minutes) + '）：' + fmtH(res.totals.sched_minutes));
+          tc.colSpan = 14; tc.style.fontWeight = '600';
+          $('stFoot').appendChild(tf);
+        }
       })
       .catch(function (e) { tbody.innerHTML = ''; showErr('stError', '讀取失敗：' + e.message); });
   }
   $('stReload').addEventListener('click', loadStats);
   $('stCsv').addEventListener('click', function () {
     if (!stRows.length) return;
-    var head = ['員工', '身分', '出勤天數', '在場時數(小時)', '打卡工時(小時)', '遲到次數', '遲到分鐘', '加班核准(小時)', '事假', '病假', '生理假', '公假', '颱風假', '特休當月', '特休本期累計', '特休剩餘', '特休最近到期', '餘假當月', '餘假今年累計', '餘假剩餘', '餘假最近到期'];
+    var head = ['員工', '身分', '出勤天數', '排班工時(小時)', '在場時數(小時)', '打卡工時(小時)', '遲到次數', '遲到分鐘', '加班核准(小時)', '事假', '病假', '生理假', '公假', '颱風假', '特休當月', '特休本期累計', '特休剩餘', '特休最近到期', '餘假當月', '餘假今年累計', '餘假剩餘', '餘假最近到期'];
     var h = function (m) { return Math.round(m / 6) / 10; };
     var lines = [head];
     stRows.forEach(function (r) {
-      lines.push([r.name, r.employment_type, r.days, h(r.onsite_minutes), h(r.worked_minutes), r.late_count, r.late_minutes, h(r.overtime_minutes),
+      lines.push([r.name, r.employment_type, r.days, h(r.sched_minutes || 0), h(r.onsite_minutes), h(r.worked_minutes), r.late_count, r.late_minutes, h(r.overtime_minutes),
         fmtDH(r.leave_month['事假']), fmtDH(r.leave_month['病假']), fmtDH(r.leave_month['生理假']), fmtDH(r.leave_month['公假']), fmtDH(r.leave_month['颱風假']),
         fmtDH(r.leave_month['特休']), fmtDH(r.annual.used_period), fmtDH(r.annual.remain.minutes), r.annual.remain.expiry || '',
         fmtDH(r.leave_month['餘假']), fmtDH(r.comp.used_year), fmtDH(r.comp.remain.minutes), r.comp.remain.expiry || '']);
@@ -1699,6 +1720,48 @@
   var prData = null;
   var prSelected = null;
 
+  // 月營業額獎金：市集活動營收（2027-01 起，admin bonusMonthInfo／bonusMonthMarketSet）
+  function loadBonusMonth() {
+    var m = $('prMonth').value, card = $('bmCard');
+    if (m < '2027-01') { hide(card); return Promise.resolve(); }
+    show(card); hide($('bmError'));
+    var tbody = $('bmBody');
+    tbody.innerHTML = '<tr><td class="muted">載入中…</td></tr>';
+    return newPayroll('bonusMonthInfo', { month: m }).then(function (res) {
+      if (!res.ok) throw new Error(res.error);
+      tbody.innerHTML = '';
+      function row(label, node) {
+        var tr = document.createElement('tr');
+        var a = document.createElement('td'); a.textContent = label; a.style.whiteSpace = 'nowrap';
+        var b = document.createElement('td');
+        if (typeof node === 'string') b.textContent = node; else b.appendChild(node);
+        tr.appendChild(a); tr.appendChild(b); tbody.appendChild(tr);
+      }
+      row('店內營業淨額（整月）', money(res.store_revenue) + (res.missing_days ? '　⚠️ 還沒有關帳：' + res.missing_days : ''));
+      var c = document.createElement('span');
+      var inp = document.createElement('input');
+      inp.type = 'number'; inp.min = '0'; inp.step = '1'; inp.style.width = '110px'; inp.value = res.market_revenue || ''; inp.placeholder = '0';
+      var btn = document.createElement('button');
+      btn.className = 'secondary'; btn.textContent = '存'; btn.style.marginLeft = '6px';
+      if (res.locked) { inp.disabled = true; btn.disabled = true; }
+      btn.onclick = function () {
+        var v = inp.value === '' ? 0 : Number(inp.value);
+        if (!(Number.isInteger(v) && v >= 0)) { showErr('bmError', '金額請填 0 以上的整數'); return; }
+        btn.disabled = true; hide($('bmError')); hide($('bmMsg'));
+        newPayroll('bonusMonthMarketSet', { month: m, amount: v }).then(function (r) {
+          if (!r.ok) { showErr('bmError', r.error || '儲存失敗'); btn.disabled = false; return; }
+          return loadBonusMonth().then(function () {
+            var msg = $('bmMsg'); msg.textContent = '市集活動營收 ' + money(v) + ' 已存。薪資草稿要按「重新產生草稿」才會套用。'; show(msg);
+          });
+        }).catch(function (e) { showErr('bmError', '連線失敗：' + e.message); btn.disabled = false; });
+      };
+      c.appendChild(inp); c.appendChild(btn);
+      row('市集活動營收', c);
+      row('月營業額', money(res.revenue));
+      row('級距與金額', res.level ? '第 ' + res.level + ' 級，每位符合資格的正職 ' + money(res.amount) : '未達 55 萬，不發');
+    }).catch(function (e) { if (e.message !== 'unauthorized') { tbody.innerHTML = ''; showErr('bmError', '載入失敗：' + e.message); } });
+  }
+
   // 日營業額獎金（每天）：儲值扣除（2027-01 起，admin bonusDays／bonusAdjustSet）
   function loadBonusDays() {
     var m = $('prMonth').value, card = $('bdCard');
@@ -1751,7 +1814,7 @@
     if (!keepSelection) { hide($('prMsg')); prSelected = null; hide($('slipCard')); }
     tbody.innerHTML = '<tr><td colspan="10" class="muted">載入中…</td></tr>';
     $('prFoot').innerHTML = '';
-    if (!keepSelection) loadBonusDays();
+    if (!keepSelection) { loadBonusDays(); loadBonusMonth(); }
     return newPayroll('payrollGet', { month: $('prMonth').value })
       .then(function (res) {
         if (!res.ok) throw new Error(res.error);
@@ -2850,6 +2913,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-19-03</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-21-01</div>
 </body>
 </html>
