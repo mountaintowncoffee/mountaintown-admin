@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-22-02  18:45  負責人 12/22：左邊黑色欄位四個分頁都固定同一個寬度（148px）和位置，按鈕一律直排（以前「點單結帳」窄、其他分頁寬，按鈕排法也不同）。
  2026-12-22-01  14:30  負責人 12/22「可以寫」：①裝置核可多一個「輸入核可碼」（後台「門市」產生 6 位數碼；給 Star webPRNT Browser 用，那裡 Google 登入跳不回來）。②在 Star webPRNT Browser 裡開，「點單結帳」改成直接印（不跳轉、不開分頁；單據畫成 58mm 圖片）；在 Safari 裡仍用 PassPRNT。後端 counter 2026-12-22-01。
  2026-12-19-05  15:30  負責人 12/18 決定改「先付款」（12/19「可以寫」）：進「點單結帳」直接點單；右下「結帳」→ 選座位（桌況圖，有人坐要選「同一組客人加點」）→ 收現金 →
                        只跳一次 PassPRNT：印出單（座位、單號、品項、已收現金）＋開錢櫃。拿掉「出單」與先吃後付的未結帳單。「桌況」可清桌（打烊沒清的隔天自動清空）；
@@ -79,7 +80,7 @@
   .err { color:#F2A48A; font-size:14px; min-height:20px; text-align:center; }
   input.txt { font:inherit; padding:12px 14px; border-radius:10px; border:1px solid #6B645B; background:#45413C; color:var(--bg); width:100%; max-width:320px; }
   /* 點單結帳 2026-12-19-04（照 iCHEF） */
-  .posmode aside { width:132px; padding:14px 8px; } .posmode aside .note { display:none; } .posmode .mode button { flex:1 1 100%; }
+  .posmode aside .note { display:none; }
   .posmode .content { padding:12px 14px; gap:10px; }
   .pos-wrap { display:grid; grid-template-columns:minmax(250px,300px) minmax(0,1fr); gap:0; height:calc(100vh - 110px); min-height:480px; background:#fff; border:1px solid var(--line); border-radius:14px; overflow:hidden; }
   .pos-order { display:flex; flex-direction:column; border-right:1px solid var(--line); min-height:0; }
@@ -136,7 +137,7 @@
   .pos-plan { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; } .pos-fl { min-width:0; } .pos-fl b { display:block; margin-bottom:6px; }
   /* 主畫面 */
   .main { display:flex; min-height:100vh; }
-  aside { width:220px; flex:none; background:var(--ink); color:var(--bg); padding:20px 12px; display:flex; flex-direction:column; gap:6px; }
+  aside { width:148px; flex:none; background:var(--ink); color:var(--bg); padding:14px 10px; display:flex; flex-direction:column; gap:6px; }
   aside .t { font-size:20px; font-weight:700; padding:0 10px 14px; }
   aside button.cat { min-height:52px; text-align:left; padding:0 14px; border-radius:10px; border:0; background:transparent; color:var(--bg); display:flex; justify-content:space-between; align-items:center; gap:6px; }
   aside button.cat.on { background:var(--bg); color:var(--ink); font-weight:700; }
@@ -170,6 +171,7 @@
   .box .e { color:var(--out); font-size:14px; min-height:18px; }
   .mode { display:flex; gap:6px; padding:0 4px 12px; }
   .mode { flex-wrap:wrap; } .mode button { flex:1 1 auto; min-height:44px; border-radius:10px; border:1px solid #6B645B; background:transparent; color:var(--bg); font-size:14px; padding:0 6px; }
+  .mode button { flex:1 1 100%; }
   .mode button.on { background:var(--brand); border-color:var(--brand); font-weight:700; }
   .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--muted); margin-left:6px; font-weight:400; }
   .row.hid .nm { color:#9a9188; }
@@ -335,7 +337,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-22-01</div>
+<div class="ver">櫃檯版本 2026-12-22-02</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
