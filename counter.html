@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-22-01  14:30  負責人 12/22「可以寫」：①裝置核可多一個「輸入核可碼」（後台「門市」產生 6 位數碼；給 Star webPRNT Browser 用，那裡 Google 登入跳不回來）。②在 Star webPRNT Browser 裡開，「點單結帳」改成直接印（不跳轉、不開分頁；單據畫成 58mm 圖片）；在 Safari 裡仍用 PassPRNT。後端 counter 2026-12-22-01。
  2026-12-19-05  15:30  負責人 12/18 決定改「先付款」（12/19「可以寫」）：進「點單結帳」直接點單；右下「結帳」→ 選座位（桌況圖，有人坐要選「同一組客人加點」）→ 收現金 →
                        只跳一次 PassPRNT：印出單（座位、單號、品項、已收現金）＋開錢櫃。拿掉「出單」與先吃後付的未結帳單。「桌況」可清桌（打烊沒清的隔天自動清空）；
                        「今天的單」可補印。後端 pos 2026-12-19-01（checkout、seatClear、todayOrders）。
@@ -260,6 +261,9 @@
     <label class="sub" for="devName">裝置名稱</label>
     <input id="devName" class="txt" value="櫃檯 iPad" maxlength="30">
     <div id="gbtn"></div>
+    <div class="sub" style="margin-top:18px">在 Star webPRNT Browser 裡 Google 登入會卡住？請負責人到後台「門市」按「產生櫃檯核可碼」，在這裡輸入 6 位數：</div>
+    <input id="apCode" class="txt" inputmode="numeric" maxlength="6" placeholder="6 位數核可碼" autocomplete="off">
+    <button class="btn pri" id="apCodeBtn" onclick="approveCode()" style="margin-top:8px">用核可碼核可</button>
     <div id="approveErr" class="err" style="text-align:left"></div>
   </div>
 </section>
@@ -331,7 +335,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-19-05</div>
+<div class="ver">櫃檯版本 2026-12-22-01</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -369,6 +373,16 @@ function toApprove() {
     google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: onCred });
     google.accounts.id.renderButton($('gbtn'), { theme: 'filled_black', size: 'large', text: 'signin_with' });
   }, 200);
+}
+function approveCode() {
+  var code = ($('apCode').value || '').replace(/\s/g, '');
+  if (!/^\d{6}$/.test(code)) { $('approveErr').textContent = '請輸入 6 位數核可碼'; return; }
+  $('approveErr').textContent = '核可中…';
+  api('approveByCode', { code: code, name: $('devName').value }).then(function (r) {
+    if (r.error) { $('approveErr').textContent = r.error; return; }
+    deviceToken = r.deviceToken; store(DKEY, deviceToken);
+    $('approveErr').textContent = ''; $('apCode').value = ''; toast('這台 iPad 已核可為櫃檯裝置'); toLogin();
+  }).catch(function (e) { $('approveErr').textContent = e.message || '核可失敗'; });
 }
 function onCred(resp) {
   $('approveErr').textContent = '核可中…';
@@ -1281,7 +1295,7 @@ function posPayOk() {
     var pay = (r.payments || [])[0] || {};
     if (r.order.total !== t) toast('金額以菜單為準：' + money(r.order.total));
     posClose(); P.cart = []; P.ck = null; posDraw();
-    posPrint('ticket', ticketHtml(r), 'after', { order_id: r.order.order_id, line_ids: r.lines.map(function (l) { return l.line_id; }) });
+    posPrint('ticket', r, 'after', { order_id: r.order.order_id, line_ids: r.lines.map(function (l) { return l.line_id; }) });
     toast('已收款 ' + money(r.order.total) + '，找零 ' + money(pay.change_given));
   }).catch(function (e) { P.busy = false; toast(e.message); });
 }
@@ -1305,35 +1319,101 @@ function ticketHtml(r) {
   return '<html><head><meta charset="utf-8">' + posCss() + '</head><body><h1>' + esc(o.table_code || '外帶') + (o.is_addon ? ' 加點' : '') + '</h1><div class="c">單號 ' + esc(o.order_no) + '　' + esc(posTime(o.paid_at)) + '</div><hr><table>' + rows +
     '<tr><td class="t">已收現金</td><td class="t r">' + money(o.total) + '</td></tr></table><div class="c" style="margin-top:6px">' + esc(o.staff_name || '') + '</div></body></html>';
 }
-function posPrint(kind, html, drawer, pending) {
+// 在 Star webPRNT Browser 裡開（網址列旁有這個 App 才有的 webkit 處理器）→ 直接印，不跳轉；在 Safari 裡 → PassPRNT
+var WEBPRNT = navigator.userAgent.indexOf('webPRNTSupportMessageHandler') >= 0 && !!(window.webkit && webkit.messageHandlers && webkit.messageHandlers.sendMessageHandler);
+function posPrint(kind, r, drawer, pending) {
+  if (WEBPRNT) return wpPrint(r, drawer, pending);
   store('mt_pos_print', { kind: kind, drawer: drawer, pending: pending, ts: Date.now() });
-  var p = { back: location.origin + location.pathname + '?pp=' + kind, html: html, size: String(posPaper()), cut: 'partial' };
+  var p = { back: location.origin + location.pathname + '?pp=' + kind, html: ticketHtml(r), size: String(posPaper()), cut: 'partial' };
   if (drawer && drawer !== 'off') { p.drawer = drawer; p.drawerpulse = '200'; }
   var q = Object.keys(p).map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&');
   location.href = 'starpassprnt://v1/print/nopreview?' + q;
+}
+// ---------- webPRNT 直接印（單據畫成 58mm＝384 點寬的圖，中文最不會亂碼） ----------
+function ticketCanvas(r) {
+  var W = 384, o = r.order, c = document.createElement('canvas'), x = c.getContext('2d'), y = 0, F = '"PingFang TC", sans-serif';
+  c.width = W; c.height = 2400; x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height); x.fillStyle = '#000'; x.textBaseline = 'top';
+  function t(str, size, align, bold) { x.font = (bold ? 'bold ' : '') + size + 'px ' + F; x.textAlign = align || 'left'; x.fillText(str, align === 'center' ? W / 2 : align === 'right' ? W - 4 : 4, y); y += Math.round(size * 1.35); }
+  function row(l, rt, size, bold) {
+    x.font = (bold ? 'bold ' : '') + size + 'px ' + F; var rw = x.measureText(rt).width + 12, max = W - 8 - rw, ls = [], cur = '';
+    for (var i = 0; i < l.length; i++) { if (x.measureText(cur + l[i]).width > max && cur) { ls.push(cur); cur = ''; } cur += l[i]; }
+    ls.push(cur);
+    ls.forEach(function (ln, i) { x.textAlign = 'left'; x.fillText(ln, 4, y); if (i === 0) { x.textAlign = 'right'; x.fillText(rt, W - 4, y); } y += Math.round(size * 1.3); });
+  }
+  function note(str, size) { x.font = size + 'px ' + F; var cur = ''; for (var i = 0; i < str.length; i++) { if (x.measureText(cur + str[i]).width > W - 24 && cur) { x.textAlign = 'left'; x.fillText(cur, 20, y); y += Math.round(size * 1.3); cur = ''; } cur += str[i]; } if (cur) { x.textAlign = 'left'; x.fillText(cur, 20, y); y += Math.round(size * 1.3); } }
+  t((o.table_code || '外帶') + (o.is_addon ? ' 加點' : ''), 46, 'center', true);
+  t('單號 ' + o.order_no + '　' + posTime(o.paid_at), 17, 'center');
+  y += 6; x.fillRect(0, y, W, 2); y += 10;
+  r.lines.filter(function (l) { return l.status === 'active'; }).forEach(function (l) {
+    row(l.name_snapshot, '×' + l.qty, 22);
+    var sub = [l.variant_snapshot].concat((l.options || []).map(function (z) { return z.name; })).filter(Boolean).join('・');
+    if (sub) note(sub, 16);
+    if (l.note) note('※ ' + l.note, 16);
+  });
+  y += 4; x.fillRect(0, y, W, 2); y += 10;
+  row('已收現金', money(o.total), 24, true);
+  if (o.staff_name) t(o.staff_name, 16, 'center');
+  y += 6;
+  var out = document.createElement('canvas'); out.width = W; out.height = y; out.getContext('2d').drawImage(c, 0, 0);
+  return out;
+}
+function wpRaster(cv) {
+  var w = cv.width, h = cv.height, d = cv.getContext('2d').getImageData(0, 0, w, h).data, rowB = Math.ceil(w / 8), s = '';
+  for (var yy = 0; yy < h; yy++) for (var bx = 0; bx < rowB; bx++) {
+    var v = 0;
+    for (var k = 0; k < 8; k++) { var xx = bx * 8 + k; if (xx < w) { var i = (yy * w + xx) * 4, lum = (0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) * d[i + 3] / 255 + (255 - d[i + 3]); if (lum < 128) v |= 128 >> k; } }
+    s += String.fromCharCode(v);
+  }
+  return btoa(s);
+}
+var wpPending = null;
+window._onFinish = function (a) {   // webPRNT Browser 印完會呼叫
+  var p = wpPending; wpPending = null; if (!p) return; clearTimeout(p.timer);
+  var res = String(a.response || ''), ok = a.htmlCode == 200 && /&lt;success&gt;true|<success>true/.test(res);
+  var code = (res.match(/(?:&lt;|<)code(?:&gt;|>)(.*?)(?:&lt;|<)\/code/) || [])[1] || '';
+  posPrintDone(ok ? '0' : (code || 'x'), ok ? '' : (code === '1100' ? '出單機離線' : 'HTTP ' + a.htmlCode), p.pending);
+};
+function wpSend(req, pending) {
+  if (wpPending) { toast('上一張還在印，請稍等'); return; }
+  var root = '<root>' + req + '</root>';
+  var body = '<StarWebPrint xmlns="http://www.star-m.jp" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"><Request>' + root.replace(/[<>&]/g, function (ch) { return ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : '&amp;'; }) + '</Request></StarWebPrint>';
+  wpPending = { pending: pending, timer: setTimeout(function () { var p = wpPending; wpPending = null; if (p) posPrintDone('timeout', '30 秒沒有回應', p.pending); }, 30000) };
+  try { webkit.messageHandlers.sendMessageHandler.postMessage(JSON.stringify({ url: 'http://localhost:8001/StarWebPRNT/SendMessage', body: body })); }
+  catch (e) { clearTimeout(wpPending.timer); wpPending = null; posPrintDone('x', e.message, pending); }
+}
+function wpPrint(r, drawer, pending) {
+  var req = '';
+  if (r) { var cv = ticketCanvas(r); req += '<bitimage width="' + cv.width + '" height="' + cv.height + '">' + wpRaster(cv) + '</bitimage><cutpaper feed="true" type="partial"/>'; }
+  if (drawer && drawer !== 'off') req += '<peripheral channel="1" on="200"/>';
+  wpSend(req, pending);
 }
 // 印完切回來：網址會帶 passprnt_code（0＝成功）
 function posAfterPrint() {
   var sp = new URLSearchParams(location.search); if (!sp.has('passprnt_code')) return;
   var code = sp.get('passprnt_code'), msg = sp.get('passprnt_message') || '', pr = read('mt_pos_print');
   history.replaceState(null, '', location.pathname); store('mt_pos_print', null);
+  posPrintDone(code, msg, pr && pr.pending);
+}
+function posPrintDone(code, msg, pending) {
+  var pr = { pending: pending };
   if (code === '0') {
     toast('已印出 ✓');
     if (pr && pr.pending && pr.pending.line_ids) posApi('printed', { line_ids: pr.pending.line_ids, poll: true }).catch(function () {});
     return;
   }
   var oid = pr && pr.pending ? pr.pending.order_id : null;
-  posDlg('<h3 style="color:var(--out)">出單／開錢櫃沒有成功</h3><p>錢已經收了、單也存好了，只是沒印出來。PassPRNT 回報：代碼 ' + esc(code) + '　' + esc(msg) + '</p>' +
+  posDlg('<h3 style="color:var(--out)">出單／開錢櫃沒有成功</h3><p>錢已經收了、單也存好了，只是沒印出來。出單機回報：代碼 ' + esc(code) + '　' + esc(msg) + '</p>' +
     '<p>請檢查出單機電源、USB 線，並確認 iCHEF 已經關掉。</p><div class="acts"><button class="btn" onclick="posClose()">先不印</button>' +
     (oid ? '<button class="btn pri" onclick="posReprint(\'' + oid + '\', true)">重印並開錢櫃</button>' : '') + '<button class="btn" onclick="posDrawerOnly()">只開錢櫃</button></div>');
 }
 function posReprint(oid, drawer) {
   posApi('orderGet', { order_id: oid }).then(function (r) {
     if (r.error) return toast(r.error);
-    posPrint('ticket', ticketHtml(r), drawer ? 'after' : 'off', { order_id: oid });
+    posPrint('ticket', r, drawer ? 'after' : 'off', { order_id: oid });
   }).catch(function (e) { toast(e.message); });
 }
 function posDrawerOnly() {
+  if (WEBPRNT) return wpPrint(null, 'after', null);
   store('mt_pos_print', { kind: 'drawer' });
   var q = 'back=' + encodeURIComponent(location.origin + location.pathname + '?pp=drawer') + '&drawer=ahead&drawerpulse=200';
   location.href = 'starpassprnt://v1/print/nopreview?' + q;

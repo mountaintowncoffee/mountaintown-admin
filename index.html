@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-22-01  14:40  門市加「櫃檯核可碼」：按鈕產生 6 位數碼（10 分鐘有效、用一次就作廢），給 Star webPRNT Browser 裡的櫃檯 iPad 核可用（後端 admin 2026-12-22-01）。
  2026-12-21-02  18:50  月營業額獎金卡片拿掉手動輸入（市集活動營收改讀記帳「市集活動」收入，未稅）；人事新增「員工基本資料」（誰填了、點開看完整資料含身分證字號，查看會留紀錄）
  2026-12-21-01  18:20  薪資草稿加「月營業額獎金」卡片（看整月店內營業額、輸入市集活動營收、級距與金額）；出勤休假統計加「排班工時（含工作室）」欄與全店總人力（雲端小程式 admin 2026-12-21-02）
  2026-12-19-03  拿掉寶寶帳務的 Siri 金鑰區塊（取消 Siri 捷徑）
@@ -548,6 +549,13 @@
         <a href="counter.html" target="_blank" rel="noopener"><b>櫃檯頁 ↗</b><span class="muted">櫃檯 iPad 用：Sold Out、甜點盤點、拍單據</span></a>
         <a href="https://mountaintowncoffee.github.io/menu/" target="_blank" rel="noopener"><b>客人菜單 ↗</b><span class="muted">客人掃 QR Code 看到的菜單</span></a>
       </div>
+    </div>
+    <div class="card">
+      <h3>櫃檯核可碼</h3>
+      <p class="muted" style="margin:0 0 10px">新的櫃檯 iPad（或在 Star webPRNT Browser 裡開櫃檯頁）要先核可。按下按鈕產生 6 位數碼，到櫃檯畫面輸入。10 分鐘有效、只能用一次；再按一次會讓舊的碼作廢。</p>
+      <button class="primary" id="ccBtn">產生櫃檯核可碼</button>
+      <div id="ccOut" style="margin-top:12px;font-size:34px;font-weight:700;letter-spacing:6px"></div>
+      <div id="ccErr" class="error hidden" style="margin-top:8px"></div>
     </div>
   </section>
 
@@ -2668,6 +2676,17 @@
     acctPending = null; hide($('acPreview')); hide($('acPreviewActions')); $('acFiles').value = ''; acMsg();
   });
   $('acReload').addEventListener('click', loadAcct);
+  (function () {
+    var tm = null;
+    $('ccBtn').addEventListener('click', function () {
+      var bt = $('ccBtn'); bt.disabled = true; $('ccErr').classList.add('hidden');
+      adminFn('counterCodeCreate').then(function (r) {
+        bt.disabled = false; $('ccOut').textContent = r.code.slice(0, 3) + ' ' + r.code.slice(3);
+        var end = new Date(r.expires_at).getTime(); clearInterval(tm);
+        tm = setInterval(function () { var left = Math.round((end - Date.now()) / 1000); if (left <= 0) { clearInterval(tm); $('ccOut').textContent = ''; return; } }, 1000);
+      }).catch(function (e) { bt.disabled = false; $('ccOut').textContent = ''; $('ccErr').textContent = e.message; $('ccErr').classList.remove('hidden'); });
+    });
+  })();
   makeMonthPicker('acMonth', loadAcct, 2021);
   $('acMonth').value = currentMonth();
 
@@ -2940,6 +2959,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-21-02</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-22-01</div>
 </body>
 </html>
