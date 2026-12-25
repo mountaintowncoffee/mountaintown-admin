@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：schedule.html（排班後台）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-25-01  13:20  班表格子固定三行（上班時間／下班時間／崗位），不再因欄寬在不同地方換行
  2026-12-21-02  17:30  預排規則「不參加自動預排」的人（支援人員）：自動預排不排新班、重新排也保留他的格子、摘要不提醒劃假；工作室兩次至少隔 5 天
  2026-12-21-01  17:00  國定假日照休／補休（劃假頁選的，資料庫 holiday_keep）：自動預排把照休固定排「國定假日」、補休優先排上班；格子與當天詳情顯示；
                        兼職有交劃假、只點「休」的不再提醒「請和本人確認」；工具列加「清除草稿」（清空這一段的草稿格子，劃假資料不動）
@@ -59,7 +60,7 @@
   table.g th.sep, table.g td.sep { border-left:2px solid #b9aea6; }
   .nm { position:sticky; left:0; background:#fff; text-align:left !important; padding:0 6px !important; min-width:64px; font-size:12px; color:var(--text); z-index:1; white-space:nowrap; }
   .sec td { background:#faf8f6; color:var(--muted); text-align:left; padding:2px 6px; font-size:11px; }
-  td.c { height:34px; min-width:44px; cursor:pointer; line-height:1.15; position:relative; }
+  td.c { height:44px; min-width:44px; cursor:pointer; line-height:1.15; position:relative; white-space:nowrap; }
   td.c.ro { cursor:default; }
   td.c.can { background:var(--can); } td.c.cant { background:var(--cant); }
   td.c.wR { box-shadow:inset 0 0 0 2px var(--wishR); } td.c.wA { box-shadow:inset 0 0 0 2px var(--wishA); } td.c.wH { box-shadow:inset 0 0 0 2px var(--wishH); }
@@ -261,7 +262,8 @@ function cellHtml(c) {
   if (c.leave_type) return '<span class="lv">' + esc(c.leave_type) + '</span>';
   if (c.is_event || c.shift_code === '活') return '<span class="ev">活動</span>' + (c.start ? '<br>' + c.start : '');
   var icon = POS_ICON[c.position] || (c.shift_code === 'W' ? '🍰' : '');
-  return (c.start || '') + ' <span class="pos">' + icon + '</span><br>' + (c.end || '');
+  // 固定三行：上班／下班／崗位（沒有的那行留空，位置才會對齊）
+  return (c.start || '&nbsp;') + '<br>' + (c.end || '&nbsp;') + '<br><span class="pos">' + (icon ? icon + (icon === '🍰' ? '' : '\uFE0E') : '&nbsp;') + '</span>';
 }
 function render() {
   var p = D.period;
