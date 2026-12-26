@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-27-03  03:40  「員工端 Google 登入」名單顯示員工姓名（負責人原本顯示「已不在名單」）。
  2026-12-27-02  03:40  人事新增「員工端 LINE 綁定」：產生 6 位數邀請碼、解除綁定（後端 admin 2026-12-27-01）。
  2026-12-27-01  03:10  員工基本資料：負責人指定不用填的人顯示「不用填」
  2026-12-26-02  18:00  帳務打開時預設本月（原本是上個月；月報、明細、對帳上傳、固定支出共用同一個月份）；月報最上面加一行
@@ -1170,15 +1171,15 @@
       tbody.innerHTML = '';
       if (!links.length) { tbody.innerHTML = '<tr><td colspan="5" class="muted">還沒有員工綁定 Google。</td></tr>'; return; }
       links.forEach(function (l) {
-        var emp = salaryData.employees.filter(function (e) { return e.employee_id === l.employee_id; })[0];
+        var label = l.name + (l.role === '負責人' ? '（負責人）' : '');
         var tr = document.createElement('tr');
-        [emp ? emp.name : '（已不在名單）', l.email, l.bound_at ? formatTime(l.bound_at) : '', l.last_login_at ? formatTime(l.last_login_at) : '還沒用過'].forEach(function (t) {
+        [label, l.email, l.bound_at ? formatTime(l.bound_at) : '', l.last_login_at ? formatTime(l.last_login_at) : '還沒用過'].forEach(function (t) {
           var td = document.createElement('td'); td.textContent = t; tr.appendChild(td);
         });
         var td = document.createElement('td'), bt = document.createElement('button');
         bt.className = 'secondary'; bt.textContent = '解除綁定';
         bt.addEventListener('click', function () {
-          if (!confirm('確定要解除 ' + (emp ? emp.name : '這位員工') + ' 的 Google 綁定嗎？他所有用 Google 登入的裝置會馬上失效（LINE 不受影響）。')) return;
+          if (!confirm('確定要解除 ' + l.name + ' 的 Google 綁定嗎？他所有用 Google 登入的裝置會馬上失效（LINE 不受影響）。')) return;
           bt.disabled = true;
           adminFn('googleUnbind', { employee_id: l.employee_id }).then(loadGoogleLinks).catch(function (e) { bt.disabled = false; alert('解除失敗：' + e.message); });
         });
@@ -3140,6 +3141,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-27-02</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-27-03</div>
 </body>
 </html>
