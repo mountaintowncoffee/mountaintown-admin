@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-27-04  03:55  人事「員工端 LINE 綁定」上方加「新增員工」（姓名、身分、到職日；後端 admin 2026-12-27-02）。
  2026-12-27-03  03:40  「員工端 Google 登入」名單顯示員工姓名（負責人原本顯示「已不在名單」）。
  2026-12-27-02  03:40  人事新增「員工端 LINE 綁定」：產生 6 位數邀請碼、解除綁定（後端 admin 2026-12-27-01）。
  2026-12-27-01  03:10  員工基本資料：負責人指定不用填的人顯示「不用填」
@@ -288,6 +289,13 @@
     <div class="card">
       <h3>員工端 LINE 綁定</h3>
       <p class="muted">新人要輸入這裡產生的 6 位數邀請碼才能綁定。邀請碼只能用一次，3 天過期；有人綁定時 LINE 通知你。綁錯了按「解除綁定」（他的 Google 登入也一起解除）。</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px">
+        <div><label for="newName">新員工姓名</label><input type="text" id="newName" maxlength="20" autocomplete="off"></div>
+        <div><label for="newType">身分</label><select id="newType"><option value="">請選擇</option><option value="正職">正職</option><option value="兼職">兼職</option></select></div>
+        <div><label for="newHire">到職日</label><input type="date" id="newHire"></div>
+        <button id="newAdd">新增員工</button>
+      </div>
+      <p class="muted">新增後到上面「目前生效的設定」表格填薪資，再按下面的「產生邀請碼」給他。建錯了可以在那個表格把他設為離職。</p>
       <div id="lineError" class="error hidden"></div>
       <div class="table-wrap">
         <table>
@@ -1139,6 +1147,16 @@
   }
 
   // ---------- 員工端 LINE 綁定與邀請碼（admin inviteList／inviteCreate／lineUnbind）----------
+  $('newAdd').addEventListener('click', function () {
+    var name = $('newName').value.trim(), type = $('newType').value, hire = $('newHire').value;
+    if (!name || !type || !hire) { alert('請填姓名、身分和到職日'); return; }
+    if (!confirm('新增員工：' + name + '（' + type + '，' + hire + ' 到職）？')) return;
+    $('newAdd').disabled = true;
+    adminFn('employeeAdd', { name: name, employment_type: type, hire_date: hire })
+      .then(function () { $('newName').value = ''; $('newType').value = ''; $('newHire').value = ''; $('newAdd').disabled = false; loadSalary(); })
+      .catch(function (e) { $('newAdd').disabled = false; alert('新增失敗：' + e.message); });
+  });
+
   function loadInvites() {
     var tbody = $('lineBody');
     hide($('lineError'));
@@ -3141,6 +3159,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-27-03</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-27-04</div>
 </body>
 </html>
