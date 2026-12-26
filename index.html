@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-27-06  05:40  門市加「加減價紀錄」：近 31 天櫃檯有加價、減價的品項（哪張單、誰、多少）。後端 admin 2026-12-27-06（adjustLog）。
  2026-12-27-05  05:10  補助審核（負責人 12/27「可以寫」）：人事加「補助審核」分頁（待審核、長期會費、最近審核；看照片、核准、退回、撤銷、會費提前結束），首頁加補助待審核件數。後端 admin 2026-12-27-03
  2026-12-27-04  03:55  人事「員工端 LINE 綁定」上方加「新增員工」（姓名、身分、到職日；後端 admin 2026-12-27-02）。
  2026-12-27-03  03:40  「員工端 Google 登入」名單顯示員工姓名（負責人原本顯示「已不在名單」）。
@@ -654,6 +655,12 @@
       <button class="primary" id="ccBtn">產生櫃檯核可碼</button>
       <div id="ccOut" style="margin-top:12px;font-size:34px;font-weight:700;letter-spacing:6px"></div>
       <div id="ccErr" class="error hidden" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h3>加減價紀錄</h3>
+      <p class="muted" style="margin:0 0 10px">櫃檯點單時按過加價或減價、而且已經結帳的品項，近 31 天。</p>
+      <button id="ajBtn">看紀錄</button>
+      <div id="ajOut" style="margin-top:12px;overflow-x:auto"></div>
     </div>
   </section>
 
@@ -3001,6 +3008,23 @@
       }).catch(function (e) { bt.disabled = false; $('ccOut').textContent = ''; $('ccErr').textContent = e.message; $('ccErr').classList.remove('hidden'); });
     });
   })();
+  $('ajBtn').addEventListener('click', function () {
+    var bt = $('ajBtn'), out = $('ajOut'); bt.disabled = true; out.textContent = '讀取中…';
+    adminFn('adjustLog').then(function (r) {
+      bt.disabled = false; out.textContent = ''; var list = r.rows || [], plus = 0, minus = 0;
+      if (!list.length) { out.textContent = '近 31 天沒有加減價。'; return; }
+      list.forEach(function (x) { if (x.price_adjust > 0) plus += x.price_adjust * x.qty; else minus -= x.price_adjust * x.qty; });
+      var sum = document.createElement('p'); sum.style.margin = '0 0 8px'; sum.textContent = '共 ' + list.length + ' 筆，加價 $' + plus.toLocaleString() + '，減價 $' + minus.toLocaleString(); out.appendChild(sum);
+      var t = document.createElement('table'), h = document.createElement('tr');
+      ['日期', '單號', '桌號', '品項', '原價', '加減', '誰改的', '備註'].forEach(function (c) { var th = document.createElement('th'); th.textContent = c; h.appendChild(th); }); t.appendChild(h);
+      list.forEach(function (x) {
+        var tr = document.createElement('tr');
+        [x.business_date.slice(5).replace('-', '/'), x.order_no, x.table_code || '外帶', x.name + (x.variant ? ' ' + x.variant : '') + (x.qty > 1 ? ' ×' + x.qty : ''), '$' + x.base_price, (x.price_adjust > 0 ? '+' : '−') + '$' + Math.abs(x.price_adjust), x.adjust_by || '', x.note || ''].forEach(function (c) { addCell(tr, c); });
+        t.appendChild(tr);
+      });
+      out.appendChild(t);
+    }).catch(function (e) { bt.disabled = false; out.textContent = e.message; });
+  });
   makeMonthPicker('acMonth', loadAcct, 2021);
   $('acMonth').value = currentMonth();
 
