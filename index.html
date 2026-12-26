@@ -2,6 +2,9 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-26-02  18:00  帳務打開時預設本月（原本是上個月；月報、明細、對帳上傳、固定支出共用同一個月份）；月報最上面加一行
+                       「本月累積營業額，算到幾號」，選別的月份就顯示那個月的累積（用既有的逐日比對資料加總，後端沒改）；
+                       本月的逐日比對不列還沒到的日子，月報下方本月只顯示有營業額天數
  2026-12-26-01  18:10  人事新增「勞健保支出」：選月份看每個人（含負責人）公司負擔、個人負擔、四種級距，並和薪資單扣款核對；
                        「員工薪資設定」加職災、勞退級距欄位，改勞保金額時自動帶入（後端 admin 2026-12-26-01）
  2026-12-22-01  14:40  門市加「櫃檯核可碼」：按鈕產生 6 位數碼（10 分鐘有效、用一次就作廢），給 Star webPRNT Browser 裡的櫃檯 iPad 核可用（後端 admin 2026-12-22-01）。
@@ -694,6 +697,7 @@
 
     <div data-pane="acPnl">
     <div class="card">
+      <p id="acMonthTotal" style="margin:0 0 14px;font-size:18px;font-weight:600">載入中…</p>
       <h3>月報（損益）</h3>
       <p class="muted">只算黎明店（貓燙有限公司）。點「營運費用」可展開明細。紅字＝虧損或人事超過 40%。</p>
       <div id="acReport" class="muted">載入中…</div>
@@ -2384,7 +2388,7 @@
   }
 
   function currentMonth() {
-    var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1);
+    var d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   }
 
@@ -2392,13 +2396,29 @@
     var month = $('acMonth').value;
     acctMonthLoaded = month;
     $('acReport').textContent = '載入中…';
+    $('acMonthTotal').textContent = '載入中…';
     $('acDays').innerHTML = '<tr><td colspan="6" class="muted">載入中…</td></tr>';
     $('acRecurring').textContent = '載入中…';
     loadDetail(month);
     acct('recurring', { month: month }).then(renderRecurring).catch(function (e) { $('acRecurring').textContent = e.message; });
     acct('pnl', { month: month }).then(renderReport).catch(function (e) { $('acReport').textContent = e.message; });
-    acct('compare', { month: month }).then(function (res) { renderDays(res.days); })
-      .catch(function (e) { $('acDays').innerHTML = ''; acMsg(e.message); });
+    acct('compare', { month: month }).then(function (res) {
+      if (acctMonthLoaded === month) renderMonthTotal(month, res.days);
+      renderDays(res.days);
+    }).catch(function (e) {
+      if (acctMonthLoaded === month) $('acMonthTotal').textContent = '累積營業額讀取失敗，請按「重新載入」。';
+      $('acDays').innerHTML = ''; acMsg(e.message);
+    });
+  }
+
+  // 月報最上面一行：累積營業額（含稅，和下表第一列同一個數字）與算到哪一天
+  function renderMonthTotal(month, days) {
+    var label = month === currentMonth() ? '本月' : Number(month.slice(0, 4)) + ' 年 ' + Number(month.slice(5)) + ' 月';
+    var has = days.filter(function (d) { return d.sales && d.sales.gross_sales !== null; });
+    if (!has.length) { $('acMonthTotal').textContent = label + '還沒有營業額資料'; return; }
+    var total = has.reduce(function (a, d) { return a + d.sales.gross_sales; }, 0);
+    var last = has[has.length - 1].date;
+    $('acMonthTotal').textContent = label + '累積營業額 ' + money(total) + ' 元（含稅），算到 ' + Number(last.slice(5, 7)) + '/' + Number(last.slice(8));
   }
 
   function pct(v) { return v === null || v === undefined ? '—' : (v * 100).toFixed(1) + '%'; }
@@ -2487,7 +2507,7 @@
     var d = r.days || {};
     var p2 = document.createElement('p');
     p2.className = 'muted';
-    p2.textContent = '有營業額 ' + d.with_sales + ' 天、公休 ' + d.closed + ' 天、需要注意 ' + d.attention + ' 天。' + (d.rent_rule ? '店租估算依：' + d.rent_rule + '。' : '') +
+    p2.textContent = '有營業額 ' + d.with_sales + ' 天' + (r.cur.month === currentMonth() ? '。' : '、公休 ' + d.closed + ' 天、需要注意 ' + d.attention + ' 天。') + (d.rent_rule ? '店租估算依：' + d.rent_rule + '。' : '') +
       '生豆以近 12 個月生豆進貨 ÷ 未稅營收的比率計算，本月實際生豆進貨 ' + money(c.bean_actual) + '。';
     box.appendChild(p2);
 
@@ -2632,7 +2652,10 @@
   function renderDays(days) {
     var tb = $('acDays');
     tb.innerHTML = '';
-    days.forEach(function (d) {
+    // 還沒到的日子、今天還沒關帳，不列出（否則本月會被標成「有排班但沒有營業額」）
+    var now = new Date();
+    var today = currentMonth() + '-' + String(now.getDate()).padStart(2, '0');
+    days.filter(function (d) { return d.date < today || d.closings_total !== null || (d.sales && d.sales.gross_sales !== null); }).forEach(function (d) {
       var tr = document.createElement('tr');
       if (['note', 'diff', 'missing'].indexOf(d.status) >= 0) tr.className = 'warn';
       addCell(tr, d.date.slice(5));
@@ -3079,6 +3102,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-26-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-26-02</div>
 </body>
 </html>
