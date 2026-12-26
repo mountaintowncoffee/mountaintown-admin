@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-27-01  03:10  員工基本資料：負責人指定不用填的人顯示「不用填」
  2026-12-26-02  18:00  帳務打開時預設本月（原本是上個月；月報、明細、對帳上傳、固定支出共用同一個月份）；月報最上面加一行
                        「本月累積營業額，算到幾號」，選別的月份就顯示那個月的累積（用既有的逐日比對資料加總，後端沒改）；
                        本月的逐日比對不列還沒到的日子，月報下方本月只顯示有營業額天數
@@ -1099,7 +1100,7 @@
       tbody.innerHTML = '';
       (res.list || []).forEach(function (p) {
         var tr = document.createElement('tr');
-        [p.name, p.type || '', p.completed ? '已填' : '還沒填', p.birthday || ''].forEach(function (t) {
+        [p.name, p.type || '', p.completed ? '已填' : p.exempt ? '不用填' : '還沒填', p.birthday || ''].forEach(function (t) {
           var td = document.createElement('td'); td.textContent = t; tr.appendChild(td);
         });
         var td = document.createElement('td');
@@ -3102,6 +3103,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-26-02</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-27-01</div>
 </body>
 </html>
