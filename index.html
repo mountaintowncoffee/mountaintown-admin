@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-26-01  18:10  人事新增「勞健保支出」：選月份看每個人（含負責人）公司負擔、個人負擔、四種級距，並和薪資單扣款核對；
+                       「員工薪資設定」加職災、勞退級距欄位，改勞保金額時自動帶入（後端 admin 2026-12-26-01）
  2026-12-22-01  14:40  門市加「櫃檯核可碼」：按鈕產生 6 位數碼（10 分鐘有效、用一次就作廢），給 Star webPRNT Browser 裡的櫃檯 iPad 核可用（後端 admin 2026-12-22-01）。
  2026-12-21-02  18:50  月營業額獎金卡片拿掉手動輸入（市集活動營收改讀記帳「市集活動」收入，未稅）；人事新增「員工基本資料」（誰填了、點開看完整資料含身分證字號，查看會留紀錄）
  2026-12-21-01  18:20  薪資草稿加「月營業額獎金」卡片（看整月店內營業額、輸入市集活動營收、級距與金額）；出勤休假統計加「排班工時（含工作室）」欄與全店總人力（雲端小程式 admin 2026-12-21-02）
@@ -332,6 +334,14 @@
           <input type="text" inputmode="numeric" id="fDeps" value="0">
         </div>
         <div>
+          <label for="fAcc">職災投保金額（公司負擔）</label>
+          <input type="text" inputmode="numeric" id="fAcc" placeholder="改勞保金額會自動帶入">
+        </div>
+        <div>
+          <label for="fPen">勞退提繳工資（公司提 6%）</label>
+          <input type="text" inputmode="numeric" id="fPen" placeholder="改勞保金額會自動帶入">
+        </div>
+        <div>
           <label for="fNote">備註（選填）</label>
           <input type="text" id="fNote" maxlength="200" placeholder="例：調薪、轉正職">
         </div>
@@ -349,7 +359,7 @@
           <thead>
             <tr>
               <th>生效日</th><th>身分</th><th class="num">底薪／時薪</th><th class="num">勞保投保</th>
-              <th class="num">健保投保</th><th class="num">眷屬</th><th>備註</th><th>建立時間</th>
+              <th class="num">健保投保</th><th class="num">眷屬</th><th class="num">職災</th><th class="num">勞退</th><th>備註</th><th>建立時間</th>
             </tr>
           </thead>
           <tbody id="historyBody"></tbody>
@@ -429,6 +439,44 @@
       </div>
     </div>
   </section>
+  <!-- 勞健保支出 -->
+  <section id="insuranceView" class="hidden">
+    <div class="card">
+      <div class="toolbar">
+        <h3 style="margin:0">勞健保支出</h3>
+        <span id="inMonth" class="toolbar"></span>
+        <button class="secondary small" id="inReload">重新載入</button>
+      </div>
+      <p class="muted">依每個人當月生效的級距計算。勞退 6% 和職災由公司負擔，不從薪水扣；負責人的健保由本人全額負擔。實際繳款金額以勞保局、健保署繳款單為準。</p>
+      <div id="inError" class="error hidden"></div>
+      <div class="totals" id="inTotals"></div>
+    </div>
+    <div class="card">
+      <h3>每人負擔金額</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th rowspan="2">員工</th><th colspan="5" class="center">公司負擔</th><th colspan="3" class="center">個人負擔</th><th rowspan="2">薪資單扣款</th></tr>
+            <tr><th class="num">勞保（含就保）</th><th class="num">職災</th><th class="num">健保</th><th class="num">勞退 6%</th><th class="num">合計</th>
+              <th class="num">勞保（含就保）</th><th class="num">健保</th><th class="num">合計</th></tr>
+          </thead>
+          <tbody id="inBody"></tbody>
+          <tfoot id="inFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h3>每人級距</h3>
+      <p class="muted">員工的級距在「員工薪資設定」調整。</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>員工</th><th class="num">勞保</th><th class="num">健保</th><th class="num">健保眷屬</th><th class="num">職災</th><th class="num">勞退</th></tr></thead>
+          <tbody id="inGrade"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <!-- 加班審核 -->
   <section id="overtimeView" class="hidden">
     <div class="card">
@@ -761,7 +809,7 @@
   // 2026-12-17 起這些動作改走 Supabase 雲端小程式 admin（adminFn）；其他的（2026 年加班與薪資計算）仍是 Apps Script，1/6 停用
   var HR_FN = { audit_recent: 'auditRecent', salary_list: 'salaryList', salary_save: 'salarySave', employee_sync_type: 'employeeSyncType',
     employee_set_termination: 'employeeSetTermination', employee_set_status: 'employeeSetStatus', break_add: 'breakAdd', break_delete: 'breakDelete',
-    allowance_add: 'allowanceAdd', allowance_end: 'allowanceEnd', allowance_delete: 'allowanceDelete', attendance_stats: 'attendanceStats' };
+    allowance_add: 'allowanceAdd', allowance_end: 'allowanceEnd', allowance_delete: 'allowanceDelete', attendance_stats: 'attendanceStats', insurance_cost: 'insuranceCost' };
   function authed(action, data) {
     if (HR_FN[action]) {
       return adminFn(HR_FN[action], data)
@@ -799,7 +847,7 @@
   function hide(el) { el.classList.add('hidden'); }
 
   function showLogin(msg) {
-    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'acctView', 'storeView', 'topRight', 'nav'].forEach(function (id) { hide($(id)); });
+    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'acctView', 'storeView', 'topRight', 'nav'].forEach(function (id) { hide($(id)); });
     show($('loginView'));
     var err = $('loginError');
     if (msg) { err.textContent = msg; show(err); } else { hide(err); }
@@ -818,14 +866,14 @@
   }
 
   // 分頁：選單由 admin-nav.js 畫；帳務的小分頁是 acctView 裡的 data-pane
-  var VIEWS = { home: 'homeView', salary: 'salaryView', overtime: 'overtimeView', payroll: 'payrollView', stats: 'statsView', store: 'storeView' };
+  var VIEWS = { home: 'homeView', salary: 'salaryView', overtime: 'overtimeView', payroll: 'payrollView', stats: 'statsView', insurance: 'insuranceView', store: 'storeView' };
   var acctMonthLoaded = null;
   function switchTab(tab) {
     var hasAcct = !!loadAcctSession();
     if (/^ac/.test(tab) && !hasAcct) tab = 'home';
     if (window.AdminNav) AdminNav.render($('nav'), { current: tab, onTab: switchTab, hide: hasAcct ? [] : ['acct'] });
     try { history.replaceState(null, '', tab === 'home' ? location.pathname : '#' + tab); } catch (e) {}
-    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'acctView', 'storeView'].forEach(function (id) { hide($(id)); });
+    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'acctView', 'storeView'].forEach(function (id) { hide($(id)); });
     if (/^ac/.test(tab)) { show($('acctView')); showAcctPane(tab); return; }
     show($(VIEWS[tab] || 'homeView'));
     if (tab === 'home') loadHome();
@@ -833,6 +881,7 @@
     if (tab === 'overtime') loadOvertime();
     if (tab === 'payroll') loadPayroll();
     if (tab === 'stats') loadStats();
+    if (tab === 'insurance') loadInsurance();
   }
   window.addEventListener('hashchange', function () {
     var want = (location.hash || '').slice(1);
@@ -1189,6 +1238,8 @@
     $('fLabor').value = latest ? rawNum(latest.labor_insured_amount) : '';
     $('fHealth').value = latest ? rawNum(latest.health_insured_amount) : '';
     $('fDeps').value = latest && latest.health_dependents !== null ? latest.health_dependents : 0;
+    $('fAcc').value = latest ? rawNum(latest.accident_insured_amount) : '';
+    $('fPen').value = latest ? rawNum(latest.pension_wage_amount) : '';
     $('fNote').value = '';
     $('editHint').textContent = (emp.hire_date ? '到職日：' + emp.hire_date + '　' : '') + '目前身分：' + emp.employment_type;
     hide($('editMsg'));
@@ -1198,7 +1249,7 @@
     var hb = $('historyBody');
     hb.innerHTML = '';
     if (!list.length) {
-      hb.innerHTML = '<tr><td colspan="8" class="muted">還沒有任何紀錄</td></tr>';
+      hb.innerHTML = '<tr><td colspan="10" class="muted">還沒有任何紀錄</td></tr>';
     } else {
       list.forEach(function (r) {
         var tr = document.createElement('tr');
@@ -1208,6 +1259,8 @@
         addCell(tr, money(r.labor_insured_amount), 'num');
         addCell(tr, money(r.health_insured_amount), 'num');
         addCell(tr, r.health_dependents === null ? '—' : String(r.health_dependents), 'num');
+        addCell(tr, money(r.accident_insured_amount), 'num');
+        addCell(tr, money(r.pension_wage_amount), 'num');
         addCell(tr, r.note || '', 'detail');
         addCell(tr, formatTime(r.created_at));
         hb.appendChild(tr);
@@ -1355,6 +1408,8 @@
       labor_insured_amount: $('fLabor').value.trim(),
       health_insured_amount: $('fHealth').value.trim(),
       health_dependents: $('fDeps').value.trim(),
+      accident_insured_amount: $('fAcc').value.trim(),
+      pension_wage_amount: $('fPen').value.trim(),
       note: $('fNote').value.trim()
     };
     if (isFull) data.base_salary = $('fPay').value.trim(); else data.hourly_rate = $('fPay').value.trim();
@@ -1363,7 +1418,8 @@
       (data.employment_type !== editing.employment_type ? '（身分轉換）' : '') +
       '\n' + (isFull ? '底薪：' : '時薪：') + (isFull ? data.base_salary : data.hourly_rate) +
       '\n勞保投保：' + data.labor_insured_amount + '\n健保投保：' + data.health_insured_amount +
-      '\n眷屬人數：' + data.health_dependents;
+      '\n眷屬人數：' + data.health_dependents +
+      '\n職災投保：' + (data.accident_insured_amount || '依勞保自動帶入') + '\n勞退提繳工資：' + (data.pension_wage_amount || '依勞保自動帶入');
 
     var msg = $('editMsg');
     msg.className = 'muted';
@@ -1406,8 +1462,16 @@
       });
   });
 
+  // 改勞保金額時，職災（最低 30,900）和勞退跟著帶入，之後仍可單獨修改
+  $('fLabor').addEventListener('input', function () {
+    var v = $('fLabor').value.trim().replace(/,/g, '');
+    if (!/^\d+$/.test(v)) { $('fAcc').value = ''; $('fPen').value = ''; return; }
+    $('fPen').value = v;
+    $('fAcc').value = Number(v) > 0 ? String(Math.max(Number(v), 30900)) : '0';
+  });
+
   // 只要改了任何欄位，就要重新確認
-  ['fDate', 'fPay', 'fLabor', 'fHealth', 'fDeps', 'fNote'].forEach(function (id) {
+  ['fDate', 'fPay', 'fLabor', 'fHealth', 'fDeps', 'fAcc', 'fPen', 'fNote'].forEach(function (id) {
     $(id).addEventListener('input', function () { resetSaveBtn(); hide($('editMsg')); });
   });
 
@@ -1475,6 +1539,62 @@
   }
   function fmtH(m) { return (Math.round((Number(m) || 0) / 6) / 10) + ' 小時'; }
   var stRows = [];
+  // ---------- 勞健保支出（2027-01 起，admin insuranceCost） ----------
+  makeMonthPicker('inMonth', function () { loadInsurance(); }, 2027);
+  $('inMonth').value = defaultMonth() < '2027-01' ? '2027-01' : defaultMonth();
+  $('inReload').addEventListener('click', function () { loadInsurance(); });
+  var inSeq = 0;
+  function loadInsurance() {
+    var seq = ++inSeq, body = $('inBody'), grade = $('inGrade');
+    hide($('inError'));
+    $('inTotals').innerHTML = ''; $('inFoot').innerHTML = ''; grade.innerHTML = '';
+    body.innerHTML = '<tr><td colspan="10" class="muted">載入中…</td></tr>';
+    authed('insurance_cost', { month: $('inMonth').value }).then(function (res) {
+      if (seq !== inSeq) return;
+      if (!res.ok) throw new Error(res.error);
+      body.innerHTML = '';
+      if (!res.rows.length) { body.innerHTML = '<tr><td colspan="10" class="muted">這個月沒有資料</td></tr>'; return; }
+      var t = res.totals;
+      [['公司負擔', t.company_total], ['個人負擔', t.employee_total], ['合計', Number(t.company_total) + Number(t.employee_total)]].forEach(function (x) {
+        var d = document.createElement('div'), b = document.createElement('b');
+        d.textContent = x[0] + ' '; b.textContent = money(x[1]) + ' 元'; d.appendChild(b); $('inTotals').appendChild(d);
+      });
+      var COLS = ['labor_company', 'accident_company', 'health_company', 'pension_company', 'company_total', 'labor_employee', 'health_employee', 'employee_total'];
+      function amounts(tr, r) {
+        COLS.forEach(function (k) { var td = addCell(tr, money(r[k]), 'num'); if (/_total$/.test(k)) td.style.fontWeight = '600'; });
+      }
+      res.rows.forEach(function (r) {
+        var who = r.name + '（' + r.type + '）';
+        var tr = document.createElement('tr');
+        addCell(tr, who + (r.days < 30 ? ' ' + r.days + ' 天' : ''));
+        amounts(tr, r);
+        var has = r.payslip_deduction !== null && r.payslip_deduction !== undefined;
+        if (r.type === '負責人') addCell(tr, '沒有薪資單', 'muted');
+        else if (!has) addCell(tr, '還沒產生', 'muted');
+        else if (Number(r.payslip_deduction) === Number(r.employee_total)) addCell(tr, '✓ 相符');
+        else addCell(tr, '不同：' + money(r.payslip_deduction), 'minus');
+        body.appendChild(tr);
+
+        var g = document.createElement('tr'), owner = r.type === '負責人';
+        addCell(g, who);
+        addCell(g, money(r.labor_insured), 'num');
+        addCell(g, money(r.health_insured), 'num');
+        addCell(g, String(r.health_dependents), 'num');
+        addCell(g, money(r.accident_insured), 'num');
+        addCell(g, owner ? '—' : money(r.pension_wage), 'num');
+        grade.appendChild(g);
+      });
+      var f = document.createElement('tr');
+      addCell(f, '合計'); amounts(f, t); addCell(f, '');
+      f.style.fontWeight = '600';
+      $('inFoot').appendChild(f);
+    }).catch(function (e) {
+      if (seq !== inSeq) return;
+      body.innerHTML = '';
+      $('inError').textContent = '讀取失敗：' + e.message; show($('inError'));
+    });
+  }
+
   function loadStats() {
     var tbody = $('stBody');
     hide($('stError'));
@@ -2959,6 +3079,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-22-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-26-01</div>
 </body>
 </html>
