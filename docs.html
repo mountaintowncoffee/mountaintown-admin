@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：docs.html（文件簽署）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-27-02  04:43  看甲方待簽的文件時，內容沒問題旁邊加「關閉，先不簽」（負責人反映看到問題卻關不掉）
  2026-12-27-01  05:40  新建（負責人 12/27「可以寫」，只有負責人）：上傳 PDF 並標簽名位置、匯入整批、逐份看過後甲方一次簽名、發給員工（一人一則 LINE）、
                        看誰簽了、簽署紀錄、作廢、上傳紙本掃描檔。PDF 顯示用 lib/pdf.min.js、加簽署紀錄頁用 lib/pdf-lib.min.js（都放在同一個 repo）。
  時間為 Claude 交付檔案的台灣時間。
@@ -216,14 +217,14 @@ async function showPdf(src, box) {
 var viewNow = {};
 async function view(id) {
   var d = find(id);
-  openM('<h2>' + esc(d.name) + '｜' + esc(d.title) + '</h2><div class="pgs" id="pgs">讀取中…</div><div id="sigs" style="margin-top:10px"></div><div class="acts"><button class="btn" id="bDl">下載</button><button class="btn p" id="bOk" onclick="closeM();draw()">關閉</button></div>', true);
+  openM('<h2>' + esc(d.name) + '｜' + esc(d.title) + '</h2><div class="pgs" id="pgs">讀取中…</div><div id="sigs" style="margin-top:10px"></div><div class="acts"><button class="btn" id="bDl">下載</button><button class="btn hide" id="bNo" onclick="closeM()">關閉，先不簽</button><button class="btn p" id="bOk" onclick="closeM();draw()">關閉</button></div>', true);
   try {
     var r = await api('docView', { doc_id: id });
     viewNow[id] = r.sha;
     $('bDl').onclick = async function () { var w = window.open('', '_blank'); try { var x = await api('docView', { doc_id: id }); w.location.href = x.download; } catch (e) { w.close(); toast(e.message); } };
     $('sigs').innerHTML = r.signatures.map(function (s) { return '<div class="muted">' + esc(s.party) + '：' + esc(s.name) + '，' + dt(s.signed_at) + '，' + esc(s.method) + (s.ip ? '，IP ' + esc(s.ip) : '') + '</div>'; }).join('') + '<div class="muted sha">文件指紋 ' + esc(r.sha) + '</div>';
     await showPdf({ url: r.url }, $('pgs'));
-    if (d.status === 'draft' && $('bOk')) { $('bOk').textContent = '內容沒問題'; $('bOk').onclick = function () { seen[id] = r.sha; pick[id] = true; closeM(); draw(); }; }
+    if (d.status === 'draft' && $('bOk')) { $('bNo').classList.remove('hide'); $('bNo').onclick = function () { delete pick[id]; delete seen[id]; closeM(); draw(); }; $('bOk').textContent = '內容沒問題'; $('bOk').onclick = function () { seen[id] = r.sha; pick[id] = true; closeM(); draw(); }; }
   } catch (e) { if ($('pgs')) $('pgs').textContent = '讀取失敗：' + e.message; }
 }
 
