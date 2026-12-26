@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-27-05  05:10  補助審核（負責人 12/27「可以寫」）：人事加「補助審核」分頁（待審核、長期會費、最近審核；看照片、核准、退回、撤銷、會費提前結束），首頁加補助待審核件數。後端 admin 2026-12-27-03
  2026-12-27-04  03:55  人事「員工端 LINE 綁定」上方加「新增員工」（姓名、身分、到職日；後端 admin 2026-12-27-02）。
  2026-12-27-03  03:40  「員工端 Google 登入」名單顯示員工姓名（負責人原本顯示「已不在名單」）。
  2026-12-27-02  03:40  人事新增「員工端 LINE 綁定」：產生 6 位數邀請碼、解除綁定（後端 admin 2026-12-27-01）。
@@ -466,6 +467,29 @@
     </div>
   </section>
   <!-- 勞健保支出 -->
+  <section id="subsidyView" class="hidden">
+    <div class="card">
+      <div class="toolbar"><h3 style="margin:0">待審核</h3><button class="secondary small" id="sbReload">重新載入</button></div>
+      <p class="muted">運動補助每人每月合計最多 1,000 元，系統會自動算；長期會費每月要有核准的現場照片才發。休假活動補助每累計 8 小時特休發 1,000 元。</p>
+      <div id="sbError" class="error hidden"></div>
+      <div id="sbPending"></div>
+    </div>
+    <div class="card">
+      <h3>長期會費</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>員工</th><th>名稱</th><th>期間</th><th class="num">已核准／最多可領</th><th></th></tr></thead>
+        <tbody id="sbCourses"></tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <h3>最近審核過的</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>員工</th><th>項目</th><th>內容</th><th>結果</th><th></th></tr></thead>
+        <tbody id="sbDone"></tbody>
+      </table></div>
+    </div>
+  </section>
+
   <section id="insuranceView" class="hidden">
     <div class="card">
       <div class="toolbar">
@@ -874,7 +898,7 @@
   function hide(el) { el.classList.add('hidden'); }
 
   function showLogin(msg) {
-    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'acctView', 'storeView', 'topRight', 'nav'].forEach(function (id) { hide($(id)); });
+    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'subsidyView', 'acctView', 'storeView', 'topRight', 'nav'].forEach(function (id) { hide($(id)); });
     show($('loginView'));
     var err = $('loginError');
     if (msg) { err.textContent = msg; show(err); } else { hide(err); }
@@ -893,14 +917,14 @@
   }
 
   // 分頁：選單由 admin-nav.js 畫；帳務的小分頁是 acctView 裡的 data-pane
-  var VIEWS = { home: 'homeView', salary: 'salaryView', overtime: 'overtimeView', payroll: 'payrollView', stats: 'statsView', insurance: 'insuranceView', store: 'storeView' };
+  var VIEWS = { home: 'homeView', salary: 'salaryView', overtime: 'overtimeView', payroll: 'payrollView', stats: 'statsView', insurance: 'insuranceView', subsidy: 'subsidyView', store: 'storeView' };
   var acctMonthLoaded = null;
   function switchTab(tab) {
     var hasAcct = !!loadAcctSession();
     if (/^ac/.test(tab) && !hasAcct) tab = 'home';
     if (window.AdminNav) AdminNav.render($('nav'), { current: tab, onTab: switchTab, hide: hasAcct ? [] : ['acct'] });
     try { history.replaceState(null, '', tab === 'home' ? location.pathname : '#' + tab); } catch (e) {}
-    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'acctView', 'storeView'].forEach(function (id) { hide($(id)); });
+    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'subsidyView', 'acctView', 'storeView'].forEach(function (id) { hide($(id)); });
     if (/^ac/.test(tab)) { show($('acctView')); showAcctPane(tab); return; }
     show($(VIEWS[tab] || 'homeView'));
     if (tab === 'home') loadHome();
@@ -909,6 +933,7 @@
     if (tab === 'payroll') loadPayroll();
     if (tab === 'stats') loadStats();
     if (tab === 'insurance') loadInsurance();
+    if (tab === 'subsidy') loadSubsidy();
   }
   window.addEventListener('hashchange', function () {
     var want = (location.hash || '').slice(1);
@@ -1036,6 +1061,7 @@
     var v = r.review, any = false;
     [['leave', '請假待審核', openUrl(LIFF_URL, true)], ['makeup', '補卡待審核', openUrl(LIFF_URL, true)],
      ['exchange', '換班待審核', openUrl(LIFF_URL, true)], ['holiday_swap', '國定假日調移待審核', openUrl('schedule.html')],
+     ['subsidy', '補助申請待審核', function () { switchTab('subsidy'); }],
      ['overtime', '加班待審核', function () { if (v.overtime_month) $('otMonth').value = v.overtime_month; switchTab('overtime'); }],
      ['dispute', '員工對薪資有異議', function () { switchTab('payroll'); }]].forEach(function (x) {
       if (v[x[0]]) { any = true; todoRow(box, v[x[0]], x[1], '', x[2]); }
@@ -1601,6 +1627,94 @@
   function fmtH(m) { return (Math.round((Number(m) || 0) / 6) / 10) + ' 小時'; }
   var stRows = [];
   // ---------- 勞健保支出（2027-01 起，admin insuranceCost） ----------
+  // ---------- 補助審核 ----------
+  var SB_KIND = { '單次': '運動補助', '長期': '運動補助（長期會費）', '長期月份': '運動補助（每月照片）', '休假活動': '休假活動補助' };
+  function sbDate(d) { return d ? d.replace(/-/g, '/') : ''; }
+  function sbText(x) {
+    if (x.kind === '單次') return sbDate(x.doc_date) + '　' + money(x.amount) + ' 元' + (x.approved_amount !== null && x.approved_amount !== x.amount ? '（核准 ' + money(x.approved_amount) + ' 元）' : '');
+    if (x.kind === '長期') return '單據 ' + sbDate(x.doc_date) + '，' + money(x.amount) + ' 元／' + x.course_months + ' 個月，' + sbDate(x.course_start) + ' 起，最多可領 ' + money(x.cap) + ' 元';
+    if (x.kind === '長期月份') return Number(x.month.slice(5)) + ' 月現場照片（' + (x.taken_on ? '拍攝日 ' + sbDate(x.taken_on) : '讀不到拍攝日期') + '）';
+    return '特休 ' + x.leave_text + '（' + x.leave_hours + ' 小時）';
+  }
+  function sbEl(tag, text, cls) { var e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
+  function sbBtn(text, cls, fn) { var b = sbEl('button', text, cls); b.style.marginRight = '6px'; b.addEventListener('click', function () { fn(b); }); return b; }
+  function sbShowPhotos(x, box, b) {
+    b.disabled = true;
+    adminFn('subsidyPhotos', { id: x.id }).then(function (r) {
+      var d = sbEl('div'); d.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin:8px 0';
+      r.urls.forEach(function (u) {
+        var a = sbEl('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener';
+        var i = sbEl('img'); i.src = u; i.alt = '補助照片'; i.style.cssText = 'height:220px;max-width:100%;border-radius:6px;display:block'; a.appendChild(i); d.appendChild(a);
+      });
+      b.remove(); box.appendChild(d);
+    }).catch(function (e) { b.disabled = false; showErr('sbError', e.message); });
+  }
+  function sbSend(action, data, b) {
+    b.disabled = true; hide($('sbError'));
+    adminFn(action, data).then(function (r) {
+      if (r.over) alert('已領的比員工實際負擔多 ' + money(r.over) + ' 元，系統不會自動扣，請和員工談。');
+      loadSubsidy();
+    }).catch(function (e) { b.disabled = false; showErr('sbError', e.message); });
+  }
+  $('sbReload').addEventListener('click', loadSubsidy);
+  function loadSubsidy() {
+    hide($('sbError'));
+    var box = $('sbPending'); box.innerHTML = '<p class="muted">載入中…</p>'; $('sbCourses').innerHTML = ''; $('sbDone').innerHTML = '';
+    adminFn('subsidyList').then(function (r) {
+      box.innerHTML = '';
+      if (!r.pending.length) box.appendChild(sbEl('p', '目前沒有待審核的補助申請。', 'muted'));
+      r.pending.forEach(function (x) {
+        var d = sbEl('div'); d.style.cssText = 'border-top:1px solid #eee;padding:12px 0';
+        var h = sbEl('div', x.name + '　' + SB_KIND[x.kind] + '　' + x.title); h.style.fontWeight = '600'; d.appendChild(h);
+        d.appendChild(sbEl('div', sbText(x)));
+        var warn = x.old_course ? '2027 年以前購買，只算 2027 年的部分' : x.kind === '長期月份' && x.taken_on && x.taken_on.slice(0, 7) !== x.month ? '照片拍攝日和申請月份不同' : '';
+        if (warn) d.appendChild(sbEl('div', '⚠ ' + warn, 'error'));
+        if (x.month_used) d.appendChild(sbEl('div', '他那個月已核准 ' + money(x.month_used) + ' 元', 'muted'));
+        if (x.note) d.appendChild(sbEl('div', '備註：' + x.note, 'muted'));
+        var ph = sbEl('div'); ph.appendChild(sbBtn('看照片（' + x.photos + '）', 'secondary small', function (b) { sbShowPhotos(x, ph, b); })); ph.style.margin = '8px 0'; d.appendChild(ph);
+        var act = sbEl('div'), inp = null, max = x.kind === '長期' ? x.cap : x.kind === '單次' ? x.amount : null;
+        if (max) {
+          var lb = sbEl('label', '核准金額 '); inp = sbEl('input'); inp.type = 'number'; inp.min = 1; inp.max = max; inp.value = max; inp.style.width = '110px';
+          lb.appendChild(inp); lb.style.marginRight = '10px'; act.appendChild(lb);
+        }
+        act.appendChild(sbBtn('核准', 'small', function (b) {
+          if (confirm('確定核准這筆補助？')) sbSend('subsidyReview', { id: x.id, decision: 'approve', amount: inp ? Number(inp.value) : null }, b);
+        }));
+        act.appendChild(sbBtn('退回', 'secondary small', function (b) {
+          var n = prompt('退回原因（員工會收到）'); if (n && n.trim()) sbSend('subsidyReview', { id: x.id, decision: 'reject', note: n }, b);
+        }));
+        d.appendChild(act); box.appendChild(d);
+      });
+      if (!r.courses.length) $('sbCourses').innerHTML = '<tr><td colspan="5" class="muted">還沒有核准的長期會費</td></tr>';
+      function revoke(x) {
+        return sbBtn('撤銷核准', 'secondary small', function (b) {
+          var n = prompt('撤銷原因（員工會收到；已經發的錢不會自動扣）'); if (n && n.trim()) sbSend('subsidyReview', { id: x.id, decision: 'revoke', note: n }, b);
+        });
+      }
+      r.courses.forEach(function (x) {
+        var tr = sbEl('tr'); addCell(tr, x.name); addCell(tr, x.title); addCell(tr, sbDate(x.course_start) + '–' + sbDate(x.course_end)); addCell(tr, money(x.paid) + '／' + money(x.approved_amount), 'num');
+        var td = addCell(tr, '');
+        if (x.photos) td.appendChild(sbBtn('看收據', 'secondary small', function (b) { sbShowPhotos(x, td, b); }));
+        td.appendChild(sbBtn('提前結束', 'secondary small', function (b) {
+          var e = prompt('補助到哪一天為止？（例如 2027-06-30）'); if (!e) return;
+          var c = prompt('有退費的話，填員工實際負擔的總金額；沒有退費就留空'); if (c === null) return;
+          sbSend('subsidyCourseStop', { id: x.id, end: e.trim().replace(/\//g, '-'), cap: c.trim() === '' ? null : Number(c) }, b);
+        }));
+        if (!x.paid) td.appendChild(revoke(x));
+        $('sbCourses').appendChild(tr);
+      });
+      if (!r.done.length) $('sbDone').innerHTML = '<tr><td colspan="5" class="muted">還沒有紀錄</td></tr>';
+      r.done.forEach(function (x) {
+        var tr = sbEl('tr'); addCell(tr, x.name); addCell(tr, SB_KIND[x.kind] + '　' + x.title); addCell(tr, sbText(x));
+        addCell(tr, (x.status === 'approved' ? '已核准' : '已退回') + (x.review_note ? '：' + x.review_note : ''));
+        var td = addCell(tr, '');
+        if (x.photos) td.appendChild(sbBtn('看照片', 'secondary small', function (b) { sbShowPhotos(x, td, b); }));
+        if (x.status === 'approved') td.appendChild(revoke(x));
+        $('sbDone').appendChild(tr);
+      });
+    }).catch(function (e) { box.innerHTML = ''; showErr('sbError', '讀取失敗：' + e.message); });
+  }
+
   makeMonthPicker('inMonth', function () { loadInsurance(); }, 2027);
   $('inMonth').value = defaultMonth() < '2027-01' ? '2027-01' : defaultMonth();
   $('inReload').addEventListener('click', function () { loadInsurance(); });
@@ -3159,6 +3273,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-27-04</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-27-05</div>
 </body>
 </html>

@@ -1,6 +1,7 @@
 /*
  * ===== 版本紀錄（最新在最上面）=====
  * 檔名：admin-nav.js（後台共用選單）｜放在 GitHub Pages：mountaintown-admin
+ * 2026-12-27-01  人事加「補助審核」（subsidy）
  * 2026-12-26-01  人事加「勞健保支出」（insurance）
  * 2026-12-19-01  帳務加「寶寶帳務」（acBaobao）
  * 2026-12-15-01  19:50  第一版：後台所有頁共用同一條選單。上排 4 組（首頁／人事／帳務／門市），下排是該組的小分頁；
@@ -23,6 +24,7 @@
       { id: 'overtime', label: '加班審核' },
       { id: 'salary', label: '員工薪資設定' },
       { id: 'insurance', label: '勞健保支出' },
+      { id: 'subsidy', label: '補助審核' },
       { id: 'schedule', label: '排班', href: 'schedule.html' }
     ] },
     { id: 'acct', label: '帳務', items: [
