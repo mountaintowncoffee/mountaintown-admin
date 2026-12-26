@@ -1,6 +1,7 @@
 /*
  * ===== 版本紀錄（最新在最上面）=====
  * 檔名：admin-nav.js（後台共用選單）｜放在 GitHub Pages：mountaintown-admin
+ * 2026-12-27-02  人事加「文件簽署」（docs.html）
  * 2026-12-27-01  人事加「補助審核」（subsidy）
  * 2026-12-26-01  人事加「勞健保支出」（insurance）
  * 2026-12-19-01  帳務加「寶寶帳務」（acBaobao）
@@ -25,7 +26,8 @@
       { id: 'salary', label: '員工薪資設定' },
       { id: 'insurance', label: '勞健保支出' },
       { id: 'subsidy', label: '補助審核' },
-      { id: 'schedule', label: '排班', href: 'schedule.html' }
+      { id: 'schedule', label: '排班', href: 'schedule.html' },
+      { id: 'docs', label: '文件簽署', href: 'docs.html' }
     ] },
     { id: 'acct', label: '帳務', items: [
       { id: 'acYears', label: '歷年收支' },

@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<!--
+ ===== 版本紀錄（最新在最上面）=====
+ 檔名：docs.html（文件簽署）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-27-01  05:40  新建（負責人 12/27「可以寫」，只有負責人）：上傳 PDF 並標簽名位置、匯入整批、逐份看過後甲方一次簽名、發給員工（一人一則 LINE）、
+                       看誰簽了、簽署紀錄、作廢、上傳紙本掃描檔。PDF 顯示用 lib/pdf.min.js、加簽署紀錄頁用 lib/pdf-lib.min.js（都放在同一個 repo）。
+ 時間為 Claude 交付檔案的台灣時間。
+ ====================================
+ 這個檔案是公開的：不放員工姓名、薪資等資料，所有資料登入後由後端提供。甲方簽名只留在這個分頁的記憶體，用完就清掉。
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>文件簽署｜貓燙後台</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  :root { --ink:#2B2926; --bg:#EFECE7; --card:#fff; --muted:#6B645B; --line:#D8D2C9; --soft:#F5F2EE; --ok:#2F6B4F; --out:#A8492A; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',sans-serif; font-size:15px; }
+  button { font:inherit; cursor:pointer; color:inherit; }
+  a { color:inherit; }
+  .hide { display:none !important; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 22px; background:var(--ink); color:var(--bg); flex-wrap:wrap; }
+  header h1 { margin:0; font-size:18px; }
+  header .r { display:flex; gap:12px; align-items:center; font-size:13px; flex-wrap:wrap; }
+  header a { color:var(--bg); }
+  header .btn { color:var(--ink); }
+  main { max-width:1000px; margin:0 auto; padding:18px 18px 60px; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
+  .tabs button { min-height:40px; padding:0 14px; border-radius:999px; border:1px solid var(--line); background:#fff; }
+  .tabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .card { background:var(--card); border-radius:12px; padding:16px 18px; margin-bottom:12px; }
+  .card h3 { margin:0 0 10px; font-size:16px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .btn { min-height:38px; padding:0 14px; border-radius:8px; border:1px solid #B9B1A6; background:#fff; }
+  .btn.p { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .btn.d { color:var(--out); border-color:#E1B7A7; }
+  .btn.s { min-height:32px; padding:0 10px; font-size:13px; }
+  table { width:100%; border-collapse:collapse; }
+  td, th { text-align:left; padding:9px 8px; border-top:1px solid var(--line); vertical-align:top; font-size:14px; }
+  th { font-weight:600; color:var(--muted); font-size:13px; border-top:0; }
+  tr.hid td { color:#A39A90; }
+  .hcell { width:34px; padding-left:2px; padding-right:0; }
+  .hdl { display:inline-flex; width:30px; height:34px; align-items:center; justify-content:center; font-size:20px; color:#A39A90; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
+  tr.dragging td { background:#FFF7EE; }
+  tr.dragging { outline:2px solid var(--ink); }
+  .btn.up { color:var(--ok); border-color:var(--ok); }
+  td.bkhead { background:var(--soft); color:var(--muted); font-size:13px; font-weight:600; padding:7px 8px; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--muted); margin-left:6px; }
+  .tag.out { background:#F6DDD3; color:var(--out); }
+  .tag.ok { background:#DCEBE2; color:var(--ok); }
+  label.f { display:flex; flex-direction:column; gap:5px; font-size:13px; color:var(--muted); margin-bottom:10px; }
+  input.i, textarea.i, select.i { font:inherit; font-size:15px; color:var(--ink); padding:9px 10px; border-radius:8px; border:1px solid var(--line); background:#fff; width:100%; }
+  textarea.i { min-height:120px; resize:vertical; line-height:1.6; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+  .vrow { display:grid; grid-template-columns:1fr 110px 80px 70px 36px; gap:6px; align-items:center; margin-bottom:6px; font-size:13px; }
+  .vrow input[type=checkbox] { width:18px; height:18px; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:flex-start; justify-content:center; z-index:20; padding:30px 14px; overflow:auto; }
+  .box { background:#fff; border-radius:14px; padding:20px 22px; width:640px; max-width:100%; }
+  .box h2 { margin:0 0 14px; font-size:18px; }
+  .acts { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
+  .e { color:var(--out); font-size:13px; min-height:18px; }
+  .ltabs { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 10px; }
+  .ltabs button { padding:6px 14px; border-radius:999px; border:1px solid var(--line, #ccc); background:#fff; font-size:14px; cursor:pointer; font-family:inherit; }
+  .ltabs button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .lp.hide { display:none; }
+  .trst { font-size:12px; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--muted); margin-left:6px; font-weight:400; }
+  .trst.stale, .trst.none { background:#FBE7CF; color:#5E3A0C; }
+  #login { max-width:420px; margin:80px auto; text-align:center; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 18px; border-radius:10px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:30; }
+  #toast.show { opacity:1; }
+  @media (max-width:640px) { .grid2 { grid-template-columns:1fr; } .vrow { grid-template-columns:1fr 80px 60px 50px 30px; } }
+  .pgs { background:#ddd; padding:10px; border-radius:8px; max-height:66vh; overflow:auto; }
+  .pg { position:relative; margin:0 auto 10px; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.2); width:100%; max-width:760px; }
+  .pg canvas { display:block; width:100%; }
+  .fd { position:absolute; border:2px solid var(--out); background:rgba(168,73,42,.12); font-size:11px; color:var(--out); cursor:move; touch-action:none; overflow:hidden; line-height:1.1; padding:1px 2px; user-select:none; -webkit-user-select:none; }
+  .fd.emp { border-color:var(--ok); background:rgba(47,107,79,.12); color:var(--ok); }
+  .fd b { position:absolute; right:0; top:0; padding:0 5px; background:#fff; cursor:pointer; font-size:13px; }
+  .fd i { position:absolute; right:0; bottom:0; width:12px; height:12px; background:currentColor; cursor:nwse-resize; touch-action:none; }
+  .pad { width:100%; height:200px; border:2px dashed #C9B5AA; border-radius:10px; background:#fff; touch-action:none; display:block; }
+  .box.wide { width:860px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .tag.warn { background:#FBE7CF; color:#5E3A0C; }
+  .sha { font-family:ui-monospace,Menlo,monospace; font-size:11px; word-break:break-all; }
+  input[type=checkbox] { width:18px; height:18px; }
+  @media (max-width:640px) { main { padding:12px 10px 60px; } .card { padding:12px; } td, th { padding:8px 4px; } }
+  .btn:disabled { opacity: .4; cursor: default; }
+</style>
+</head>
+<body>
+<header>
+  <h1>貓燙後台・文件簽署</h1>
+  <div class="r"><span id="who"></span><button id="btnOut" class="btn s hide" onclick="logout()">登出</button></div>
+</header>
+<div id="adminNav"></div>
+<script src="admin-nav.js?v=2026-12-27-02"></script>
+<div id="login" class="card">
+  <h3 style="justify-content:center">請用 Google 帳號登入</h3>
+  <p class="muted">文件簽署只有負責人可以使用。</p>
+  <div id="gbtn" style="display:flex;justify-content:center"></div>
+  <div id="loginErr" class="e" style="margin-top:10px"></div>
+</div>
+<main id="app" class="hide">
+  <div class="tabs" id="tabs"></div>
+  <div id="view"></div>
+</main>
+<div id="modal" class="modal hide"><div class="box" id="mbox"></div></div>
+<div id="toast"></div>
+<script src="lib/pdf.min.js"></script>
+<script src="lib/pdf-lib.min.js"></script>
+<script>
+var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
+var GOOGLE_CLIENT_ID = '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com';
+var SKEY = 'mt_sched_session';
+var sess = null, D = null, tab = 'list', seen = {}, pick = {}, busy = false, batch = null, nd = null;
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function toast(t, ms) { var e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(function () { e.classList.remove('show'); }, ms || 2800); }
+function dt(t) { return t ? new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '—'; }
+
+// ---------- 登入（和其他後台頁共用）----------
+async function api(action, data) {
+  var res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(Object.assign({ action: action, token: sess && sess.token }, data || {})) });
+  var r = await res.json();
+  if (r.code === 'AUTH') { logout(); throw new Error(r.error); }
+  if (r.error) throw new Error(r.error);
+  return r;
+}
+function onCred(resp) {
+  $('loginErr').textContent = '登入中…';
+  api('login', { idToken: resp.credential }).then(function (r) {
+    sess = { token: r.token, exp: r.expiresAt, role: r.role, name: r.name, email: r.email };
+    try { sessionStorage.setItem(SKEY, JSON.stringify(sess)); } catch (e) {}
+    start();
+  }).catch(function (e) { $('loginErr').textContent = e.message || '登入失敗'; });
+}
+function logout() {
+  sess = null; D = null; batch = null; nd = null; try { sessionStorage.removeItem(SKEY); } catch (e) {}
+  $('view').innerHTML = ''; $('app').classList.add('hide'); $('login').classList.remove('hide'); $('btnOut').classList.add('hide'); $('who').textContent = ''; closeM();
+}
+window.onload = function () {
+  try { var s = JSON.parse(sessionStorage.getItem(SKEY) || 'null'); if (s && s.exp > Date.now()) sess = s; } catch (e) {}
+  var t = setInterval(function () {
+    if (!window.google || !google.accounts) return;
+    clearInterval(t);
+    google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: onCred });
+    google.accounts.id.renderButton($('gbtn'), { theme: 'outline', size: 'large', text: 'signin_with' });
+  }, 200);
+  if (sess) start();
+};
+function start() {
+  if (sess.role !== '負責人') { $('loginErr').textContent = '文件簽署只有負責人可以使用'; return; }
+  $('login').classList.add('hide'); $('app').classList.remove('hide'); $('btnOut').classList.remove('hide');
+  $('who').textContent = (sess.name || sess.email) + '・' + sess.role;
+  if (window.AdminNav) AdminNav.render($('adminNav'), { current: 'docs' });
+  load();
+}
+async function load() { try { D = await api('docAdminList'); draw(); } catch (e) { toast(e.message, 4000); } }
+function openM(h, wide) { $('mbox').className = 'box' + (wide ? ' wide' : ''); $('mbox').innerHTML = h; $('modal').classList.remove('hide'); $('modal').scrollTop = 0; }
+function closeM() { $('modal').classList.add('hide'); $('mbox').innerHTML = ''; }
+
+// ---------- 清單 ----------
+var TABS = [['list', '簽署進度'], ['new', '新增文件'], ['batch', '匯入整批'], ['paper', '存紙本掃描']];
+function draw() {
+  $('tabs').innerHTML = TABS.map(function (t) { return '<button onclick="go(\'' + t[0] + '\')"' + (t[0] === tab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('');
+  ({ list: vList, new: vNew, batch: vBatch, paper: vPaper })[tab]();
+}
+function go(t) { tab = t; draw(); }
+function by(st) { return D.docs.filter(function (d) { return d.status === st; }); }
+function table(list, cols) {
+  return '<table>' + list.map(function (d) { return '<tr>' + cols(d) + '</tr>'; }).join('') + '</table>';
+}
+function nameCell(d) { return '<td><b>' + esc(d.name) + '</b><div>' + esc(d.title) + '</div><div class="muted">' + d.pages + ' 頁' + (d.batch ? '・' + esc(d.batch) : '') + '</div></td>'; }
+function btn(t, fn, id, c) { return '<button class="btn s ' + (c || '') + '" onclick="' + fn + '(\'' + id + '\')">' + t + '</button> '; }
+function vList() {
+  var dr = by('draft'), rd = by('ready'), st = by('sent'), pp = by('paper'), dn = D.docs.filter(function (d) { return d.status === 'signed' || d.status === 'paper_done'; }), vd = by('void');
+  var h = '';
+  if (!D.docs.length) h = '<div class="card">還沒有文件。到「新增文件」或「匯入整批」加入。</div>';
+  if (dr.length) h += '<div class="card"><h3>第 1 步：甲方簽名（' + dr.length + ' 份）</h3><p class="muted">每份先按「看內容」，看過才能勾選；勾好後簽一次名，會放進勾選的每一份。</p>' +
+    table(dr, function (d) { return '<td style="width:30px"><input type="checkbox" ' + (seen[d.doc_id] ? '' : 'disabled ') + (pick[d.doc_id] ? 'checked ' : '') + 'onchange="pick[\'' + d.doc_id + '\']=this.checked;cnt()"></td>' + nameCell(d) +
+      '<td style="text-align:right">' + btn('看內容', 'view', d.doc_id, seen[d.doc_id] ? '' : 'p') + btn('作廢', 'voidDoc', d.doc_id, 'd') + '</td>'; }) +
+    '<div class="acts"><button class="btn p" id="bSign" onclick="ownerSign()">簽名</button></div></div>';
+  if (rd.length) h += '<div class="card"><h3>第 2 步：發給員工（' + rd.length + ' 份）</h3><p class="muted">甲方已簽，員工還看不到。發出後每人收到一則 LINE。</p>' +
+    table(rd, function (d) { return nameCell(d) + '<td style="text-align:right">' + btn('看內容', 'view', d.doc_id) + btn('只發這份', 'sendOne', d.doc_id) + btn('作廢', 'voidDoc', d.doc_id, 'd') + '</td>'; }) +
+    '<div class="acts"><button class="btn p" onclick="sendDocs()">全部發給員工</button></div></div>';
+  if (st.length) h += '<div class="card"><h3>等員工簽（' + st.length + ' 份）</h3>' +
+    table(st, function (d) { return nameCell(d) + '<td class="muted">' + dt(d.sent_at) + ' 發出<br>' + (d.viewed_at ? dt(d.viewed_at) + ' 打開過' : '還沒打開') + '</td><td style="text-align:right">' + btn('看內容', 'view', d.doc_id) + btn('作廢', 'voidDoc', d.doc_id, 'd') + '</td>'; }) + '</div>';
+  if (pp.length) h += '<div class="card"><h3>員工要簽紙本（' + pp.length + ' 份）</h3><p class="muted">按「看內容」下載印出來簽，簽完上傳掃描檔或照片。</p>' +
+    table(pp, function (d) { return nameCell(d) + '<td class="muted">' + dt(d.paper_at) + (d.paper_note ? '<br>' + esc(d.paper_note) : '') + '</td><td style="text-align:right">' + btn('看內容', 'view', d.doc_id) + btn('上傳紙本', 'paperUp', d.doc_id, 'p') + btn('作廢', 'voidDoc', d.doc_id, 'd') + '</td>'; }) + '</div>';
+  if (dn.length) h += '<div class="card"><h3>完成（' + dn.length + ' 份）</h3>' +
+    table(dn, function (d) { return nameCell(d) + '<td class="muted">' + dt(d.signed_at) + (d.status === 'signed' ? ' 電子簽署' : ' 紙本') + '<br>' + (d.backed_up_at ? '已備份' : '還沒備份') + '</td><td style="text-align:right">' + btn('看內容', 'view', d.doc_id) + btn('作廢', 'voidDoc', d.doc_id, 'd') + '</td>'; }) + '</div>';
+  if (vd.length) h += '<details class="card"><summary>作廢（' + vd.length + ' 份）</summary>' +
+    table(vd, function (d) { return nameCell(d) + '<td class="muted">' + dt(d.voided_at) + '<br>' + esc(d.void_reason) + '</td><td style="text-align:right">' + btn('看內容', 'view', d.doc_id) + '</td>'; }) + '</details>';
+  $('view').innerHTML = h; cnt();
+}
+function chosen() { return by('draft').filter(function (d) { return seen[d.doc_id] && pick[d.doc_id]; }); }
+function cnt() { var b = $('bSign'); if (b) { var n = chosen().length; b.disabled = !n; b.textContent = n ? '簽名（' + n + ' 份）' : '簽名'; } }
+function find(id) { return D.docs.filter(function (d) { return d.doc_id === id; })[0]; }
+
+// ---------- 看內容 ----------
+async function showPdf(src, box) {
+  var pdf = await pdfjsLib.getDocument(Object.assign({ isEvalSupported: false }, src)).promise;
+  box.innerHTML = '';
+  for (var i = 1; i <= pdf.numPages; i++) {
+    var p = await pdf.getPage(i), v = p.getViewport({ scale: 1.6 }), w = document.createElement('div'), c = document.createElement('canvas');
+    if (!box.isConnected) return pdf;
+    w.className = 'pg'; w.setAttribute('data-p', i); c.width = v.width; c.height = v.height; w.appendChild(c); box.appendChild(w);
+    await p.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+  }
+  return pdf;
+}
+var viewNow = {};
+async function view(id) {
+  var d = find(id);
+  openM('<h2>' + esc(d.name) + '｜' + esc(d.title) + '</h2><div class="pgs" id="pgs">讀取中…</div><div id="sigs" style="margin-top:10px"></div><div class="acts"><button class="btn" id="bDl">下載</button><button class="btn p" id="bOk" onclick="closeM();draw()">關閉</button></div>', true);
+  try {
+    var r = await api('docView', { doc_id: id });
+    viewNow[id] = r.sha;
+    $('bDl').onclick = async function () { var w = window.open('', '_blank'); try { var x = await api('docView', { doc_id: id }); w.location.href = x.download; } catch (e) { w.close(); toast(e.message); } };
+    $('sigs').innerHTML = r.signatures.map(function (s) { return '<div class="muted">' + esc(s.party) + '：' + esc(s.name) + '，' + dt(s.signed_at) + '，' + esc(s.method) + (s.ip ? '，IP ' + esc(s.ip) : '') + '</div>'; }).join('') + '<div class="muted sha">文件指紋 ' + esc(r.sha) + '</div>';
+    await showPdf({ url: r.url }, $('pgs'));
+    if (d.status === 'draft' && $('bOk')) { $('bOk').textContent = '內容沒問題'; $('bOk').onclick = function () { seen[id] = r.sha; pick[id] = true; closeM(); draw(); }; }
+  } catch (e) { if ($('pgs')) $('pgs').textContent = '讀取失敗：' + e.message; }
+}
+
+// ---------- 甲方簽名 ----------
+function makePad(cv, onChange) {
+  var dpr = Math.max(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight, g = cv.getContext('2d');
+  cv.width = W * dpr; cv.height = H * dpr; g.scale(dpr, dpr); g.lineWidth = 2.8; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#111';
+  var last = null, len = 0, b = null;
+  function pt(e) { var r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  function grow(p) { b = b ? [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])] : [p[0], p[1], p[0], p[1]]; }
+  cv.onpointerdown = function (e) { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) {} last = pt(e); grow(last); };
+  cv.onpointermove = function (e) { if (!last) return; e.preventDefault(); var p = pt(e); g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(p[0], p[1]); g.stroke(); len += Math.hypot(p[0] - last[0], p[1] - last[1]); grow(p); last = p; };
+  cv.onpointerup = cv.onpointercancel = function () { last = null; onChange(); };
+  return {
+    ok: function () { return len > 60; },
+    clear: function () { g.clearRect(0, 0, W, H); len = 0; b = null; },
+    png: function () {
+      var m = 6, x = Math.max(0, b[0] - m), y = Math.max(0, b[1] - m), w = Math.min(W, b[2] + m) - x, h = Math.min(H, b[3] + m) - y, o = document.createElement('canvas');
+      o.width = w * dpr; o.height = h * dpr; o.getContext('2d').drawImage(cv, x * dpr, y * dpr, w * dpr, h * dpr, 0, 0, w * dpr, h * dpr);
+      return o.toDataURL('image/png').split(',')[1];
+    }
+  };
+}
+function ownerSign() {
+  var list = chosen(); if (!list.length) return;
+  openM('<h2>甲方簽名（' + list.length + ' 份）</h2><p class="muted">' + list.map(function (d) { return esc(d.name) + '｜' + esc(d.title); }).join('<br>') + '</p>' +
+    '<canvas class="pad" id="pad"></canvas><p class="muted">用滑鼠、觸控板或手指簽。這個簽名只放進上面這幾份，不會存起來；日期自動填今天。</p><div class="e" id="se"></div>' +
+    '<div class="acts"><button class="btn" onclick="closeM()">取消</button><button class="btn" id="pc">重簽</button><button class="btn p" id="ps" disabled>簽進這 ' + list.length + ' 份</button></div>');
+  var pad = makePad($('pad'), function () { $('ps').disabled = busy || !pad.ok(); });
+  $('pc').onclick = function () { pad.clear(); $('ps').disabled = true; };
+  $('ps').onclick = async function () {
+    if (busy) return; busy = true; $('ps').disabled = $('pc').disabled = true;
+    var png = pad.png(), ok = 0;
+    try {
+      for (var i = 0; i < list.length; i++) {
+        $('ps').textContent = '簽署中 ' + (i + 1) + ' / ' + list.length;
+        await api('docOwnerSign', { doc_id: list[i].doc_id, sha: seen[list[i].doc_id], signature: png }); ok++;
+      }
+      closeM(); toast('已簽 ' + ok + ' 份，接著按「全部發給員工」', 4000);
+    } catch (e) { closeM(); toast('簽了 ' + ok + ' 份後停住：' + e.message, 6000); }
+    png = null; busy = false; load();
+  };
+}
+
+// ---------- 發給員工、作廢、紙本 ----------
+function sendOne(id) { sendDocs([id]); }
+function sendDocs(ids) {
+  var list = by('ready').filter(function (d) { return !ids || ids.indexOf(d.doc_id) >= 0; }), emp = {};
+  list.forEach(function (d) { (emp[d.name] = emp[d.name] || []).push(d.title); });
+  openM('<h2>發給員工？</h2>' + Object.keys(emp).map(function (n) { return '<p><b>' + esc(n) + '</b><br>' + emp[n].map(esc).join('<br>') + '</p>'; }).join('') +
+    '<p class="muted">每人會收到一則 LINE，發出後就看得到內容。</p><div class="acts"><button class="btn" onclick="closeM()">取消</button><button class="btn p" id="go">發出</button></div>');
+  $('go').onclick = async function () {
+    this.disabled = true;
+    try { var r = await api('docSend', { doc_ids: list.map(function (d) { return d.doc_id; }) }); closeM(); toast('已發出 ' + r.sent + ' 份，LINE 通知 ' + r.notified + ' 人', 4000); } catch (e) { closeM(); toast(e.message, 5000); }
+    load();
+  };
+}
+function voidDoc(id) {
+  var d = find(id);
+  openM('<h2>作廢這份文件？</h2><p>' + esc(d.name) + '｜' + esc(d.title) + '</p><label class="f">原因<input class="i" id="vr" maxlength="200"></label><p class="muted">作廢後不能救回，檔案和紀錄會保留。' + (d.status === 'sent' ? '員工就看不到這份了。' : '') + '</p>' +
+    '<div class="acts"><button class="btn" onclick="closeM()">取消</button><button class="btn d" id="go">作廢</button></div>');
+  $('go').onclick = async function () { try { await api('docVoid', { doc_id: id, reason: $('vr').value }); closeM(); toast('已作廢'); load(); } catch (e) { toast(e.message, 4000); } };
+}
+// 掃描 PDF 直接用；照片（可多張）縮小後合成一份 PDF
+async function filesToPdf(files) {
+  if (!files.length) throw new Error('請選檔案');
+  if (files.length === 1 && /pdf$/i.test(files[0].type)) return new Uint8Array(await files[0].arrayBuffer());
+  var out = await PDFLib.PDFDocument.create();
+  for (var i = 0; i < files.length; i++) {
+    if (!/^image\//.test(files[i].type)) throw new Error('請選一個 PDF，或一張以上的照片');
+    var im = await createImageBitmap(files[i], { imageOrientation: 'from-image' }), s = Math.min(1, 1800 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+    c.width = im.width * s; c.height = im.height * s; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    var j = await out.embedJpg(c.toDataURL('image/jpeg', 0.8)), k = c.width > c.height ? [842, 595] : [595, 842], z = Math.min(k[0] / c.width, k[1] / c.height), p = out.addPage(k);
+    p.drawImage(j, { x: (k[0] - c.width * z) / 2, y: (k[1] - c.height * z) / 2, width: c.width * z, height: c.height * z });
+  }
+  return await out.save();
+}
+function b64(u) { var s = ''; for (var i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); }
+function unb64(s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
+function paperUp(id) {
+  var d = find(id);
+  openM('<h2>上傳簽好的紙本</h2><p>' + esc(d.name) + '｜' + esc(d.title) + '</p><input type="file" id="pf" accept="application/pdf,image/*" multiple><p class="muted">一個掃描 PDF，或按頁序選多張照片。</p><div class="acts"><button class="btn" onclick="closeM()">取消</button><button class="btn p" id="go">上傳</button></div>');
+  $('go').onclick = async function () { this.disabled = true; try { await api('docPaperUpload', { doc_id: id, pdf: b64(await filesToPdf([].slice.call($('pf').files))) }); closeM(); toast('已存'); load(); } catch (e) { this.disabled = false; toast(e.message, 4000); } };
+}
+function empOpts() { return '<option value="">請選擇</option>' + D.employees.map(function (e) { return '<option value="' + e.employee_id + '">' + esc(e.name) + '（' + esc(e.type) + (e.line ? '' : '・還沒綁定 LINE') + '）</option>'; }).join(''); }
+function vPaper() {
+  $('view').innerHTML = '<div class="card"><h3>存紙本掃描</h3><p class="muted">已經在紙上簽好的文件，掃描或拍照存進來。員工在「文件簽署」也看得到自己的。</p>' +
+    '<label class="f">員工<select class="i" id="pe">' + empOpts() + '</select></label><label class="f">文件名稱<input class="i" id="pt" maxlength="60"></label><label class="f">檔案（一個 PDF，或按頁序選多張照片）<input type="file" id="pf" accept="application/pdf,image/*" multiple></label>' +
+    '<div class="acts"><button class="btn p" id="go">存檔</button></div></div>';
+  $('go').onclick = async function () {
+    this.disabled = true;
+    try { await api('docCreate', { paper: true, employee_id: $('pe').value, title: $('pt').value, pdf: b64(await filesToPdf([].slice.call($('pf').files))) }); toast('已存'); tab = 'list'; load(); } catch (e) { this.disabled = false; toast(e.message, 4000); }
+  };
+}
+
+// ---------- 簽署紀錄頁 ----------
+// 中文在這裡畫成圖；英數字的時間、指紋由後端補在固定位置（_shared/doc_sign.ts 的 REC，改版面要兩邊一起改）
+async function addRecord(bytes, title, emp) {
+  var doc = await PDFLib.PDFDocument.load(bytes), W = 1240, H = 1754, c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = W; c.height = H; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#111'; g.textBaseline = 'top';
+  var F = '"PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif';
+  function t(s, x, y, px, b) { g.font = (b ? '700 ' : '400 ') + (px || 21) + 'px ' + F; g.fillText(s, x * W, y * H); }
+  function hr(y) { g.fillRect(.08 * W, y * H, .84 * W, 1.5); }
+  t('簽署紀錄', .08, .08, 38, true); t('貓燙 Mountaintown Liming　文件簽署系統', .08, .115, 20);
+  hr(.15);
+  t('文件名稱', .08, .17); t(title, .36, .17); t('員工', .08, .2); t(emp, .36, .2);
+  t('原始檔案指紋', .08, .262);
+  hr(.297); t('甲方（雇主）', .08, .309, 23, true);
+  t('簽署時間', .08, .342); t('登入方式', .08, .372);
+  hr(.407); t('乙方（勞工）', .08, .419, 23, true);
+  t('簽署時看到的檔案指紋', .08, .452); t('簽署時間', .08, .482); t('登入方式', .08, .512);
+  hr(.55);
+  ['雙方以電子方式簽署這份文件。員工登入自己的帳號，看完全文並勾選同意電子簽署後，親手簽名。',
+   '「檔案指紋」（SHA-256）是由檔案內容算出的一串代碼，內容改動任何一處，代碼就會不同，用來確認文件沒有被改過。',
+   '完成版檔案的指紋另外存在系統的簽署紀錄裡。'].forEach(function (s, i) {
+    var line = '', y = .57 + i * .05; g.font = '400 19px ' + F;
+    s.split('').forEach(function (ch) { if (g.measureText(line + ch).width > .84 * W) { g.fillText(line, .08 * W, y * H); y += .018; line = ''; } line += ch; });
+    g.fillText(line, .08 * W, y * H);
+  });
+  var img = await doc.embedPng(c.toDataURL('image/png')), p = doc.addPage([595.28, 841.89]);
+  p.drawImage(img, { x: 0, y: 0, width: 595.28, height: 841.89 });
+  return await doc.save();
+}
+
+// ---------- 新增文件：標簽名位置 ----------
+var KIND = { owner_sign: ['甲方簽名', .26, .05], owner_date: ['甲方日期', .16, .022], emp_sign: ['員工簽名', .26, .05], emp_date: ['員工日期', .16, .022] };
+function vNew() {
+  nd = { bytes: null, fields: [], kind: 'owner_sign' };
+  $('view').innerHTML = '<div class="card"><h3>新增文件</h3><p class="muted">PDF 請先填好個人資料。系統會自動在最後加一頁「簽署紀錄」。</p>' +
+    '<div class="grid2"><label class="f">員工<select class="i" id="ne">' + empOpts() + '</select></label><label class="f">文件名稱<input class="i" id="nt" maxlength="60"></label></div>' +
+    '<label class="f">PDF 檔<input type="file" id="nf" accept="application/pdf"></label>' +
+    '<div id="nk" class="hide"><p class="muted">選一種，再點文件上要放的位置；可以拖動、拉右下角改大小。甲方和員工的簽名至少各一個。</p><div class="ltabs" id="nkb"></div><div class="pgs" id="np"></div></div>' +
+    '<div class="acts"><button class="btn p" id="ns" disabled>存成待簽文件</button></div></div>';
+  $('nf').onchange = async function () {
+    var f = this.files[0]; if (!f) return;
+    try {
+      nd.bytes = new Uint8Array(await f.arrayBuffer()); nd.fields = [];
+      if (!$('nt').value) $('nt').value = f.name.replace(/\.pdf$/i, '').slice(0, 60);
+      $('nk').classList.remove('hide'); kinds();
+      $('np').onclick = function (e) { if (e.target.tagName === 'CANVAS') addField(e.target.parentNode, e); };   // 頁面還在畫也能先點
+      await showPdf({ data: nd.bytes.slice() }, $('np'));
+      $('ns').disabled = false;
+    } catch (e) { toast('這個 PDF 打不開：' + e.message, 4000); }
+  };
+  $('ns').onclick = async function () {
+    if (busy) return; busy = true; this.disabled = true;
+    try {
+      var e = $('ne'); if (!e.value) throw new Error('請選員工');
+      if (!$('nt').value.trim()) throw new Error('請填文件名稱');
+      var nm = D.employees.filter(function (x) { return x.employee_id === e.value; })[0].name;
+      var pdf = await addRecord(nd.bytes, $('nt').value.trim(), nm);
+      await api('docCreate', { employee_id: e.value, title: $('nt').value.trim(), fields: nd.fields, pdf: b64(pdf) });
+      toast('已新增，接著簽甲方'); tab = 'list'; busy = false; load(); return;
+    } catch (x) { toast(x.message, 5000); }
+    busy = false; this.disabled = false;
+  };
+}
+function kinds() { $('nkb').innerHTML = Object.keys(KIND).map(function (k) { return '<button class="' + (k === nd.kind ? 'on' : '') + '" onclick="nd.kind=\'' + k + '\';kinds()">' + KIND[k][0] + '</button>'; }).join(''); }
+function addField(p, e) {
+  var r = p.getBoundingClientRect(), K = KIND[nd.kind], w = K[1], h = K[2];
+  var f = { p: +p.getAttribute('data-p'), k: nd.kind, w: w, h: h, x: Math.min(1 - w, Math.max(0, (e.clientX - r.left) / r.width - w / 2)), y: Math.min(1 - h, Math.max(0, (e.clientY - r.top) / r.height - h / 2)) };
+  nd.fields.push(f);
+  var d = document.createElement('div'); d.className = 'fd' + (f.k.indexOf('emp') === 0 ? ' emp' : ''); d.innerHTML = K[0] + '<b>×</b><i></i>'; p.appendChild(d);
+  function place() { d.style.left = f.x * 100 + '%'; d.style.top = f.y * 100 + '%'; d.style.width = f.w * 100 + '%'; d.style.height = f.h * 100 + '%'; }
+  place();
+  d.querySelector('b').onclick = function () { nd.fields.splice(nd.fields.indexOf(f), 1); d.remove(); };
+  var s = null;
+  d.onpointerdown = function (ev) { if (ev.target.tagName === 'B') return; ev.preventDefault(); d.setPointerCapture(ev.pointerId); s = { x: ev.clientX, y: ev.clientY, f: Object.assign({}, f), rs: ev.target.tagName === 'I' }; };
+  d.onpointermove = function (ev) {
+    if (!s) return; var q = p.getBoundingClientRect(), dx = (ev.clientX - s.x) / q.width, dy = (ev.clientY - s.y) / q.height;
+    if (s.rs) { f.w = Math.min(1 - f.x, Math.max(.05, s.f.w + dx)); f.h = Math.min(1 - f.y, Math.max(.012, s.f.h + dy)); }
+    else { f.x = Math.min(1 - f.w, Math.max(0, s.f.x + dx)); f.y = Math.min(1 - f.h, Math.max(0, s.f.y + dy)); }
+    place();
+  };
+  d.onpointerup = d.onpointercancel = function () { s = null; };
+}
+
+// ---------- 匯入整批（Claude 填好的批次檔）----------
+function vBatch() {
+  $('view').innerHTML = '<div class="card"><h3>匯入整批</h3><p class="muted">選 Claude 準備好的批次檔（副檔名 .json），裡面已經有每個人的 PDF 和簽名位置。匯入後先進「待甲方簽名」，員工還看不到。</p><input type="file" id="bf" accept=".json,application/json"><div id="bl"></div></div>';
+  $('bf').onchange = async function () {
+    try {
+      var j = JSON.parse(await this.files[0].text());
+      if (j.type !== 'mt-sign-batch' || !Array.isArray(j.docs) || !j.docs.length) throw new Error('這不是簽署批次檔');
+      batch = j;
+      var bad = false;
+      $('bl').innerHTML = '<table><tr><th>員工</th><th>文件</th><th></th></tr>' + j.docs.map(function (d) {
+        var e = D.employees.filter(function (x) { return x.name === d.name; })[0], dup = D.docs.some(function (x) { return x.name === d.name && x.title === d.title && x.status !== 'void'; });
+        d._e = e; d._dup = dup; if (!e) bad = true;
+        return '<tr><td>' + esc(d.name) + '</td><td>' + esc(d.title) + '</td><td class="muted">' + (!e ? '找不到這位員工' : dup ? '已經有同名文件，會略過' : e.line ? '' : '還沒綁定 LINE') + '</td></tr>';
+      }).join('') + '</table><div class="acts"><button class="btn p" id="go"' + (bad ? ' disabled' : '') + '>匯入</button></div>';
+      $('go').onclick = runBatch;
+    } catch (e) { $('bl').innerHTML = '<p class="e">' + esc(e.message) + '</p>'; }
+  };
+}
+async function runBatch() {
+  if (busy) return; busy = true; var b = $('go'), list = batch.docs.filter(function (d) { return !d._dup; }), n = 0; b.disabled = true;
+  try {
+    for (var i = 0; i < list.length; i++) {
+      b.textContent = '匯入中 ' + (i + 1) + ' / ' + list.length;
+      var pdf = await addRecord(unb64(list[i].pdf), list[i].title, list[i].name);
+      await api('docCreate', { employee_id: list[i]._e.employee_id, title: list[i].title, batch: batch.batch, fields: list[i].fields, pdf: b64(pdf) }); n++;
+    }
+    toast('已匯入 ' + n + ' 份'); batch = null;
+  } catch (e) { toast('匯入 ' + n + ' 份後停住：' + e.message + '。再匯入一次會略過已匯入的。', 7000); }
+  busy = false; tab = 'list'; load();
+}
+</script>
+</body>
+</html>
