@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-27-07  員工系統搬出 LINE（負責人 12/27「可以寫」）：「員工端 LINE 綁定」改名「員工端登入與通知」：產生邀請連結（可複製）、
+                       看每個人有沒有綁 LINE、加官方帳號好友、綁 Google、最後使用時間；首頁待審核連到新網址。後端 admin 2026-12-27-07
  2026-12-27-06  05:40  門市加「加減價紀錄」：近 31 天櫃檯有加價、減價的品項（哪張單、誰、多少）。後端 admin 2026-12-27-06（adjustLog）。
  2026-12-27-05  05:10  補助審核（負責人 12/27「可以寫」）：人事加「補助審核」分頁（待審核、長期會費、最近審核；看照片、核准、退回、撤銷、會費提前結束），首頁加補助待審核件數。後端 admin 2026-12-27-03
  2026-12-27-04  03:55  人事「員工端 LINE 綁定」上方加「新增員工」（姓名、身分、到職日；後端 admin 2026-12-27-02）。
@@ -289,27 +291,27 @@
     </div>
 
     <div class="card">
-      <h3>員工端 LINE 綁定</h3>
-      <p class="muted">新人要輸入這裡產生的 6 位數邀請碼才能綁定。邀請碼只能用一次，3 天過期；有人綁定時 LINE 通知你。綁錯了按「解除綁定」（他的 Google 登入也一起解除）。</p>
+      <h3>員工端登入與通知</h3>
+      <p class="muted">按「產生邀請連結」複製給新人，他用手機瀏覽器打開，用 LINE 或 Google 登入就能加入。連結只能用一次，3 天過期；有人加入時 LINE 通知你。要「綁定 LINE」和「加官方帳號好友」都完成才收得到通知。綁錯了按「解除綁定」（LINE、Google 和所有登入一起解除）。</p>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px">
         <div><label for="newName">新員工姓名</label><input type="text" id="newName" maxlength="20" autocomplete="off"></div>
         <div><label for="newType">身分</label><select id="newType"><option value="">請選擇</option><option value="正職">正職</option><option value="兼職">兼職</option></select></div>
         <div><label for="newHire">到職日</label><input type="date" id="newHire"></div>
         <button id="newAdd">新增員工</button>
       </div>
-      <p class="muted">新增後到上面「目前生效的設定」表格填薪資，再按下面的「產生邀請碼」給他。建錯了可以在那個表格把他設為離職。</p>
+      <p class="muted">新增後到上面「目前生效的設定」表格填薪資，再按下面的「產生邀請連結」給他。建錯了可以在那個表格把他設為離職。</p>
       <div id="lineError" class="error hidden"></div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>員工</th><th>狀態</th><th></th></tr></thead>
-          <tbody id="lineBody"><tr><td colspan="3" class="muted">載入中…</td></tr></tbody>
+          <thead><tr><th>員工</th><th>通知</th><th>Google</th><th>最後使用</th><th></th></tr></thead>
+          <tbody id="lineBody"><tr><td colspan="5" class="muted">載入中…</td></tr></tbody>
         </table>
       </div>
     </div>
 
     <div class="card">
       <h3>員工端 Google 登入</h3>
-      <p class="muted">員工在 LINE 裡綁定自己的 Google 帳號後，在 LINE 外面也能用 Google 登入員工端（30 天有效，每次登入 LINE 通知本人）。解除綁定後，他所有用 Google 登入的裝置馬上失效。</p>
+      <p class="muted">員工綁定自己的 Google 帳號後，可以用 Google 登入員工端，當作 LINE 不能登入時的備案（每次登入 LINE 通知本人）。解除綁定後，他所有用 Google 登入的裝置馬上失效。</p>
       <div id="gLinkError" class="error hidden"></div>
       <div class="table-wrap">
         <table>
@@ -1042,7 +1044,7 @@
   $('auditMore').addEventListener('click', function () { auditAll = true; renderAudit(); });
 
   // ---------- 首頁：要確認的事、帳務要處理、近期時程（只有件數和日期，沒有金額） ----------
-  var LIFF_URL = 'https://liff.line.me/2011700774-SyRPvpY4';
+  var LIFF_URL = 'https://mountaintowncoffee.github.io/mountaintown-liff/';   // 員工端
   var PAY_STATUS = { none: '還沒產生', draft: '草稿', approved: '已核准', published: '已發布', closed: '已結案' };
   function todoRow(box, n, label, unit, go) {
     var row = document.createElement('div'); row.className = 'todo';
@@ -1197,17 +1199,25 @@
       tbody.innerHTML = '';
       (res.list || []).forEach(function (l) {
         var tr = document.createElement('tr');
-        var state = l.bound ? '已綁定' : l.code ? '邀請碼 ' + l.code + '（' + formatTime(l.expires_at) + ' 前有效）' : '還沒綁定';
-        [l.name, state].forEach(function (t) { var td = document.createElement('td'); td.textContent = t; tr.appendChild(td); });
+        var url = l.code ? LIFF_URL + '?openExternalBrowser=1&invite=' + l.code : '';
+        var state = l.line ? (l.friend === false ? '⚠️ 還沒加官方帳號好友' : l.friend ? '收得到' : 'LINE 已綁定') : l.google ? '⚠️ 還沒綁定 LINE' : l.code ? '邀請碼 ' + l.code + '（' + formatTime(l.expires_at) + ' 前有效）' : '還沒加入';
+        [l.name, state, l.google ? '已綁定' : '—', l.last_seen_at ? formatTime(l.last_seen_at) : '—'].forEach(function (t) { var td = document.createElement('td'); td.textContent = t; tr.appendChild(td); });
         var td = document.createElement('td'), bt = document.createElement('button');
-        bt.className = 'secondary'; bt.textContent = l.bound ? '解除綁定' : l.code ? '重新產生' : '產生邀請碼';
+        bt.className = 'secondary'; bt.textContent = l.bound ? '解除綁定' : l.code ? '重新產生' : '產生邀請連結';
         bt.addEventListener('click', function () {
-          if (l.bound && !confirm('確定要解除 ' + l.name + ' 的 LINE 綁定嗎？他會馬上無法使用員工端，要用新的邀請碼重新綁定。')) return;
+          if (l.bound && !confirm('確定要解除 ' + l.name + ' 的綁定嗎？LINE、Google 和所有登入會一起解除，他會馬上無法使用員工端，要用新的邀請連結重新加入。')) return;
           bt.disabled = true;
           adminFn(l.bound ? 'lineUnbind' : 'inviteCreate', { employee_id: l.employee_id })
             .then(function () { loadInvites(); if (l.bound) loadGoogleLinks(); })
             .catch(function (e) { bt.disabled = false; alert('操作失敗：' + e.message); });
         });
+        if (url) {
+          var cp = document.createElement('button'); cp.textContent = '複製邀請連結'; cp.style.marginRight = '6px';
+          cp.addEventListener('click', function () {
+            navigator.clipboard.writeText(url).then(function () { cp.textContent = '已複製'; }, function () { prompt('請複製這個連結：', url); });
+          });
+          td.appendChild(cp);
+        }
         td.appendChild(bt); tr.appendChild(td); tbody.appendChild(tr);
       });
     }).catch(function (e) { $('lineError').textContent = '讀取失敗：' + e.message; show($('lineError')); tbody.innerHTML = ''; });
@@ -3297,6 +3307,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-27-05</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-27-07</div>
 </body>
 </html>
