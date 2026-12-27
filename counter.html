@@ -2,6 +2,9 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-28-04  05:00  負責人 12/28「可以寫」：桌位圖加「關帳」。選名字輸入密碼 → 小結 → 支出、收入（當天拍單據付現的自動帶入）→ 點錢櫃（每種面額幾張）→ 核對信用卡和 LINE Pay
+                       → 預留零用金 → 關帳資訊。金額有差可以寫原因，可以重新關帳（以最後一次為準），昨天忘了關會提醒。填到一半會留在這台。
+                       結帳加「信用卡」（用刷卡 iPhone 收，這裡只記金額、不開錢櫃），刪單和退款跟著顯示「退刷」。後端 pos 2026-12-28-05。
  2026-12-28-03  04:30  負責人 12/28「換桌直接做」：點單頁加「換桌」，整組的餐點、人數、時間、已結帳的單一起搬；同桌多組可以整桌換或只換一組。後端 pos 2026-12-28-03。
  2026-12-28-02  04:20  負責人 12/28「可以寫」：「今天的單」改「查單」，可以選日期、往回 60 天，用桌號、單號、品名、金額找；點單子看明細。
                        前幾天的單可以「退款」（勾品項或輸入金額，開錢櫃、印退款單，算退款當天的現金，原單不改）。後端 pos 2026-12-28-02。
@@ -249,6 +252,25 @@
   .pg-fbar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; } .pgd .pg-fbar .pg-fld { margin:0; min-height:46px; font-size:16px; flex:1 1 200px; width:auto; min-width:0; } .pgd .pg-fbar #pgDate { flex:0 0 165px; }
   .pg-found { height:46vh; overflow:auto; } .pg-found h3 { position:sticky; top:0; background:#fff; padding:4px 0 6px; z-index:1; } .pg-found .pg-ln .btn { padding:0 12px; flex:none; } .pgd [hidden] { display:none !important; }
   .pg-big { display:flex; justify-content:space-between; align-items:baseline; font-weight:800; font-size:24px; margin:0 0 10px; } .pg-chg { font-size:44px; font-weight:800; line-height:1.1; margin:6px 0 14px; }
+  /* 關帳 2026-12-28 */
+  .cl { flex:1; min-height:0; display:flex; flex-direction:column; background:#fff; border:1px solid var(--line); border-radius:14px; overflow:hidden; } .cl button { min-width:0; } .cl .mu { color:var(--muted); font-weight:400; font-size:15px; } .cl small.mu { font-size:13px; }
+  .cl header { background:#F0B35C; padding:8px 16px; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; } .cl h1 { margin:0; flex:1; font-size:24px; line-height:1.2; } .cl header span { font-size:14px; }
+  .cl nav { display:flex; border-bottom:1px solid var(--line); overflow-x:auto; flex:none; } .cl nav button { flex:1 0 auto; min-height:46px; border:0; border-bottom:4px solid transparent; background:none; padding:4px 10px; color:var(--muted); font-size:15px; white-space:nowrap; } .cl nav .ok { color:var(--ok); font-weight:600; } .cl nav .on { color:var(--ink); font-weight:800; border-color:var(--brand); }
+  .cl main { flex:1; min-height:0; overflow:auto; padding:14px 18px; } .cl main h2 { font-size:20px; margin:0 0 4px; } .cl main p { margin:0 0 10px; color:var(--muted); font-size:15px; }
+  .cl footer { display:flex; gap:10px; align-items:center; padding:8px 14px; border-top:1px solid var(--line); flex:none; } .cl .say { flex:1; font-size:14px; color:var(--muted); }
+  .cl .btn { min-height:50px; border-radius:12px; font-weight:600; } .cl footer .btn.pri { font-size:19px; font-weight:800; min-width:190px; margin-left:auto; }
+  .cl .two { display:grid; grid-template-columns:minmax(0,1fr) 236px; gap:20px; align-items:start; } .cl .half { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 24px; align-items:start; }
+  .cl .r { display:flex; justify-content:space-between; align-items:center; gap:12px; min-height:42px; padding:5px 0; border-bottom:1px solid #EEEAE4; } .cl .r > span:first-child { flex:1; min-width:0; } .cl .r b { font-variant-numeric:tabular-nums; white-space:nowrap; } .cl .r small { display:block; color:var(--muted); font-size:13px; font-weight:400; } .cl .r.sum { font-size:20px; font-weight:800; border-bottom:0; }
+  .cl .big { font-size:40px; font-weight:800; line-height:1.15; } .cl .nt { border-radius:12px; padding:9px 14px; background:#F4F2EE; } .cl .nt.ok { background:#E4EFE8; color:var(--ok); } .cl .nt.bad { background:#FBE3D8; color:var(--out); }
+  .cl .den { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 14px; } .cl .den h3 { font-size:15px; margin:0 0 2px; } .cl .d { display:flex; align-items:center; gap:8px; width:100%; min-height:46px; border:1px solid var(--line); border-radius:10px; background:#fff; padding:0 10px; margin-bottom:6px; font-variant-numeric:tabular-nums; }
+  .cl .d span { width:66px; text-align:left; font-weight:700; } .cl .d i { font-style:normal; color:var(--muted); font-size:14px; flex:1; text-align:right; } .cl .d b { min-width:44px; text-align:center; font-size:20px; border-radius:7px; background:#F4F2EE; padding:0 6px; } .cl .d.on { border-color:var(--brand); box-shadow:inset 0 0 0 1px var(--brand); } .cl .d.on b { background:#FBE3D8; }
+  .cl .pad { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; } .cl .pad button { min-height:50px; border-radius:12px; border:1px solid var(--line); background:#F4F2EE; font-size:21px; font-weight:700; padding:0 2px; } .cl .pad .w { font-size:15px; }
+  .cl .ck { border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin-bottom:10px; } .cl .ck .r { border:0; padding:0; } .cl .ck h3 { margin:0; font-size:17px; } .cl .in { display:flex; gap:8px; margin:8px 0; flex-wrap:wrap; } .cl .ck .nt { padding:5px 14px; } .cl .bx { flex:1 1 130px; min-height:50px; border-radius:12px; border:1px solid #B9B1A6; background:#fff; font-size:21px; font-weight:700; text-align:left; padding:0 14px; } .cl .bx.on { border-color:var(--brand); box-shadow:inset 0 0 0 1px var(--brand); }
+  .cl input.f { font:inherit; font-size:17px; min-height:50px; border:1px solid #B9B1A6; border-radius:12px; padding:0 12px; width:100%; min-width:0; background:#fff; color:inherit; } .cl .add { display:grid; grid-template-columns:minmax(0,1fr) 100px auto; gap:8px; margin-top:10px; } .cl .x { min-width:44px; min-height:44px; border:0; background:none; color:var(--out); font-weight:600; }
+  .cl .who { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; } .cl .who button { min-height:58px; border-radius:12px; border:1px solid #B9B1A6; background:#fff; font-size:18px; font-weight:700; } .cl .who .on { background:var(--ink); color:#fff; } .cl .dt { display:flex; gap:12px; justify-content:center; margin:6px 0 14px; } .cl .dt i { width:16px; height:16px; border-radius:50%; border:2px solid var(--ink); } .cl .dt .f { background:var(--ink); }
+  .cl .info h3 { margin:12px 0 0; font-size:15px; color:var(--brand); } .cl .info .r { min-height:34px; padding:2px 0; } .cl .info div > h3:first-child { margin-top:0; } .cl .fin { max-width:460px; margin:3vh auto 0; text-align:center; } .cl main .fin h2 { font-size:28px; } .cl .fin .btn { width:100%; margin-top:10px; }
+  @media (max-width:900px) { .cl .half { grid-template-columns:minmax(0,1fr); } }
+  @media (max-width:760px) { .cl { overflow:visible; } .cl .two { grid-template-columns:minmax(0,1fr); } .cl footer { flex-wrap:wrap; } }
   @media (max-width:820px) { .posmode.main { height:auto; } .pg-stage { display:block; } .pg-wrap { grid-template-columns:minmax(0,1fr); overflow:visible; } .pg-left { border:0; } .pg-two { grid-template-columns:minmax(0,1fr); } }
 </style>
 </head>
@@ -336,7 +358,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-28-03</div>
+<div class="ver">櫃檯版本 2026-12-28-04</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -456,7 +478,7 @@ function setMode(m) {
   $('sideNote').textContent = '今天賣完按「供應中」變成 Sold Out，再按一次恢復。這陣子不賣按「下架」，會移到備用品項。客人的菜單 30 秒內更新。每次修改都會記在目前操作的人名下。';
   if (m === 'stock') { $('sideNote').textContent = '每天做一次「每日盤點」（早上或晚上都可以），進貨或出爐按「＋進貨」。白天賣完還是要到「菜單」手動標 Sold Out。'; $('editBar').classList.add('hide'); loadStock(); return; }
   if (m === 'rcpt') { $('sideNote').textContent = '買東西回來拍單據：確認品名、規格、數量、金額，選現金或未付款。現金的要照畫面寫的項目和金額記 iCHEF 臨時支出。'; $('editBar').classList.add('hide'); loadReceipts(); return; }
-  if (m === 'pos') { posEnter(); return; }
+  CL = null; if (m === 'pos') { posEnter(); return; }
   loadEdit();
 }
 // 品項與加選項目的 Sold Out 狀態（誰、幾點標的）；每 30 秒更新，不會延長密碼的 10 分鐘
@@ -1077,7 +1099,7 @@ setInterval(function () {
 ['click', 'keydown', 'touchstart', 'pointerdown'].forEach(function (ev) { document.addEventListener(ev, function () { lastAct = Date.now(); }, true); });
 setInterval(function () {
   if (op && !$('sMain').classList.contains('hide') && Date.now() - lastAct > IDLE_MIN * 60000) {
-    op = null; store(OKEY, null); lockEdit(); closeItem(); closeDlg(); posClose(); P.at = null; P.g = null; mode = 'edit'; toLogin();
+    op = null; store(OKEY, null); lockEdit(); closeItem(); closeDlg(); posClose(); P.at = null; P.g = null; CL = null; mode = 'edit'; toLogin();
     toast('超過 ' + IDLE_MIN + ' 分鐘沒有操作，已鎖住，請重新輸入密碼');
   }
 }, 15000);
@@ -1113,6 +1135,7 @@ function posUuid() {
 
 // ---------- 讀資料 ----------
 function posEnter() {
+  CL = null;
   $('cats').innerHTML = ''; $('catTitle').textContent = '點單結帳'; posClose();
   if (!P.loaded) $('rows').innerHTML = '<div class="note" style="color:var(--muted)">載入中…</div>';
   posLoad();
@@ -1211,7 +1234,7 @@ function posFind(id) { var f = null; (P.menu || []).forEach(function (c) { c.ite
 function posIsDrink(v) { return v === '熱' || v === '冰'; }
 
 function posDraw() {
-  if (mode !== 'pos' || !P.loaded) return;
+  if (mode !== 'pos' || !P.loaded || CL) return;   // 關帳中不換畫面
   if (P.at && P.g) posDrawOrder(); else { P.at = null; P.g = null; posDrawMap(); }
 }
 // ---------- 首頁：桌位圖 ----------
@@ -1225,7 +1248,7 @@ function posDrawMap() {
     return '<b>' + esc(s.code) + '</b><strong>' + (posPeople(gs) || '?') + '/' + s.seats + ' 人</strong><i>' + Math.max.apply(null, gs.map(posMins)) + ' 分</i>' + (gs.some(function (g) { return g.cart.length; }) ? '<u>未結帳</u>' : '');
   }
   $('rows').innerHTML = '<div class="pg" style="display:contents"><div class="pg-top"><h2>桌位</h2><p>有人 ' + used.length + ' 桌，' + used.reduce(function (a, s) { return a + posPeople(posAt(s.code)); }, 0) + ' 位客人</p>' +
-    '<button class="btn" data-a="today">查單</button><button class="btn" data-a="user">' + esc(op ? op.name : '') + '・切換</button>' +
+    '<button class="btn" data-a="today">查單</button><button class="btn" data-a="close">關帳</button><button class="btn" data-a="user">' + esc(op ? op.name : '') + '・切換</button>' +
     '<button class="btn pri" data-a="seat" data-v="' + OUT + '">' + (out.length ? '外帶（未結帳）' : '＋ 外帶') + '</button></div>' +
     '<div class="pg-stage"><div class="pg-map" id="pgMap" data-r="' + (W / H) + '">' + on.map(function (s) {
       return '<button class="pg-tb' + (s.shape === '圓桌' ? ' round' : '') + (posAt(s.code).length ? ' use' : '') + '" style="left:' + (s.map_x - x0) / W * 100 + '%;top:' + (s.map_y - y0) / H * 100 + '%;width:' + S / W * 100 + '%;height:' + S / H * 100 + '%" data-a="seat" data-v="' + esc(s.code) + '">' + face(s) + '</button>';
@@ -1345,42 +1368,48 @@ function posEdit(i) {
 
 // ---------- 結帳：可以只勾一部分，一次印出單＋開錢櫃 ----------
 function posPay() {
-  var g = P.g, units = [], req = posUuid(); g.cart.forEach(function (l) { for (var n = 0; n < l.qty; n++) units.push({ l: l, on: true }); });
+  var g = P.g, units = [], req = posUuid(), how = 'cash'; g.cart.forEach(function (l) { for (var n = 0; n < l.qty; n++) units.push({ l: l, on: true }); });
   function due() { return units.reduce(function (a, u) { return a + (u.on ? posUnit(u.l) : 0); }, 0); }
-  function calc() { var d = due(), v = $('pgRecv').value.trim(), r = parseInt(v, 10) || 0, any = units.some(function (u) { return u.on; }), ok = any && (r >= d) && (v !== '' || !d); $('pgChg').textContent = ok ? money(r - d) : '—'; $('pgOk').disabled = !ok || P.busy; }
+  function calc() {
+    var d = due(), v = $('pgRecv').value.trim(), r = parseInt(v, 10) || 0, any = units.some(function (u) { return u.on; }), ok = any && (r >= d) && (v !== '' || !d);
+    if (how === 'card') { $('pgCardDue').textContent = money(d); $('pgOk').disabled = !d || P.busy; return; }
+    $('pgChg').textContent = ok ? money(r - d) : '—'; $('pgOk').disabled = !ok || P.busy;
+  }
+  function okTxt() { return how === 'card' ? '已刷卡，印單' : '收款並印單'; }
   function fresh() {
     var d = due(); $('pgDue').textContent = money(d);
     $('pgFast').innerHTML = d ? [d, Math.ceil(d / 100) * 100, Math.ceil(d / 500) * 500, Math.ceil(d / 1000) * 1000].filter(function (v, i, a) { return a.indexOf(v) === i; }).map(function (v, n) { return '<button class="btn" data-a="recv" data-v="' + v + '">' + (n ? money(v) : '剛好') + '</button>'; }).join('') : ''; calc();
   }
   posDlg('<div class="pg-two"><div><h3>這次要付的品項</h3><div class="pg-scr">' + units.map(function (u, n) { return '<label class="pg-ck"><input type="checkbox" data-n="' + n + '" checked><span>' + esc(u.l.name) + '<br><small>' + posSub(u.l) + '</small></span>' + money(posUnit(u.l)) + '</label>'; }).join('') + '</div>' +
     '<p style="margin:10px 0 0;font-size:14px">要分開付，就取消勾選別人的。沒勾的會留著，下一筆再結。</p></div>' +
-    '<div><div class="pg-big"><span>應收</span><span id="pgDue"></span></div><h3>收到現金</h3><input class="pg-fld" id="pgRecv" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="收到現金" placeholder="輸入金額"><div class="chips" id="pgFast"></div><div class="pg-big" style="margin-top:14px"><span>找零</span><span id="pgChg"></span></div></div></div>' +
+    '<div><div class="pg-big"><span>應收</span><span id="pgDue"></span></div><div class="chips tg"><button class="btn on" data-a="how" data-v="cash">現金</button><button class="btn" data-a="how" data-v="card">信用卡</button></div><div id="pgCard" hidden><p style="margin:14px 0 0">用刷卡 iPhone 收</p><div class="pg-chg" id="pgCardDue"></div><p>刷卡成功後，再按「已刷卡，印單」。</p></div><div id="pgCash"><h3>收到現金</h3><input class="pg-fld" id="pgRecv" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="收到現金" placeholder="輸入金額"><div class="chips" id="pgFast"></div><div class="pg-big" style="margin-top:14px"><span>找零</span><span id="pgChg"></span></div></div></div></div>' +
     '<div class="acts"><button class="btn" data-a="shut">取消</button><button class="btn pri" id="pgOk" data-a="ok">收款並印單</button></div>', true, {
     recv: function (v) { $('pgRecv').value = v; calc(); },
+    how: function (v) { if (P.busy) return; how = v; [].forEach.call(document.querySelectorAll('#posBox [data-a="how"]'), function (b) { b.classList.toggle('on', b.dataset.v === v); }); $('pgCard').hidden = v !== 'card'; $('pgCash').hidden = v === 'card'; $('pgOk').textContent = okTxt(); calc(); },
     ok: function () {
       if (P.busy) return;
-      var d = due(), got = parseInt($('pgRecv').value, 10) || 0, pick = g.cart.map(function (l) { return { uid: l.uid, qty: units.filter(function (u) { return u.on && u.l === l; }).length }; }).filter(function (x) { return x.qty; });
+      var d = due(), got = how === 'card' ? d : parseInt($('pgRecv').value, 10) || 0, pick = g.cart.map(function (l) { return { uid: l.uid, qty: units.filter(function (u) { return u.on && u.l === l; }).length }; }).filter(function (x) { return x.qty; });
       P.busy = true; $('pgOk').disabled = true; $('pgOk').textContent = '收款中…';
-      var unlock = function () { P.busy = false; if ($('pgOk')) { $('pgOk').textContent = '收款並印單'; $('pgOk').disabled = false; } };
+      var unlock = function () { P.busy = false; if ($('pgOk')) { $('pgOk').textContent = okTxt(); $('pgOk').disabled = false; } };
       // 結帳會把這一組一起存好，所以先停掉自動存；同一個 req 重按不會收兩次
       clearTimeout(g.timer); g.timer = null;
-      (g.job || Promise.resolve()).then(function () { return posWrite(posApi('checkout', { request_id: req, group: posWire(g), pick: pick, method: 'cash', received: got, expect: d })); }).then(function (r) {
+      (g.job || Promise.resolve()).then(function () { return posWrite(posApi('checkout', { request_id: req, group: posWire(g), pick: pick, method: how, received: got, expect: d })); }).then(function (r) {
         P.busy = false;
         if (r.error) { posClose(); return posReload(r.error); }
         posPaid(g, r);
-      }).catch(function (e) { unlock(); toast(e.message + (e.net ? '。還沒確認有沒有收款成功，請再按一次「收款並印單」，不會重複收' : '')); });
+      }).catch(function (e) { unlock(); toast(e.message + (e.net ? '。還沒確認有沒有收款成功，請再按一次「' + okTxt() + '」，不會重複記' : '')); });
     }
   });
   [].forEach.call(document.querySelectorAll('#posBox .pg-ck input'), function (b) { b.onchange = function () { units[+b.dataset.n].on = b.checked; $('pgRecv').value = ''; fresh(); }; });
   $('pgRecv').oninput = calc; fresh();
 }
 function posPaid(g, r) {
-  var i = P.groups.indexOf(g), pay = (r.payments || [])[0] || {}, left = r.group ? r.group.cart.length : 0; g.dirty = false;
+  var i = P.groups.indexOf(g), pay = (r.payments || [])[0] || {}, left = r.group ? r.group.cart.length : 0, card = pay.method === 'card'; g.dirty = false;
   if (r.group) { P.groups[i] = posGroup(r.group); if (P.g === g) P.g = P.groups[i]; } else P.groups.splice(i, 1);
   if (!left) { P.at = null; P.g = null; }
   posDraw();
-  posDlg('<h2>已收款 ' + money(r.order.total) + '</h2><p style="margin:0">找零</p><div class="pg-chg">' + money(pay.change_given) + '</div><p>' + (left ? '還有 ' + posCount(r.group.cart) + ' 項沒結帳，按「好」繼續結下一筆。' : '按「好」回到桌位圖。') + '</p><div class="acts"><button class="btn pri" data-a="shut">好</button></div>');
-  posPrint('ticket', r, r.order.total ? 'after' : 'off', { order_id: r.order.order_id, line_ids: r.lines.map(function (l) { return l.line_id; }), change: pay.change_given });
+  posDlg('<h2>已收款 ' + money(r.order.total) + '</h2>' + (card ? '<p>信用卡</p>' : '<p style="margin:0">找零</p><div class="pg-chg">' + money(pay.change_given) + '</div>') + '<p>' + (left ? '還有 ' + posCount(r.group.cart) + ' 項沒結帳，按「好」繼續結下一筆。' : '按「好」回到桌位圖。') + '</p><div class="acts"><button class="btn pri" data-a="shut">好</button></div>');
+  posPrint('ticket', r, r.order.total && !card ? 'after' : 'off', { order_id: r.order.order_id, line_ids: r.lines.map(function (l) { return l.line_id; }), change: pay.change_given });
 }
 
 // ---------- 清桌、刪除這組、合併 ----------
@@ -1482,7 +1511,7 @@ function posSee(id, refund) {
     var o = r.order, pay = r.payments[0] || {}, back = r.refunds.reduce(function (a, f) { return a + f.amount; }, 0), row = posFound(id);
     posDlg('<h2>單號 ' + esc(o.order_no) + '　' + esc(o.table_code || OUT) + (o.is_addon ? '（加點）' : '') + '</h2><p>' + posDayTxt(o.business_date) + '　' + (o.paid_at ? posTime(o.paid_at).slice(11) : '') + ' 結帳　' + esc(o.staff_name || '') + '</p><div class="pg-found">' +
       ticketLines(r).map(function (l) { return '<div class="pg-ln" style="padding:8px 0"><div class="nm">' + esc(l.name_snapshot) + '<small>' + posSub(posAsLine(l)) + '</small></div><em>×' + l.qty + '</em><b style="min-width:64px;text-align:right">' + money(l.line_total) + '</b></div>'; }).join('') +
-      '<div class="pg-big" style="margin-top:12px"><span>合計</span><span>' + money(o.total) + '</span></div>' + (pay.received != null ? '<p>現金收 ' + money(pay.received) + '，找 ' + money(pay.change_given) + '</p>' : '') +
+      '<div class="pg-big" style="margin-top:12px"><span>合計</span><span>' + money(o.total) + '</span></div>' + (pay.method === 'card' ? '<p>信用卡</p>' : pay.received != null ? '<p>現金收 ' + money(pay.received) + '，找 ' + money(pay.change_given) + '</p>' : '') +
       (o.status === 'void' ? '<p style="color:var(--out)">已刪除　' + esc(o.voided_by || '') + '　' + (o.voided_at ? posTime(o.voided_at) : '') + '　' + esc(o.void_reason || '') + '</p>' : '') +
       r.refunds.map(function (f, i) { return '<div class="pg-ln" style="padding:8px 0"><div class="nm" style="color:var(--out)">退款 ' + money(f.amount) + '<small>' + posTime(f.created_at) + '　' + esc(f.staff_name || '') + '　' + esc(f.reason) + (f.lines.length ? '<br>' + f.lines.map(function (l) { return esc(l.name) + '×' + l.qty; }).join('、') : '') + '</small></div><button class="btn" data-a="reback" data-v="' + i + '">補印退款單</button></div>'; }).join('') +
       '</div><div class="acts"><button class="btn" data-a="list">‹ 回查單</button><button class="btn" data-a="again" data-v="' + id + '">補印</button>' + (o.status !== 'paid' ? '' : o.is_today ? (row ? '<button class="btn del" data-a="void">刪單</button>' : '') : o.total > back ? '<button class="btn del" data-a="refund">退款</button>' : '') + '</div>', true, {
@@ -1494,7 +1523,7 @@ function posAsLine(l) { return { variant: l.variant_snapshot, opt_names: (l.opti
 // 退款（前幾天的單）：勾品項，或自己輸入金額；算在今天的現金
 var BACK_WHY = ['餐點有問題', '多收錢', '重複結帳', '其他'];
 function posRefundDlg(r) {
-  var o = r.order, id = posUuid(), units = [], why = null, back = r.refunds.reduce(function (a, f) { return a + f.amount; }, 0), left = o.total - back;
+  var o = r.order, id = posUuid(), units = [], why = null, back = r.refunds.reduce(function (a, f) { return a + f.amount; }, 0), left = o.total - back, card = (r.payments[0] || {}).method === 'card';
   ticketLines(r).forEach(function (l) {
     var done = 0; r.refunds.forEach(function (f) { f.lines.forEach(function (x) { if (x.line_id === l.line_id) done += x.qty; }); });
     for (var i = 0; i < l.qty; i++) units.push({ l: l, on: false, done: i < done });
@@ -1505,7 +1534,7 @@ function posRefundDlg(r) {
     var a = amount(), over = a > left; $('pgBackSum').textContent = money(a); $('pgOver').hidden = !over;
     $('pgBackOk').disabled = P.busy || !a || over || !why; $('pgBackOk').textContent = a && !over ? '退款 ' + money(a) : '退款';
   }
-  posDlg('<h2>退款　' + posDayTxt(o.business_date) + ' 單號 ' + esc(o.order_no) + '（' + esc(o.table_code || OUT) + '）</h2><p>原本收 ' + money(o.total) + (back ? '，已經退過 ' + money(back) + '，最多再退 ' + money(left) : '') + '。退的錢算今天的現金，原本的單不會改。</p>' +
+  posDlg('<h2>退款　' + posDayTxt(o.business_date) + ' 單號 ' + esc(o.order_no) + '（' + esc(o.table_code || OUT) + '）</h2><p>原本收 ' + money(o.total) + (back ? '，已經退過 ' + money(back) + '，最多再退 ' + money(left) : '') + '。' + (card ? '這張是刷卡的，請用刷卡 iPhone 退刷，算在今天的信用卡' : '退的錢算今天的現金') + '，原本的單不會改。</p>' +
     '<div class="pg-two"><div><h3>勾選要退的品項</h3><div class="pg-scr">' + units.map(function (u, n) { return '<label class="pg-ck"' + (u.done ? ' style="opacity:.45"' : '') + '><input type="checkbox" data-n="' + n + '"' + (u.done ? ' disabled' : '') + '><span>' + esc(u.l.name_snapshot) + '<br><small>' + (u.done ? '已退過' : posSub(posAsLine(u.l))) + '</small></span>' + money(u.l.unit_price) + '</label>'; }).join('') + '</div>' +
     '<h3 style="margin-top:14px">或自己輸入金額</h3><input class="pg-fld" id="pgBack" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="退款金額" placeholder="金額"></div>' +
     '<div><div class="pg-big"><span>退給客人</span><span id="pgBackSum">$0</span></div><p id="pgOver" style="color:var(--out)" hidden>最多只能退 ' + money(left) + '</p><h3>原因</h3><div class="chips tg">' + BACK_WHY.map(function (w) { return '<button class="btn" style="flex-basis:40%" data-a="why" data-v="' + w + '">' + w + '</button>'; }).join('') + '</div><input class="pg-fld" id="pgWhy" maxlength="60" autocomplete="off" aria-label="原因說明" placeholder="寫一下原因" hidden></div></div>' +
@@ -1519,8 +1548,8 @@ function posRefundDlg(r) {
       posApi('refund', { refund_id: id, order_id: o.order_id, lines: ls, amount: a, expect: a, reason: why === '其他' ? '其他：' + t : why }).then(function (q) {
         P.busy = false; if (q.error) { toast(q.error); return posSee(o.order_id); }
         var f = q.refunds.filter(function (x) { return x.refund_id === id; })[0];
-        posDlg('<h2>已記錄退款</h2><p style="margin:0">請退給客人現金</p><div class="pg-chg">' + money(f.amount) + '</div><div class="acts"><button class="btn pri" data-a="shut">好</button></div>');
-        posRefundPrint(q, f, 'after');
+        posDlg('<h2>已記錄退款</h2><p style="margin:0">' + (card ? '請用刷卡 iPhone 退刷' : '請退給客人現金') + '</p><div class="pg-chg">' + money(f.amount) + '</div><div class="acts"><button class="btn pri" data-a="shut">好</button></div>');
+        posRefundPrint(q, f, card ? 'off' : 'after');
       }).catch(function (e) { P.busy = false; if ($('pgBackOk')) calc(); toast(e.message + (e.net ? '。還沒確認有沒有記到，請再按一次「退款」，不會重複退' : '')); });
     }
   });
@@ -1528,24 +1557,25 @@ function posRefundDlg(r) {
   $('pgBack').oninput = function () { units.forEach(function (u) { u.on = false; }); [].forEach.call(document.querySelectorAll('#posBox .pg-ck input'), function (b) { b.checked = false; }); calc(); };
 }
 function posRefundPrint(r, f, drawer) {
-  var o = r.order, t = { order: { status: 'refund', table_code: o.table_code, order_no: o.order_no, paid_at: o.paid_at, total: f.amount, void_reason: f.reason, voided_by: f.staff_name, voided_at: f.created_at },
+  var o = r.order, t = { order: { status: 'refund', card: f.method === 'card', table_code: o.table_code, order_no: o.order_no, paid_at: o.paid_at, total: f.amount, void_reason: f.reason, voided_by: f.staff_name, voided_at: f.created_at },
     lines: f.lines.map(function (l, i) { return { status: 'active', sort_no: i, name_snapshot: l.name, variant_snapshot: l.variant, qty: l.qty, options: [], quick: [], note: '' }; }) };
-  P.again = function () { posPrint('refund', t, 'after', { refund: true, change: f.amount }); };
+  var cash = f.method !== 'card'; P.again = function () { posPrint('refund', t, cash ? 'after' : 'off', { refund: true, change: cash ? f.amount : 0 }); };
   posPrint('refund', t, drawer, { refund: true, change: drawer === 'after' ? f.amount : 0 });
 }
 
 // ---------- 刪單（已結帳）：改單重結，或整張刪掉 ----------
 var VOID_WHY = ['不要了', '重複結帳', '點錯桌', '其他'];
 function posVoidDlg(o) {
+  var card = o.method === 'card';
   posDlg('<h2>刪單　單號 ' + esc(o.order_no) + '（' + esc(o.table_code || OUT) + '）</h2><p>' + esc(o.items || '') + '　' + money(o.total) + '</p>' +
     '<div class="chips"><button class="btn pri" style="min-height:76px" data-a="redo">改單重結<br><small>點錯其中一項</small></button><button class="btn" style="min-height:76px" data-a="all">整張刪掉<br><small>不要了、重複結帳</small></button></div><div class="acts"><button class="btn" data-a="shut">不刪</button></div>', false, {
     redo: function () {
-      posDlg('<h2>改單重結？</h2><p>單號 ' + esc(o.order_no) + ' 會作廢，品項回到「' + esc(o.table_code || OUT) + '」的未結帳，改好再結一次。' + (o.total ? '已經收的 ' + money(o.total) + '，重新結帳時跟客人多退少補。' : '') + '</p><div class="acts"><button class="btn" data-a="shut">不要</button><button class="btn pri" id="pgVoid" data-a="ok">作廢並改單</button></div>', false, { ok: function () { posVoidDo(o, 'redo', '改單重結'); } });
+      posDlg('<h2>改單重結？</h2><p>單號 ' + esc(o.order_no) + ' 會作廢，品項回到「' + esc(o.table_code || OUT) + '」的未結帳，改好再結一次。' + (!o.total ? '' : card ? '已經刷卡 ' + money(o.total) + '：金額沒變，重新結帳直接選「信用卡」；金額有變，先用刷卡 iPhone 退刷再重刷。' : '已經收的 ' + money(o.total) + '，重新結帳時跟客人多退少補。') + '</p><div class="acts"><button class="btn" data-a="shut">不要</button><button class="btn pri" id="pgVoid" data-a="ok">作廢並改單</button></div>', false, { ok: function () { posVoidDo(o, 'redo', '改單重結'); } });
     },
     all: function () {
       var why = null;
-      posDlg('<h2>整張刪掉？</h2><p>' + (o.total ? '要退給客人現金 <b style="color:var(--ink)">' + money(o.total) + '</b>。' : '這張是 0 元，不用退錢。') + '先選原因：</p><div class="chips tg">' + VOID_WHY.map(function (w) { return '<button class="btn" data-a="why" data-v="' + w + '">' + w + '</button>'; }).join('') + '</div>' +
-        '<input class="pg-fld" id="pgWhy" maxlength="60" autocomplete="off" aria-label="原因說明" placeholder="寫一下原因" hidden><div class="acts"><button class="btn" data-a="shut">不要</button><button class="btn pri" id="pgVoid" data-a="ok" disabled>' + (o.total ? '刪單並退 ' + money(o.total) : '刪單') + '</button></div>', false, {
+      posDlg('<h2>整張刪掉？</h2><p>' + (o.total ? (card ? '要用刷卡 iPhone 退刷' : '要退給客人現金') + ' <b style="color:var(--ink)">' + money(o.total) + '</b>。' : '這張是 0 元，不用退錢。') + '先選原因：</p><div class="chips tg">' + VOID_WHY.map(function (w) { return '<button class="btn" data-a="why" data-v="' + w + '">' + w + '</button>'; }).join('') + '</div>' +
+        '<input class="pg-fld" id="pgWhy" maxlength="60" autocomplete="off" aria-label="原因說明" placeholder="寫一下原因" hidden><div class="acts"><button class="btn" data-a="shut">不要</button><button class="btn pri" id="pgVoid" data-a="ok" disabled>' + (o.total ? '刪單並退' + (card ? '刷 ' : ' ') + money(o.total) : '刪單') + '</button></div>', false, {
         why: function (w) { why = w; [].forEach.call(document.querySelectorAll('#posBox [data-a="why"]'), function (b) { b.classList.toggle('on', b.dataset.v === w); }); $('pgWhy').hidden = w !== '其他'; if (w === '其他') $('pgWhy').focus(); $('pgVoid').disabled = false; },
         ok: function () { var t = $('pgWhy').value.trim(); if (why === '其他' && !t) return toast('請寫一下原因'); posVoidDo(o, 'delete', why === '其他' ? '其他：' + t : why); }
       });
@@ -1554,21 +1584,175 @@ function posVoidDlg(o) {
 }
 function posVoidDo(o, kind, why) {
   if (P.busy) return; P.busy = true; $('pgVoid').disabled = true;
-  var g = P.groups.filter(function (x) { return x.group_id === o.group_id; })[0];
+  var card = o.method === 'card', g = P.groups.filter(function (x) { return x.group_id === o.group_id; })[0];
   (g ? posWait(g) : Promise.resolve()).then(function () { return posWrite(posApi('orderVoid', { order_id: o.order_id, kind: kind, reason: why })); }).then(function (r) {
     P.busy = false;
     if (r.error) { posClose(); return posReload(r.error); }
     P.groups = P.groups.filter(function (x) { return x.group_id !== o.group_id; });
     if (r.group) { P.groups.push(posGroup(r.group)); P.groups.sort(function (a, b) { return a.since - b.since; }); if (kind === 'redo') { P.at = r.group.table_code || OUT; P.g = r.group; P.cat = 0; P.find = null; } }
     posDraw();
-    posDlg('<h2>單號 ' + esc(o.order_no) + ' 已作廢</h2>' + (kind === 'redo' ? '<p>品項放回未結帳了，改好再按「結帳」。</p>' + (o.total ? '<p style="margin:0">已經收過</p><div class="pg-chg">' + money(o.total) + '</div>' : '') : o.total ? '<p style="margin:0">請退給客人現金</p><div class="pg-chg">' + money(o.total) + '</div>' : '') + '<div class="acts"><button class="btn pri" data-a="shut">好</button></div>');
-    posPrint('void', r, o.total ? 'after' : 'off', { order_id: o.order_id, voided: true, change: kind === 'delete' ? o.total : 0 });
+    posDlg('<h2>單號 ' + esc(o.order_no) + ' 已作廢</h2>' + (kind === 'redo' ? '<p>品項放回未結帳了，改好再按「結帳」。</p>' + (o.total ? '<p style="margin:0">' + (card ? '已經刷卡' : '已經收過') + '</p><div class="pg-chg">' + money(o.total) + '</div>' : '') : o.total ? '<p style="margin:0">' + (card ? '請用刷卡 iPhone 退刷' : '請退給客人現金') + '</p><div class="pg-chg">' + money(o.total) + '</div>' : '') + '<div class="acts"><button class="btn pri" data-a="shut">好</button></div>');
+    posPrint('void', r, o.total && !card ? 'after' : 'off', { order_id: o.order_id, voided: true, change: kind === 'delete' && !card ? o.total : 0 });
   }).catch(function (e) { P.busy = false; if ($('pgVoid')) $('pgVoid').disabled = false; toast(e.message + (e.net ? '。連上後到「查單」看這張有沒有標「已刪除」' : '')); });
 }
 
+// ---------- 關帳：誰關的 → 小結 → 支出、收入 → 點錢櫃 → 核對 → 預留零用金 → 關帳資訊 ----------
+// 填到一半會存在這台（只有金額和項目），鎖住或重新整理後再進來會接著填；存好就刪掉
+var CL = null, CLKEY = 'mt_pos_close', CL_STEP = ['小結', '支出、收入', '點錢櫃', '核對刷卡、LINE Pay', '預留零用金', '關帳資訊'], CL_NOTE = [1000, 500, 200, 100], CL_COIN = [50, 20, 10, 5, 1], CL_DEN = CL_NOTE.concat(CL_COIN);
+function clOpen() {
+  P.at = null; P.g = null; CL = { step: -1, max: 0, emp: null, pin: '', err: '', staff: [], date: null, d: null, busy: false }; clDraw();
+  api('staff').then(function (r) { if (!CL) return; if (r.error) throw new Error(r.error); CL.staff = r.staff; clDraw(); }).catch(function (e) { if (CL) { CL.err = e.message; clDraw(); } });
+}
+function clExit() { CL = null; posLoad(); posDraw(); }
+function clKeep() { if (CL && CL.d && !CL.done) store(CLKEY, { date: CL.d.date, id: CL.id, out: CL.out, inc: CL.inc, seen: CL.seen, c: CL.c, card: CL.card, lp: CL.lp, keep: CL.keep, why: CL.why }); }
+function clLogin() {
+  var me = CL; me.busy = true; me.err = ''; clDraw();
+  api('login', { employee_id: me.emp.employee_id, pin: me.pin }).then(function (r) {
+    if (CL !== me) return; me.busy = false; me.pin = '';
+    if (r.error) { me.err = r.error; return clDraw(); }
+    op = { token: r.opToken, name: r.name, default_pin: r.default_pin }; store(OKEY, op); $('opName').textContent = op.name;
+    return clLoad(null).then(function () { if (CL === me && me.d) clGo(0); });
+  }).catch(function (e) { if (CL !== me) return; me.busy = false; me.pin = ''; me.err = e.message; clDraw(); });
+}
+function clLoad(date) {   // 讀營業數字；第一次讀某一天時接回沒填完的
+  var me = CL;
+  return posApi('closingData', { date: date }).then(function (r) {
+    if (CL !== me) return; if (r.error) throw new Error(r.error);
+    if (!me.d || me.d.date !== r.date) {
+      var k = read(CLKEY); if (!k || k.date !== r.date || !k.out) k = { id: posUuid(), out: [], inc: [], seen: [], c: {}, card: null, lp: null, keep: 10000, why: '' };
+      ['id', 'out', 'inc', 'seen', 'c', 'card', 'lp', 'keep', 'why'].forEach(function (n) { me[n] = k[n]; }); me.sel = 1000; me.chk = 'card'; me.max = 0; me.typed = false;
+    }
+    r.docs.forEach(function (x) { if (me.seen.indexOf(x.doc) < 0) { me.seen.push(x.doc); me.out.push(x); } });   // 刪掉過的不會再跑出來
+    me.d = r; if (me.card === null && !clSys('card')) me.card = 0; if (me.lp === null && !clSys('lp')) me.lp = 0;
+    clKeep();
+  });
+}
+function clAdd(a) { return a.reduce(function (t, x) { return t + x.a; }, 0); }
+function clSys(k) { var f = CL.d.figures; return k === 'card' ? f.card - f.refund_card : f.linepay; }
+function clCount() { return CL_DEN.reduce(function (t, d) { return t + d * (CL.c[d] || 0); }, 0); }
+function clShould() { var f = CL.d.figures; return CL.d.float_open + f.cash - f.refund_cash - clAdd(CL.out) + clAdd(CL.inc); }
+function clStay() { return Math.min(CL.keep, clCount()); }
+function clM(n) { return n < 0 ? '−' + money(-n) : money(n); }
+function clRow(a, b, c) { return '<div class="r ' + (c || '') + '"><span>' + a + '</span><b>' + b + '</b></div>'; }
+function clPad(last, key) { return '<div class="pad">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(function (n) { return '<button data-c="k" data-v="' + n + '">' + n + '</button>'; }).join('') + '<button class="w" data-c="k" data-v="del">刪除</button><button data-c="k" data-v="0">0</button><button class="w" data-c="k" data-v="' + key + '">' + last + '</button></div>'; }
+function clGap(n, ok) { return n ? '<div class="nt bad"><b>' + (n > 0 ? '多' : '少') + ' ' + money(Math.abs(n)) + '</b></div>' : '<div class="nt ok"><b>' + ok + '</b></div>'; }
+var CL_VIEW = [
+  function () {
+    var d = CL.d, f = d.figures, t = d.date === d.today ? '今天' : '昨天';
+    return (d.closed ? '<div class="nt bad" style="margin-bottom:12px"><b>' + t + ' ' + posTime(d.closed.at).slice(11) + ' 已經關過帳</b>（' + esc(d.closed.staff_name || '') + '，取出 ' + money(d.closed.withdrawn) + '）。要重新關帳，請把取出的錢放回錢櫃一起點，會以最後一次為準。</div>' : '') +
+      (d.missed ? '<div class="nt bad" style="margin-bottom:12px"><b>昨天還沒關帳。</b><button class="btn" data-c="day" data-v="' + d.missed + '" style="margin-left:10px">先關昨天的</button></div>' : '') +
+      '<div class="two"><div><h2>' + t + '的小結</h2><p>系統算出來的營業額，先看一下有沒有奇怪的地方。</p>' + clRow('現金', money(f.cash)) + clRow('LINE Pay', money(f.linepay)) + clRow('信用卡', money(f.card)) + clRow('退款', clM(-f.refund_cash - f.refund_card)) + clRow('營業淨額', clM(f.net), 'sum') + '</div>' +
+      '<div><div class="nt">訂單 <b>' + f.orders + '</b> 張<br>客人 <b>' + f.guests + '</b> 位<br>減價 <b>' + money(f.discount) + '</b><br>刪單 ' + f.void_count + ' 張 <b>' + money(f.void_amount) + '</b></div>' +
+      (d.unpaid.length ? '<div class="nt bad" style="margin-top:10px"><b>還有桌子沒結帳：' + d.unpaid.map(esc).join('、') + '</b><br>沒結帳的不會算進今天，建議先結完再關帳。</div>' : d.date === d.today ? '<div class="nt ok" style="margin-top:10px"><b>每一桌都結帳了</b></div>' : '') + '</div></div>';
+  },
+  function () {
+    return '<div class="half">' + [['out', '支出', '從錢櫃拿現金付的貨款、採買', '衛生紙'], ['inc', '臨時收入', '通常沒有，沒有就直接下一步', '找回的零錢']].map(function (x) {
+      var k = x[0];
+      return '<section><h2>' + x[1] + '</h2><p>' + x[2] + '</p>' + (CL[k].map(function (l, i) { return '<div class="r"><span>' + esc(l.n) + (l.doc ? '<small>拍的單據，自動帶入</small>' : '') + '</span><b>' + money(l.a) + '</b><button class="x" data-c="rm" data-v="' + k + ',' + i + '">刪除</button></div>'; }).join('') || '<div class="r"><span class="mu">沒有</span></div>') +
+        '<form class="add" data-k="' + k + '"><input class="f" id="cl_' + k + 'N" aria-label="' + x[1] + '項目" placeholder="項目，例如 ' + x[3] + '" maxlength="20" autocomplete="off"><input class="f" id="cl_' + k + 'A" aria-label="' + x[1] + '金額" placeholder="金額" inputmode="numeric" maxlength="6" autocomplete="off"><button class="btn">加入</button></form>' + clRow('合計', money(clAdd(CL[k])), 'sum') + '</section>';
+    }).join('') + '</div>';
+  },
+  function () {
+    var f = CL.d.figures, n = clCount();
+    return '<div class="two"><div><div class="den">' + [['鈔票（填幾張）', CL_NOTE], ['硬幣（填幾枚）', CL_COIN]].map(function (x) {
+      return '<div><h3>' + x[0] + '</h3>' + x[1].map(function (d) { return '<button class="d' + (CL.sel === d ? ' on' : '') + '" data-c="sel" data-v="' + d + '"><span>' + d + ' 元</span><b>' + (CL.c[d] == null ? '' : CL.c[d]) + '&nbsp;</b><i>' + (CL.c[d] ? money(d * CL.c[d]) : '') + '</i></button>'; }).join('') + '</div>';
+    }).join('') + '</div><div class="half" style="margin-top:4px"><div>' + clRow('錢櫃應該有', clM(clShould())) + '<small class="mu">上次留 ' + money(CL.d.float_open) + ' ＋ 現金 ' + money(f.cash) + (f.refund_cash ? ' − 退款 ' + money(f.refund_cash) : '') + (CL.out.length ? ' − 支出 ' + money(clAdd(CL.out)) : '') + (CL.inc.length ? ' ＋ 收入 ' + money(clAdd(CL.inc)) : '') + '</small></div>' +
+      '<div>' + clRow('點出來', money(n), 'sum') + (n ? clGap(n - clShould(), '剛剛好') : '') + '</div></div></div><div>' + clPad('下一格', 'next') + '<button class="btn" data-c="drawer" style="width:100%;margin-top:10px">開錢櫃</button></div></div>';
+  },
+  function () {
+    return '<div class="two"><div>' + [['card', '信用卡', '看刷卡 iPhone 上' + (CL.d.date === CL.d.today ? '今天' : '昨天') + '的總額'], ['lp', 'LINE Pay', '看 LINE Pay 商家後台的總額']].map(function (x) {
+      var k = x[0], v = clSys(k);
+      return '<div class="ck"><div class="r"><h3>' + x[1] + '<small>' + x[2] + '</small></h3><b>系統 ' + clM(v) + '</b></div><div class="in"><button class="bx' + (CL.chk === k ? ' on' : '') + '" data-c="chk" data-v="' + k + '" aria-label="' + x[1] + '實際金額">' + (CL[k] === null ? '<span class="mu">輸入實際金額</span>' : money(CL[k])) + '</button><button class="btn" data-c="same" data-v="' + k + '"' + (v < 0 ? ' disabled' : '') + '>金額一樣</button></div>' + (CL[k] === null ? '' : clGap(CL[k] - v, '一樣')) + '</div>';
+    }).join('') + '</div><div>' + clPad('換另一個', 'swap') + '</div></div>';
+  },
+  function () {
+    var n = clCount();
+    return '<div class="two"><div><h2>留在錢箱，其餘取出</h2><p>平常留 10,000 元，其他的取出。金額可以改。</p>' + clRow('錢櫃裡有', money(n)) + '<div class="r"><span>預留在錢箱</span><button class="bx on" style="flex:0 1 170px;text-align:right" aria-label="預留金額">' + money(CL.keep) + '</button></div>' +
+      (CL.keep > n ? '<div class="nt bad" style="margin-top:8px"><b>錢櫃不夠留 ' + money(CL.keep) + '</b>，會記成留 ' + money(n) + '、取出 $0。</div>' : '') + '<div style="margin-top:16px">要取出<div class="big">' + money(n - clStay()) + '</div></div></div><div>' + clPad('回到 10,000', 'std') + '</div></div>';
+  },
+  function () {
+    var f = CL.d.figures, n = clCount(), gap = [n - clShould(), CL.lp - clSys('lp'), CL.card - clSys('card')];
+    return '<div class="half info"><div><h3>營業</h3>' + clRow('營業淨額', clM(f.net), 'sum') + clRow('總折扣、減價', money(f.discount)) + clRow('刪單 ' + f.void_count + ' 張', money(f.void_amount)) + clRow('退款 ' + f.refund_count + ' 筆', money(f.refund_cash + f.refund_card)) +
+      '<h3>現金</h3>' + clRow('系統營收' + (f.refund_cash ? '（已扣退款）' : ''), clM(f.cash - f.refund_cash)) + clRow('臨時支出', money(clAdd(CL.out))) + CL.out.map(function (x) { return clRow('　' + esc(x.n), money(x.a)); }).join('') + clRow('臨時收入', money(clAdd(CL.inc))) + CL.inc.map(function (x) { return clRow('　' + esc(x.n), money(x.a)); }).join('') + clRow('短溢', clM(gap[0])) + '</div>' +
+      '<div><h3>LINE Pay</h3>' + clRow('系統營收', clM(clSys('lp'))) + clRow('實際金額', money(CL.lp)) + clRow('短溢', clM(gap[1])) + '<h3>信用卡</h3>' + clRow('系統營收' + (f.refund_card ? '（已扣退刷）' : ''), clM(clSys('card'))) + clRow('實際金額', money(CL.card)) + clRow('短溢', clM(gap[2])) +
+      '<h3>現金取出、預留零用金</h3>' + clRow('取出金額', money(n - clStay()), 'sum') + clRow('預留零用金', money(clStay())) + '</div></div>' +
+      (gap.some(Boolean) ? '<div style="margin-top:14px"><label for="cl_why">金額有差，寫一下原因（可以不寫）</label><input class="f" id="cl_why" maxlength="100" value="' + esc(CL.why) + '" autocomplete="off"></div>' : '') + '<p style="margin-top:12px">測試期間：這份關帳不會記進帳務，正式的帳還是以 iCHEF 關帳為準。</p>';
+  }
+];
+function clOk() { return CL.step === 2 ? clCount() > 0 : CL.step === 3 ? CL.card !== null && CL.lp !== null : true; }
+function clDraw() {
+  if (!CL || mode !== 'pos') return;
+  var i = CL.step, old = $('clMain'), y = old ? old.scrollTop : 0, body, foot, nav = '';
+  if (CL.done) {
+    var c = CL.done;
+    body = '<div class="fin"><h2>關帳完成</h2><p>' + posDayTxt(c.business_date) + '　' + posTime(c.created_at).slice(11) + '　' + esc(c.staff_name || '') + '</p><div class="nt ok">取出<div class="big">' + money(c.withdrawn) + '</div>錢箱留 ' + money(c.float_keep) + '</div><button class="btn pri" data-c="exit">回桌位圖</button><button class="btn" data-c="redo">發現有誤，重新關帳</button></div>';
+    foot = '<span class="say">重新關帳會留下兩次的紀錄，以最後一次為準。</span>';
+  } else if (i < 0) {
+    body = '<div class="two"><div><h2>誰要關帳？</h2><p>點自己的名字，再輸入密碼。每個店員都可以關帳。</p><div class="who">' + (CL.staff.map(function (s) { return '<button data-c="emp" data-v="' + s.employee_id + '" class="' + (CL.emp === s ? 'on' : '') + '">' + esc(s.name) + '</button>'; }).join('') || '<span class="mu">載入中…</span>') + '</div></div>' +
+      '<div><p style="text-align:center;margin:0 0 6px" aria-live="polite">' + (CL.busy ? '確認中…' : CL.emp ? esc(CL.emp.name) + ' 的 4 位數密碼' : '請先點名字') + '</p><div class="dt">' + [0, 1, 2, 3].map(function (n) { return '<i class="' + (n < CL.pin.length ? 'f' : '') + '"></i>'; }).join('') + '</div>' + (CL.err ? '<div class="nt bad" style="margin-bottom:10px">' + esc(CL.err) + '</div>' : '') + clPad('清除', 'clr') + '</div></div>';
+    foot = '<button class="btn" data-c="exit">回桌位圖</button>';
+  } else {
+    nav = CL_STEP.map(function (s, n) { return '<button data-c="go" data-v="' + n + '" class="' + (n === i ? 'on' : n < CL.max ? 'ok' : '') + '"' + (n > CL.max ? ' disabled' : '') + '>' + s + '</button>'; }).join('');
+    body = CL_VIEW[i]();
+    foot = '<button class="btn" data-c="' + (i ? 'back' : 'exit') + '">' + (i ? '上一步' : '回桌位圖') + '</button><span class="say">' + (clOk() ? '' : i === 2 ? '先填錢櫃裡的張數' : '兩個都核對後才能下一步') + '</span><button class="btn pri" data-c="' + (i === 5 ? 'save' : 'next') + '"' + (clOk() && !CL.busy ? '' : ' disabled') + '>' + (CL.busy ? '請稍候…' : i === 5 ? '確認無誤，關帳' : '下一步') + '</button>';
+  }
+  $('rows').innerHTML = '<div class="cl"><header><h1>關帳</h1><span>' + (CL.d ? posDayTxt(CL.d.date) + '　關帳人：' + esc(op ? op.name : '') : '') + '</span></header>' + (nav ? '<nav>' + nav + '</nav>' : '') + '<main id="clMain">' + body + '</main><footer>' + foot + '</footer></div>';
+  $('clMain').scrollTop = y;
+}
+function clGo(i) {
+  if (CL.step === 2 && i > 2 && !clCount() || CL.step === 3 && i > 3 && !clOk()) return clDraw();
+  CL.step = i; CL.max = Math.max(CL.max, i); CL.typed = false; if ($('clMain')) $('clMain').scrollTop = 0; clKeep(); clDraw();
+}
+// 換到小結、關帳資訊前先更新營業數字（中間可能又有單），也順便延長登入
+function clFresh(i) {
+  var me = CL, was = JSON.stringify(me.d.figures); me.busy = true; clDraw();
+  clLoad(me.d.date).then(function () { if (CL !== me) return; me.busy = false; if (JSON.stringify(me.d.figures) !== was) toast('剛剛有新的單或退款，金額更新了'); clGo(i === 5 && (me.card === null || me.lp === null) ? 3 : i); })
+    .catch(function (e) { if (CL !== me) return; me.busy = false; clDraw(); toast(e.message); });
+}
+setInterval(function () {   // 點錢可能超過 10 分鐘：有在操作就延長登入
+  if (CL && CL.d && !CL.done && !CL.busy && Date.now() - lastAct < 240000) posApi('closingData', { date: CL.d.date }).catch(function () {});
+}, 240000);
+function clSave() {
+  var me = CL, list = function (a) { return a.map(function (x) { return x.doc ? { n: x.n, a: x.a, doc: x.doc } : { n: x.n, a: x.a }; }); }; if (me.busy) return; me.busy = true; clDraw();
+  posApi('closingSave', { closing_id: me.id, date: me.d.date, expect: me.d.figures, out: list(me.out), inc: list(me.inc), counts: me.c, card: me.card, linepay: me.lp, keep: clStay(), note: me.why }).then(function (r) {
+    if (CL !== me) return; me.busy = false;
+    if (r.error) { toast(r.error); return clLoad(me.d.date).then(clDraw); }
+    store(CLKEY, null); me.done = r.closing; clDraw();
+  }).catch(function (e) { if (CL !== me) return; me.busy = false; clDraw(); toast(e.message + (e.net ? '。還沒確認有沒有存到，請再按一次「關帳」，不會重複' : '')); });
+}
+function clNum(v, k, max) { var s = CL.typed && v != null ? String(v) : ''; CL.typed = true; var n = k === 'del' ? (v == null ? '' : String(v).slice(0, -1)) : (s + k).slice(0, max); return n === '' ? null : +n; }
+function clKey(k) {
+  var i = CL.step, n;
+  if (i < 0) {
+    if (CL.busy || !CL.emp) { if (!CL.emp) { CL.err = '請先點自己的名字'; clDraw(); } return; }
+    CL.pin = k === 'clr' ? '' : k === 'del' ? CL.pin.slice(0, -1) : (CL.pin + k).slice(0, 4); if (CL.pin.length === 4) return clLogin();
+  } else if (i === 2) {
+    if (k === 'next') { CL.sel = CL_DEN[(CL_DEN.indexOf(CL.sel) + 1) % CL_DEN.length]; CL.typed = false; } else { n = clNum(CL.c[CL.sel], k, 3); if (n === null) delete CL.c[CL.sel]; else CL.c[CL.sel] = n; }
+  } else if (i === 3) { if (k === 'swap') { CL.chk = CL.chk === 'card' ? 'lp' : 'card'; CL.typed = false; } else CL[CL.chk] = clNum(CL[CL.chk], k, 6); }
+  else if (i === 4) { if (k === 'std') { CL.keep = 10000; CL.typed = false; } else CL.keep = clNum(CL.keep, k, 5) || 0; }
+  clKeep(); clDraw();
+}
+var CA = {
+  k: clKey, exit: clExit, back: function () { clGo(CL.step - 1); }, next: function () { if (!clOk()) return; if (CL.step === 4) clFresh(5); else clGo(CL.step + 1); }, save: clSave, drawer: function () { posDrawerOnly(); },
+  go: function (v) { v = +v; if (v === 0 || v === 5) clFresh(v); else clGo(v); },
+  emp: function (v) { if (CL.busy) return; CL.emp = CL.staff.filter(function (s) { return s.employee_id === v; })[0]; CL.pin = ''; CL.err = ''; clDraw(); },
+  sel: function (v) { CL.sel = +v; CL.typed = false; clDraw(); }, chk: function (v) { CL.chk = v; CL.typed = false; clDraw(); },
+  same: function (v) { CL[v] = clSys(v); CL.chk = v === 'card' ? 'lp' : 'card'; CL.typed = false; clKeep(); clDraw(); },
+  rm: function (v) { v = v.split(','); CL[v[0]].splice(+v[1], 1); clKeep(); clDraw(); },
+  day: function (v) { var me = CL; clLoad(v).then(function () { if (CL === me) clGo(0); }).catch(function (e) { toast(e.message); }); },
+  redo: function () { var me = CL, day = me.done.business_date; me.done = null; me.d = null; me.max = 0; me.step = 0; clLoad(day).then(function () { if (CL === me) clGo(0); }).catch(function (e) { toast(e.message); clExit(); }); }
+};
+document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('#rows .cl [data-c]'); if (b && !b.disabled && CL) CA[b.dataset.c](b.dataset.v); });
+document.addEventListener('submit', function (e) {
+  var k = e.target.dataset.k; if (!CL || !k) return; e.preventDefault();
+  var n = $('cl_' + k + 'N').value.trim(), a = parseInt($('cl_' + k + 'A').value.replace(/[^\d]/g, ''), 10) || 0; if (!n) return $('cl_' + k + 'N').focus(); if (!a) return $('cl_' + k + 'A').focus();
+  CL[k].push({ n: n, a: a }); clKeep(); clDraw();
+});
+document.addEventListener('input', function (e) { if (e.target.id === 'cl_why' && CL) { CL.why = e.target.value; clKeep(); } });
+
 // ---------- 按鈕 ----------
 var PA = {
-  shut: posClose, today: posToday, user: function () { switchUser(); mode = 'pos'; }, pay: posPay, clear: posClearDlg, drop: posDrop, merge: posMerge, move: function () { posMove(); },
+  shut: posClose, today: posToday, close: clOpen, user: function () { switchUser(); mode = 'pos'; }, pay: posPay, clear: posClearDlg, drop: posDrop, merge: posMerge, move: function () { posMove(); },
   seat: function (c) {
     var gs = posAt(c); if (!gs.length) return posOpen(c);
     P.at = c; P.g = gs.filter(function (g) { return g.cart.length; })[0] || gs[0]; P.cat = 0; P.find = null; posDraw();
@@ -1600,6 +1784,7 @@ function posCss() {
 }
 // 出單：座位、單號、品項；最下面寫已收現金（不是發票）
 var SLIP = { void: ['作廢 不用做', '已作廢', '刪單'], refund: ['退款單', '已退現金', '退款'] };   // 不是一般出單的標題
+function ticketPaid(r) { var o = r.order; return o.card ? '已退刷卡' : SLIP[o.status] ? SLIP[o.status][1] : ((r.payments || [])[0] || {}).method === 'card' ? '已刷信用卡' : '已收現金'; }
 function ticketLines(r) { return r.lines.filter(function (l) { return l.status === 'active'; }).sort(function (a, b) { return a.sort_no - b.sort_no; }); }
 function ticketSub(l) { return [posVar(l.variant_snapshot)].concat((l.options || []).map(function (x) { return x.name; }), l.quick || []).filter(Boolean).join('・'); }
 function ticketHtml(r) {
@@ -1609,7 +1794,7 @@ function ticketHtml(r) {
     return '<tr><td>' + esc(l.name_snapshot) + '</td><td class="r">×' + l.qty + '</td></tr>' + (sub ? '<tr><td class="s" colspan="2">' + esc(sub) + '</td></tr>' : '') + (l.note ? '<tr><td class="s" colspan="2">※ ' + esc(l.note) + '</td></tr>' : '');
   }).join('');
   return '<html><head><meta charset="utf-8">' + posCss() + '</head><body>' + (SLIP[o.status] ? '<h1>' + SLIP[o.status][0] + '</h1>' : o.is_today === false ? '<h1>舊單補印 不用做</h1>' : '') + '<h1>' + esc(o.table_code || '外帶') + (o.is_addon ? ' 加點' : '') + '</h1><div class="c">單號 ' + esc(o.order_no) + '　' + esc(posTime(o.paid_at)) + '</div><hr><table>' + rows +
-    '<tr><td class="t">' + (SLIP[o.status] ? SLIP[o.status][1] : '已收現金') + '</td><td class="t r">' + money(o.total) + '</td></tr></table><div class="c" style="margin-top:6px">' + esc(SLIP[o.status] ? (o.void_reason || '') + '　' + (o.voided_by || '') : o.staff_name || '') + '</div></body></html>';
+    '<tr><td class="t">' + ticketPaid(r) + '</td><td class="t r">' + money(o.total) + '</td></tr></table><div class="c" style="margin-top:6px">' + esc(SLIP[o.status] ? (o.void_reason || '') + '　' + (o.voided_by || '') : o.staff_name || '') + '</div></body></html>';
 }
 // 在 Star webPRNT Browser 裡開（網址列旁有這個 App 才有的 webkit 處理器）→ 直接印，不跳轉；在 Safari 裡 → PassPRNT
 var WEBPRNT = navigator.userAgent.indexOf('webPRNTSupportMessageHandler') >= 0 && !!(window.webkit && webkit.messageHandlers && webkit.messageHandlers.sendMessageHandler);
@@ -1644,7 +1829,7 @@ function ticketCanvas(r) {
     if (l.note) note('※ ' + l.note, 16);
   });
   y += 4; x.fillRect(0, y, W, 2); y += 10;
-  row(SLIP[o.status] ? SLIP[o.status][1] : '已收現金', money(o.total), 24, true);
+  row(ticketPaid(r), money(o.total), 24, true);
   if (SLIP[o.status]) note(o.void_reason || '', 18);
   var who = SLIP[o.status] ? (o.voided_by || '') + '　' + posTime(o.voided_at).slice(5) + ' ' + SLIP[o.status][2] : o.staff_name; if (who) t(who, 16, 'center');
   y += 6;

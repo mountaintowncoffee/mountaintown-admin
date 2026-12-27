@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-28-03  05:00  門市加「關帳紀錄」：近 31 天櫃檯關帳（誰、營業額、短溢、支出、取出、重新關帳前的舊紀錄）。後端 admin 2026-12-28-03（closingLog）。
  2026-12-28-02  04:20  門市「刪單紀錄」改「刪單、退款紀錄」，一起列出前幾天的單的退款（後端 admin 2026-12-28-02）。
  2026-12-28-01  03:50  門市加「刪單紀錄」：近 31 天櫃檯刪掉的單（誰、幾點、原因、退多少）。後端 admin 2026-12-28-01（voidLog）。
  2026-12-27-06  05:40  門市加「加減價紀錄」：近 31 天櫃檯有加價、減價的品項（哪張單、誰、多少）。後端 admin 2026-12-27-06（adjustLog）。
@@ -657,6 +658,12 @@
       <button class="primary" id="ccBtn">產生櫃檯核可碼</button>
       <div id="ccOut" style="margin-top:12px;font-size:34px;font-weight:700;letter-spacing:6px"></div>
       <div id="ccErr" class="error hidden" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h3>關帳紀錄</h3>
+      <p class="muted" style="margin:0 0 10px">櫃檯「關帳」存的紀錄，近 31 天。測試期間不會記進帳務，正式的帳還是以 iCHEF 關帳為準。</p>
+      <button id="clBtn">看紀錄</button>
+      <div id="clOut" style="margin-top:12px;overflow-x:auto"></div>
     </div>
     <div class="card">
       <h3>刪單、退款紀錄</h3>
@@ -3016,6 +3023,22 @@
       }).catch(function (e) { bt.disabled = false; $('ccOut').textContent = ''; $('ccErr').textContent = e.message; $('ccErr').classList.remove('hidden'); });
     });
   })();
+  $('clBtn').addEventListener('click', function () {
+    var bt = $('clBtn'), out = $('clOut'); bt.disabled = true; out.textContent = '讀取中…';
+    adminFn('closingLog').then(function (r) {
+      bt.disabled = false; out.textContent = ''; var list = r.rows || [], m = function (n) { return (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString(); }, gap = function (n) { return n ? (n > 0 ? '多 ' : '少 ') + m(Math.abs(n)) : '一樣'; };
+      if (!list.length) { out.textContent = '近 31 天沒有關帳紀錄。'; return; }
+      var t = document.createElement('table'), h = document.createElement('tr');
+      ['日期', '關帳', '營業淨額', '現金', 'LINE Pay', '信用卡', '退款', '支出', '臨時收入', '現金短溢', 'LINE Pay 核對', '信用卡核對', '取出', '預留', '備註'].forEach(function (c) { var th = document.createElement('th'); th.textContent = c; h.appendChild(th); }); t.appendChild(h);
+      list.forEach(function (x) {
+        var tr = document.createElement('tr'), item = function (a, n) { return n ? m(n) + '（' + a.map(function (y) { return y.n + ' ' + y.a; }).join('、') + '）' : m(0); }; if (x.replaced_at) tr.style.opacity = '.5';
+        [x.business_date.slice(5).replace('-', '/'), new Date(x.created_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' ' + (x.staff_name || '') + (x.replaced_at ? '（已重新關帳）' : ''), m(x.net_sales), m(x.cash_sales), m(x.linepay_sales), m(x.card_sales), m(x.refund_cash + x.refund_card), item(x.petty_out, x.petty_out_total), item(x.petty_in, x.petty_in_total),
+          gap(x.over_short), gap(x.linepay_actual - x.linepay_sales), gap(x.card_actual - x.card_sales + x.refund_card), m(x.withdrawn), m(x.float_keep), x.note || ''].forEach(function (c) { addCell(tr, c); });
+        t.appendChild(tr);
+      });
+      out.appendChild(t);
+    }).catch(function (e) { bt.disabled = false; out.textContent = e.message; });
+  });
   $('vdBtn').addEventListener('click', function () {
     var bt = $('vdBtn'), out = $('vdOut'); bt.disabled = true; out.textContent = '讀取中…';
     adminFn('voidLog').then(function (r) {
@@ -3322,6 +3345,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-28-02</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-28-03</div>
 </body>
 </html>
