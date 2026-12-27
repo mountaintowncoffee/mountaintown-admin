@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-28-02  04:20  門市「刪單紀錄」改「刪單、退款紀錄」，一起列出前幾天的單的退款（後端 admin 2026-12-28-02）。
  2026-12-28-01  03:50  門市加「刪單紀錄」：近 31 天櫃檯刪掉的單（誰、幾點、原因、退多少）。後端 admin 2026-12-28-01（voidLog）。
  2026-12-27-06  05:40  門市加「加減價紀錄」：近 31 天櫃檯有加價、減價的品項（哪張單、誰、多少）。後端 admin 2026-12-27-06（adjustLog）。
  2026-12-27-05  05:10  補助審核（負責人 12/27「可以寫」）：人事加「補助審核」分頁（待審核、長期會費、最近審核；看照片、核准、退回、撤銷、會費提前結束），首頁加補助待審核件數。後端 admin 2026-12-27-03
@@ -658,8 +659,8 @@
       <div id="ccErr" class="error hidden" style="margin-top:8px"></div>
     </div>
     <div class="card">
-      <h3>刪單紀錄</h3>
-      <p class="muted" style="margin:0 0 10px">櫃檯刪掉的已結帳單，近 31 天。「改單重結」是點錯後改好再結，會另外有一張新單。</p>
+      <h3>刪單、退款紀錄</h3>
+      <p class="muted" style="margin:0 0 10px">櫃檯刪掉的已結帳單，近 31 天。「改單重結」是點錯後改好再結，會另外有一張新單。「退款」是前幾天的單，算在退款那天。</p>
       <button id="vdBtn">看紀錄</button>
       <div id="vdOut" style="margin-top:12px;overflow-x:auto"></div>
     </div>
@@ -3018,15 +3019,15 @@
   $('vdBtn').addEventListener('click', function () {
     var bt = $('vdBtn'), out = $('vdOut'); bt.disabled = true; out.textContent = '讀取中…';
     adminFn('voidLog').then(function (r) {
-      bt.disabled = false; out.textContent = ''; var list = r.rows || [], del = list.filter(function (x) { return x.void_kind === 'delete'; });
-      if (!list.length) { out.textContent = '近 31 天沒有刪單。'; return; }
+      bt.disabled = false; out.textContent = ''; var list = r.rows || [], del = list.filter(function (x) { return x.void_kind === 'delete'; }), rf = list.filter(function (x) { return x.void_kind === 'refund'; }), add = function (a, x) { return a + x.total; };
+      if (!list.length) { out.textContent = '近 31 天沒有刪單和退款。'; return; }
       var hm = function (t) { return new Date(t).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false, hour: '2-digit', minute: '2-digit' }); };
-      var sum = document.createElement('p'); sum.style.margin = '0 0 8px'; sum.textContent = '整張刪掉 ' + del.length + ' 張，退 $' + del.reduce(function (a, x) { return a + x.total; }, 0).toLocaleString() + '；改單重結 ' + (list.length - del.length) + ' 張'; out.appendChild(sum);
+      var sum = document.createElement('p'); sum.style.margin = '0 0 8px'; sum.textContent = '整張刪掉 ' + del.length + ' 張，退 $' + del.reduce(add, 0).toLocaleString() + '；退款 ' + rf.length + ' 筆，退 $' + rf.reduce(add, 0).toLocaleString() + '；改單重結 ' + (list.length - del.length - rf.length) + ' 張'; out.appendChild(sum);
       var t = document.createElement('table'), h = document.createElement('tr');
-      ['日期', '單號', '桌號', '品項', '金額', '結帳', '刪單', '原因'].forEach(function (c) { var th = document.createElement('th'); th.textContent = c; h.appendChild(th); }); t.appendChild(h);
+      ['日期', '類別', '原單', '桌號', '品項', '金額', '結帳', '刪單／退款', '原因'].forEach(function (c) { var th = document.createElement('th'); th.textContent = c; h.appendChild(th); }); t.appendChild(h);
       list.forEach(function (x) {
         var tr = document.createElement('tr');
-        [x.business_date.slice(5).replace('-', '/'), x.order_no, x.table_code || '外帶', x.items || '', '$' + x.total.toLocaleString(), hm(x.paid_at) + ' ' + (x.staff_name || ''), hm(x.voided_at) + ' ' + (x.voided_by || ''), x.void_reason || ''].forEach(function (c) { addCell(tr, c); });
+        [x.business_date.slice(5).replace('-', '/'), { delete: '整張刪掉', redo: '改單重結', refund: '退款' }[x.void_kind], (x.order_date !== x.business_date ? x.order_date.slice(5).replace('-', '/') + ' ' : '') + x.order_no, x.table_code || '外帶', x.items || '', '$' + x.total.toLocaleString(), hm(x.paid_at) + ' ' + (x.staff_name || ''), hm(x.voided_at) + ' ' + (x.voided_by || ''), x.void_reason || ''].forEach(function (c) { addCell(tr, c); });
         t.appendChild(tr);
       });
       out.appendChild(t);
@@ -3321,6 +3322,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-28-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-28-02</div>
 </body>
 </html>
