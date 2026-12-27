@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-28-03  04:30  負責人 12/28「換桌直接做」：點單頁加「換桌」，整組的餐點、人數、時間、已結帳的單一起搬；同桌多組可以整桌換或只換一組。後端 pos 2026-12-28-03。
  2026-12-28-02  04:20  負責人 12/28「可以寫」：「今天的單」改「查單」，可以選日期、往回 60 天，用桌號、單號、品名、金額找；點單子看明細。
                        前幾天的單可以「退款」（勾品項或輸入金額，開錢櫃、印退款單，算退款當天的現金，原單不改）。後端 pos 2026-12-28-02。
  2026-12-28-01  03:50  負責人 12/28「每個店員都可以刪，可以寫」：「今天的單」加「刪單」。改單重結＝原單作廢、品項回到那一桌的未結帳；整張刪掉＝選原因、退現金。
@@ -244,6 +245,7 @@
   .pg-fld, .pgd .pg-fld { font:inherit; letter-spacing:0; color:inherit; width:100%; min-height:50px; border:1px solid #B9B1A6; border-radius:12px; padding:0 14px; font-size:20px; margin-bottom:10px; background:#fff; } .pg-fld[hidden], .pgd .pg-fld[hidden] { display:none; }
   .pg-two { display:grid; grid-template-columns:1fr 1fr; gap:22px; } .pg-two > div { min-width:0; } .pg-scr { max-height:300px; overflow:auto; }
   .pgd .pg-ck { display:flex; flex-direction:row; color:var(--ink); align-items:center; gap:10px; min-height:46px; border-bottom:1px solid #EEEAE4; cursor:pointer; } .pgd .pg-ck input { width:22px; height:22px; accent-color:var(--brand); flex:none; } .pgd .pg-ck span { flex:1; min-width:0; } .pgd .pg-ck small { color:var(--muted); font-size:13px; }
+  .pgd .pg-mv { margin-top:10px; } .pgd .pg-mv .btn { flex:0 0 84px; min-height:58px; padding:4px; line-height:1.25; } .pg-mv small { display:block; font-size:13px; color:var(--muted); font-weight:400; }
   .pg-fbar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; } .pgd .pg-fbar .pg-fld { margin:0; min-height:46px; font-size:16px; flex:1 1 200px; width:auto; min-width:0; } .pgd .pg-fbar #pgDate { flex:0 0 165px; }
   .pg-found { height:46vh; overflow:auto; } .pg-found h3 { position:sticky; top:0; background:#fff; padding:4px 0 6px; z-index:1; } .pg-found .pg-ln .btn { padding:0 12px; flex:none; } .pgd [hidden] { display:none !important; }
   .pg-big { display:flex; justify-content:space-between; align-items:baseline; font-weight:800; font-size:24px; margin:0 0 10px; } .pg-chg { font-size:44px; font-weight:800; line-height:1.1; margin:6px 0 14px; }
@@ -334,7 +336,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-28-02</div>
+<div class="ver">櫃檯版本 2026-12-28-03</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -1253,7 +1255,7 @@ function posDrawOrder() {
   var top = g.paid.length ? '<button data-a="clear">' + (out ? '結束這單' : '清桌') + '</button>' : many ? '<button data-a="drop">刪除這組</button>' : g.cart.length ? '<button data-a="drop">取消這單</button>' : '';
   $('rows').innerHTML = '<div class="pg pg-wrap"><section class="pg-left"><div class="pg-head"><button class="bk" data-a="back" aria-label="回桌位圖">‹</button><h2>' + esc(P.at) + (out ? '' : '<small>坐了 ' + posMins(g) + ' 分鐘</small>') + '</h2>' + top + '</div>' +
     '<div class="pg-grp">' + (many ? gs.map(function (q, i) { return '<button data-a="grp" data-v="' + i + '" class="' + (q === g ? 'on' : '') + '">第 ' + (i + 1) + ' 組・' + posGuests(q) + '</button>'; }).join('') : '') +
-    '<button class="add" data-a="newgrp">＋ 新的一組</button>' + (many ? '<button data-a="merge">合併</button>' : '') + '</div>' +
+    '<button class="add" data-a="newgrp">＋ 新的一組</button>' + (many ? '<button data-a="merge">合併</button>' : '') + (gs.some(function (q) { return q.paid.length || q.cart.length; }) ? '<button data-a="move">換桌</button>' : '') + '</div>' +
     '<div class="pg-lines"><h3 class="un"><span>這次要點的（未結帳）</span>' + (g.cart.length ? '<span>' + posCount(g.cart) + ' 項</span>' : '') + '</h3>' +
     (g.cart.map(function (l, i) {
       var s = posSub(l);
@@ -1409,6 +1411,28 @@ function posMerge() {
     } });
 }
 
+// ---------- 換桌：整組搬過去；新桌有人就變成同桌的另一組 ----------
+function posMove(one) {
+  var g = P.g, at = P.at, gs = posAt(at).filter(function (q) { return q.paid.length || q.cart.length; }), many = gs.length > 1 && gs.indexOf(g) >= 0, list = one === true || at === OUT ? [g] : gs, floors = {};
+  P.seats.forEach(function (s) { if (s.code !== at) (floors[s.floor] = floors[s.floor] || []).push(s); });
+  posDlg('<h2>' + esc(at) + ' 要換到哪一桌？</h2>' + (many && at !== OUT ? '<div class="chips"><button class="btn' + (one === true ? '' : ' pri') + '" data-a="all">整桌一起換（' + gs.length + ' 組）</button><button class="btn' + (one === true ? ' pri' : '') + '" data-a="one">只換第 ' + (posAt(at).indexOf(g) + 1) + ' 組</button></div>' : '') +
+    Object.keys(floors).map(function (f) { return '<div class="chips pg-mv">' + floors[f].map(function (s) { var n = posAt(s.code); return '<button class="btn" data-a="to" data-v="' + esc(s.code) + '"><b>' + esc(s.code) + '</b><small>' + (n.length ? '有人' : s.seats + ' 人座') + '</small></button>'; }).join('') + '</div>'; }).join('') +
+    '<div class="acts"><button class="btn" data-a="shut">取消</button></div>', true, {
+    all: function () { posMove(); }, one: function () { posMove(true); },
+    to: function (code) {
+      if (P.busy) return; P.busy = true; posClose();
+      list.reduce(function (a, q) { return a.then(function () { return posWait(q); }); }, Promise.resolve()).then(function () {
+        return posWrite(posApi('groupsMove', { group_ids: list.map(function (q) { return q.group_id; }), table_code: code }));
+      }).then(function (r) {
+        P.busy = false; if (r.error) return posReload(r.error);
+        var id = g.group_id, had = posAt(code).length, m = r.groups.map(posGroup);
+        P.groups = P.groups.filter(function (q) { return list.indexOf(q) < 0; }).concat(m);
+        P.at = code; P.g = m.filter(function (q) { return q.group_id === id; })[0] || m[0]; posTidy(); posDraw();
+        toast('已從 ' + at + ' 換到 ' + code + (had ? '，和原本的客人分成不同組' : ''));
+      }).catch(function (e) { P.busy = false; toast(e.message); });
+    } });
+}
+
 // ---------- 查單：今天或往回 60 天，看明細、補印、刪單（今天）、退款（前幾天） ----------
 var F = { date: null, q: '', all: true, rows: [], today: null, min: null, n: 0 };
 function posToday() { F.date = null; F.q = ''; F.all = true; F.rows = []; posFindOpen(); }
@@ -1544,7 +1568,7 @@ function posVoidDo(o, kind, why) {
 
 // ---------- 按鈕 ----------
 var PA = {
-  shut: posClose, today: posToday, user: function () { switchUser(); mode = 'pos'; }, pay: posPay, clear: posClearDlg, drop: posDrop, merge: posMerge,
+  shut: posClose, today: posToday, user: function () { switchUser(); mode = 'pos'; }, pay: posPay, clear: posClearDlg, drop: posDrop, merge: posMerge, move: function () { posMove(); },
   seat: function (c) {
     var gs = posAt(c); if (!gs.length) return posOpen(c);
     P.at = c; P.g = gs.filter(function (g) { return g.cart.length; })[0] || gs[0]; P.cat = 0; P.find = null; posDraw();
