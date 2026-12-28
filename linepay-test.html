@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：linepay-test.html（LINE Pay 收款測試頁）｜ 放在 GitHub Pages：mountaintown-admin ｜ 後端：Supabase 雲端小程式 pos（lpTest）
+ 2026-12-29-01  加「用鏡頭掃」（pay-scan.js）：試 iPad 的鏡頭能不能讀客人的付款碼；不用登入、不用金鑰就能試，讀到的碼不會送出去。也可以用掃描槍掃進欄位。
  2026-12-28-01  新增（負責人 12/28「line pay收款先測試」）：連 LINE Pay 的測試環境，試付款、查詢、退款。不會動到真的錢，不寫進訂單。
                 要先在同一個瀏覽器登入櫃檯頁（沿用裝置核可和員工登入）。頁面裡沒有金鑰。測完可刪。
 -->
@@ -19,14 +20,22 @@
   button{font-size:18px;min-height:54px;padding:0 18px;border:0;border-radius:12px;background:#b5562c;color:#fff;font-weight:600;flex:1 1 150px}
   button.sub{background:#5a524b}button:disabled{opacity:.45}
   .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
-  #msg{padding:14px 16px;border-radius:12px;background:#fff;margin-top:18px;white-space:pre-wrap;overflow-wrap:anywhere}
-  #msg.ok{background:#dff0e3;color:#1f5130}#msg.ng{background:#f8dcd5;color:#7a2a16}
+  .out,#msg{padding:14px 16px;border-radius:12px;background:#fff;margin-top:18px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .out.ok,#msg.ok{background:#dff0e3;color:#1f5130}.out.ng,#msg.ng{background:#f8dcd5;color:#7a2a16}
+  video{width:100%;max-height:52vh;object-fit:cover;background:#2b2622;border-radius:12px;display:block}
+  h2{font-size:19px;margin:22px 0 4px}[hidden]{display:none!important}
   a{color:#2c6fb7}.ver{margin-top:28px;font-size:12px;color:#8a8178}
 </style>
 </head>
 <body><main>
 <h1>LINE Pay 收款測試</h1>
 <p>這頁連的是 LINE Pay 的測試環境，不會收到或退掉真的錢。</p>
+<h2>先試鏡頭</h2>
+<p>不用金鑰就能試。打開手機 LINE Pay 的付款碼，對著鏡頭。這裡只看讀不讀得到，不會付款，付款碼也不會送出去。</p>
+<div id="cam" hidden><video id="v" muted playsinline></video></div>
+<div class="row" style="margin-top:10px"><button id="scan">用鏡頭掃</button><button id="flip" class="sub" hidden>換前後鏡頭</button><button id="stop" class="sub" hidden>關掉鏡頭</button></div>
+<div id="cmsg" class="out" role="status" hidden></div>
+<h2>再試收款</h2>
 <label for="code">1. 付款碼（18 位數字）</label>
 <p>不能用手機 LINE 的付款碼。請開 <a href="https://sandbox-web-pay.line.me/web/sandbox/payment/oneTimeKey?countryCode=TW" target="_blank" rel="noopener">LINE Pay 的測試付款碼</a>，把數字打進來，5 分鐘內有效。</p>
 <input id="code" inputmode="numeric" autocomplete="off" maxlength="24">
@@ -34,8 +43,10 @@
 <input id="amt" inputmode="numeric" value="100">
 <div class="row"><button id="pay">付款</button><button id="check" class="sub" disabled>查詢這筆</button><button id="refund" class="sub" disabled>退款</button></div>
 <div id="msg" role="status">準備中…</div>
-<div class="ver">LINE Pay 測試頁版本 2026-12-28-01</div>
+<div class="ver">LINE Pay 測試頁版本 2026-12-29-01</div>
 </main>
+<script src="lib/zxing-0.21.3.min.js"></script>
+<script src="pay-scan.js?v=2026-12-29-01"></script>
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/pos', DKEY = 'mt_counter_device', OKEY = 'mt_counter_op';
 function $(i) { return document.getElementById(i); }
@@ -73,6 +84,17 @@ $('pay').onclick = function () {
 };
 $('check').onclick = function () { run('查詢', 'check', { order_id: last.id }); };
 $('refund').onclick = function () { run('退款', 'refund', { order_id: last.id, amount: last.amt }); };
+// ---------- 鏡頭 ----------
+function cs(t, c) { $('cmsg').hidden = false; $('cmsg').textContent = t; $('cmsg').className = 'out ' + (c || ''); }
+function cam(on) { $('cam').hidden = $('flip').hidden = $('stop').hidden = !on; $('scan').hidden = on; }
+var t0 = 0, SC = { video: $('v'),
+  onCode: function (n) { cam(false); cs('讀到了 ✓　花 ' + ((Date.now() - t0) / 1000).toFixed(1) + ' 秒\n付款碼最後 4 碼：' + n.slice(-4), 'ok'); $('code').value = n; },
+  onOther: function () { cs('讀到別種條碼，不是付款碼，請對準 LINE Pay 的付款條碼。', 'ng'); },
+  onError: function (m) { cam(false); cs(m, 'ng'); } };
+$('scan').onclick = function () { t0 = Date.now(); cam(true); cs('鏡頭打開了，把付款碼放到畫面中間，離鏡頭約 15～20 公分。'); PayScan.start(SC); };
+$('flip').onclick = function () { t0 = Date.now(); PayScan.flip(SC); };
+$('stop').onclick = function () { PayScan.stop(); cam(false); cs('鏡頭關掉了。'); };
+document.addEventListener('visibilitychange', function () { if (document.hidden && !$('cam').hidden) $('stop').onclick(); });
 api('ready').then(function () { say('準備好了，可以開始測試。', 'ok'); }).catch(function (e) { say(e.message, 'ng'); });
 </script>
 </body></html>
