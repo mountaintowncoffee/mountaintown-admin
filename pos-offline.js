@@ -1,6 +1,7 @@
 /*
  ===== 版本紀錄（最新在最上面）=====
  檔名：pos-offline.js（櫃檯斷網模式）｜ 放在 GitHub Pages：mountaintown-admin ｜ 由 counter.html 載入，後端：雲端小程式 pos 的 offlineSync
+ 2026-12-29-02  會員結帳遇到斷網時，提醒剛才可能已經扣到，先查單再收錢（會員儲值上線一起改）。
  2026-12-29-01  新增（負責人 12/29「可以寫」）：網路斷掉時先請店員連手機熱點；連不上就用「斷網模式」，點單、現金、信用卡、印單、開錢櫃、清桌、換桌照常，
                 單子先存在這台 iPad（單號「離01」），網路恢復後自動補傳，換成正式單號，同一張不會重複。
                 LINE Pay、會員、儲值、查以前的單、刪單、退款、關帳不行。斷網時沒辦法核對密碼，所以不鎖畫面，選名字就能用。
@@ -84,7 +85,7 @@
   function checkout(x) {
     var old = O.orders.filter(function (o) { return o.request_id === x.request_id; })[0];
     if (old) return Object.assign(shown(old), { group: group(old.group_id) || null });
-    if (x.member) return { error: '斷網時不能用會員，請改成不用會員再結帳' };
+    if (x.member) return { error: '斷網時不能用會員。如果剛才已經按過結帳，可能已經扣到，請先連熱點查單，不要再收一次；還沒按過就改成不用會員' };
     if (x.method !== 'cash' && x.method !== 'card') return { error: '斷網時只能收現金和信用卡' };
     var live = P.groups.filter(function (g) { return g.group_id === x.group.group_id; })[0]; if (!live) return { error: '找不到這一組，請回桌位圖再點一次' };
     if (!live.guests) return { error: '請先填顧客人數' };
