@@ -2,9 +2,10 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
- 2026-12-29-02  負責人 12/29「可以寫」會員與儲值（照預覽）：左邊加「會員」分頁：用手機、末三碼、名字找人，看餘額、優惠券、累積消費、儲值和使用紀錄；儲值（現金、信用卡、LINE Pay，
+ 2026-12-29-03  負責人 12/29「可以寫」會員與儲值（照預覽）：左邊加「會員」分頁：用手機、末三碼、名字找人，看餘額、優惠券、累積消費、儲值和使用紀錄；儲值（現金、信用卡、LINE Pay，
                        單次滿 2,000 送 4 張券）、取消儲值、新增、修改、可坐三樓、綁定確認。結帳可以找會員：哪一杯用券、要不要扣儲值，不夠的再用別的方式付；單子印剩餘餘額和券。
-                       刪單、退款會把券和餘額還給會員；關帳小結列出儲值、扣儲值、優惠券。修改品項加「可以用飲料券」。後端 pos 2026-12-29-02。
+                       刪單、退款會把券和餘額還給會員；關帳小結列出儲值、扣儲值、優惠券。修改品項加「可以用飲料券」。後端 pos 2026-12-29-03。
+ 2026-12-29-02  負責人 12/29「可以寫」：斷網模式（新檔 pos-offline.js、counter-sw.js）。網路斷了先請店員連手機熱點，連不上可以先點單、收現金、刷卡、印單，恢復後自動補傳。後端 pos 2026-12-29-02。
  2026-12-29-01  負責人 12/29「用ipad鏡頭。可以寫」：結帳加「LINE Pay」。用 iPad 鏡頭掃客人的付款碼（pay-scan.js，也可以手動輸入 18 位數字），收到才印單、不開錢櫃；沒收到會說原因，可以重掃或換別種付款。
                        網路卡住時顯示「確認中」，自動查到有結果為止，同一筆不會扣兩次；關掉再打開也會接著確認。LINE Pay 的單刪單、退款，會直接退回客人的 LINE Pay。
                        還沒設定 LINE Pay 金鑰時不會出現這個按鈕；連測試環境時畫面會寫「測試」。後端 pos 2026-12-29-01。
@@ -376,7 +377,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-29-02</div>
+<div class="ver">櫃檯版本 2026-12-29-03</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -2200,6 +2201,7 @@ function posDrawerOnly() {
   location.href = 'starpassprnt://v1/print/nopreview?' + q;
 }
 </script>
+<script src="pos-offline.js?v=2026-12-29-01"></script>
 
 
 </body>
