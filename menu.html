@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：menu.html（菜單管理）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-29-01  負責人 12/29「可以寫」會員與儲值：修改品項加「可以用 $200 飲料券」（櫃檯結帳時才能選用券）。
  2026-12-18-01  19:00  甜點盤點分頁配合櫃檯改成「每日盤點」：每日表格改成「盤點數量」「賣出（上次盤點起）」，拿掉開店欄。
  2026-12-15-05  負責人登入後，頁首下方加後台共用選單 admin-nav.js（首頁／人事／帳務／門市），拿掉原本的「回後台」等連結
  2026-12-15-04  負責人 12/15「可以寫」日文、韓文菜單：修改品項、修改分類、店內規則上方有「中文／EN／日本語／한국어」小分頁，
@@ -440,6 +441,7 @@ function drawItem() {
     '<div class="grid2"><label class="f">分類<select class="i" id="iCat">' + D.categories.map(function (c) { return '<option value="' + c.id + '"' + (c.id === i.category_id ? ' selected' : '') + '>' + esc(c.name_zh) + '</option>'; }).join('') + '</select></label>' +
     '<label class="f">排序（數字小的在前，空白＝排最後）<input class="i" id="iSort" inputmode="numeric" value="' + esc(i.sort_order) + '"></label></div>' +
     '<label class="f" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="iVis"' + (i.visible ? ' checked' : '') + '> 顯示在菜單上</label>' +
+    '<label class="f" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="iCup"' + (i.coupon_ok ? ' checked' : '') + '> 可以用 $200 飲料券（零售規格不算）</label>' +
     '<div class="muted" style="margin:8px 0 6px">規格與價格（例如 熱、冰、單一；豆子或濾掛請勾「零售」）</div>' +
     '<div class="vrow muted"><span>規格名稱</span><span>價格</span><span>零售</span><span>顯示</span><span></span></div>' +
     i.variants.map(function (v, k) {
@@ -455,7 +457,7 @@ function readItem() {
   var i = editing;
   i.name_zh = $('iZh').value; i.name_en = $('iEn').value; i.desc_zh = $('iDZh').value; i.desc_en = $('iDEn').value;
   i.trNew = { ja: { name: $('iJaN').value.trim(), desc: $('iJaD').value.trim() }, ko: { name: $('iKoN').value.trim(), desc: $('iKoD').value.trim() } };
-  i.category_id = $('iCat').value; i.sort_order = $('iSort').value.trim(); i.visible = $('iVis').checked;
+  i.category_id = $('iCat').value; i.sort_order = $('iSort').value.trim(); i.visible = $('iVis').checked; i.coupon_ok = $('iCup').checked;
   [].forEach.call($('mbox').querySelectorAll('[data-k]'), function (el) {
     var v = i.variants[+el.getAttribute('data-k')], f = el.getAttribute('data-f');
     v[f] = el.type === 'checkbox' ? el.checked : el.value.trim();
@@ -472,7 +474,7 @@ function saveItem() {
     if (!/^\d+$/.test(String(i.variants[k].price))) { $('iErr').textContent = '價格要是 0 以上的整數'; return; }
   }
   var payload = { id: i.id, category_id: i.category_id, name_zh: i.name_zh, name_en: i.name_en, desc_zh: i.desc_zh, desc_en: i.desc_en,
-    sort_order: i.sort_order === '' ? null : +i.sort_order, visible: i.visible,
+    sort_order: i.sort_order === '' ? null : +i.sort_order, visible: i.visible, coupon_ok: !!i.coupon_ok,
     variants: i.variants.map(function (v) { return { id: v.id || null, name: v.name, price: +v.price, is_retail: !!v.is_retail, visible: !!v.visible }; }), tr: i.trNew };
   $('iErr').textContent = '儲存中…';
   api('menuSaveItem', { item: payload }).then(function (r) {
