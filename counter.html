@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-30-04  負責人 12/30「可以做」：桌位圖加「開錢櫃」（沒有結帳時用，要選原因，記錄誰、幾點；斷網時也能開，恢復後補記）。每日盤點配合「結帳自動扣庫存」改說法（換系統時才啟用，現在照舊）。後端 pos 2026-12-30-05。
  2026-12-30-03  負責人 12/30 04:37：會員頁加「改券」，可以改優惠券張數，要選或寫原因，記錄誰改的（從幾張改成幾張）。後端 pos 2026-12-30-04。
  2026-12-30-02  電子發票接光貿（負責人 12/30「可以寫」）：發票的 QR Code 改用真的畫法、載具規則照光貿、還沒開好和沒開成功會寫清楚（都在 pos-invoice.js）。現在還是測試，不會真的開。後端 pos 2026-12-30-03。
  2026-12-30-01  負責人 12/30「可以寫」電子發票（先做跟廠商無關的部分，新檔 pos-invoice.js）：結帳和儲值多一格「載具或統編」，會自己判斷；掃載具、捐贈；空白＝印紙本。會員用過的載具會記住，下次自動帶入。
@@ -381,7 +382,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-30-03</div>
+<div class="ver">櫃檯版本 2026-12-30-04</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -790,7 +791,7 @@ function drawStock() {
 function drawStockList() {
   $('catTitle').textContent = '甜點庫存';
   var low = lowItems(), html = '';
-  if (!S.closed_by) html += '<div class="banner"><span>今天還沒做每日盤點。每天做一次，才算得出每天賣了多少。</span><button class="btn" onclick="goView(\'close\')">每日盤點</button></div>';
+  if (!S.closed_by) html += '<div class="banner"><span>今天還沒做每日盤點。' + (S.auto ? '' : '每天做一次，才算得出每天賣了多少。') + '</span><button class="btn" onclick="goView(\'close\')">每日盤點</button></div>';
   if (low.length) {
     var self = low.filter(function (i) { return i.source === 'self'; }), vend = {};
     low.filter(function (i) { return i.source !== 'self'; }).forEach(function (i) { var k = i.vendor || '廠商未設定'; (vend[k] = vend[k] || []).push(i); });
@@ -826,7 +827,7 @@ function drawCount(kind) {
   if (isOpen) S.items.forEach(function (i) { if (counts[i.id] === undefined) counts[i.id] = i.on_hand; });
   var who = isOpen ? S.opened_by : S.closed_by;
   var intro = isOpen ? '每樣甜點實際點一次。數字對就不用動，不對就改成實際的數量，最後按「確認」。'
-                     : '每天做一次，早上或晚上都可以。每樣甜點數一下現在有幾個，全部填完後按「完成每日盤點」。系統會算出上次盤點到現在賣了幾個，數到 0 的會自動標 Sold Out。';
+                     : S.auto ? '每天做一次，早上或晚上都可以。結帳時系統已經扣掉賣出的數量，這裡核對實際的數量是否一樣。' : '每天做一次，早上或晚上都可以。每樣甜點數一下現在有幾個，全部填完後按「完成每日盤點」。系統會算出上次盤點到現在賣了幾個，數到 0 的會自動標 Sold Out。';
   var html = '<div class="meta" style="font-size:15px">' + intro + (who ? '<br>今天已由 ' + esc(who) + ' 做過，再做一次會用新的數字修正。' : '') + '</div>';
   html += S.items.map(function (i) {
     var v = counts[i.id], blank = v === undefined || v === '';
@@ -856,7 +857,8 @@ function calcRow(kind, i) {
   if (v === undefined || v === '') { el.textContent = kind === 'close' ? '還沒填' : ''; el.className = 'calc'; return; }
   var d = i.on_hand - v;
   if (kind === 'close') {
-    if (d >= 0) { el.textContent = '賣出 ' + d; el.className = 'calc'; }
+    if (S.auto && d >= 0) { el.textContent = d ? '比系統少 ' + d + '，可能漏記報廢、試吃' : '和系統一樣'; el.className = d ? 'calc warn' : 'calc'; }
+    else if (d >= 0) { el.textContent = '賣出 ' + d; el.className = 'calc'; }
     else { el.textContent = '比系統多 ' + (-d) + '，可能漏記進貨'; el.className = 'calc warn'; }
   } else {
     if (d === 0) { el.textContent = '和系統一樣'; el.className = 'calc'; }
@@ -878,7 +880,7 @@ function submitCount(kind) {
     busy = false;
     if (r.error) { $('cntErr').textContent = r.error; return; }
     if (kind === 'open') toast('開店數量已確認' + (r.backfilled ? '（昨天沒有打烊盤點，已用今天的數字補算昨天賣出）' : ''));
-    else toast('每日盤點完成：上次盤點到現在共賣出 ' + r.sold + ' 個' + (r.sold_out ? '，' + r.sold_out + ' 樣已自動標 Sold Out' : ''));
+    else toast(r.auto ? '每日盤點完成：' + (r.less || r.more ? [r.less ? '比系統少 ' + r.less + ' 個' : '', r.more ? '比系統多 ' + r.more + ' 個' : ''].filter(Boolean).join('，') + '，已改成盤點的數量' : '和系統一樣') + (r.sold_out ? '，' + r.sold_out + ' 樣已標 Sold Out' : '') : '每日盤點完成：上次盤點到現在共賣出 ' + r.sold + ' 個' + (r.sold_out ? '，' + r.sold_out + ' 樣已自動標 Sold Out' : ''));
     counts = {}; sview = 'list'; loadStock();
   }).catch(function (e) { busy = false; $('cntErr').textContent = e.message; });
 }
@@ -1273,12 +1275,12 @@ function posDrawMap() {
     return '<b>' + esc(s.code) + '</b><strong>' + (posPeople(gs) || '?') + '/' + s.seats + ' 人</strong><i>' + Math.max.apply(null, gs.map(posMins)) + ' 分</i>' + (gs.some(function (g) { return g.cart.length; }) ? '<u>未結帳</u>' : '');
   }
   $('rows').innerHTML = '<div class="pg" style="display:contents"><div class="pg-top"><h2>桌位</h2><p>有人 ' + used.length + ' 桌，' + used.reduce(function (a, s) { return a + posPeople(posAt(s.code)); }, 0) + ' 位客人</p>' +
-    '<button class="btn" data-a="today">查單</button><button class="btn" data-a="close">關帳</button><button class="btn" data-a="user">' + esc(op ? op.name : '') + '・切換</button>' +
+    '<button class="btn" data-a="today">查單</button><button class="btn" data-a="drawer">開錢櫃</button><button class="btn" data-a="close">關帳</button><button class="btn" data-a="user">' + esc(op ? op.name : '') + '・切換</button>' +
     '<button class="btn pri" data-a="seat" data-v="' + OUT + '">' + (out.length ? '外帶（未結帳）' : '＋ 外帶') + '</button></div>' +
     '<div class="pg-stage"><div class="pg-map" id="pgMap" data-r="' + (W / H) + '">' + on.map(function (s) {
       return '<button class="pg-tb' + (s.shape === '圓桌' ? ' round' : '') + (posAt(s.code).length ? ' use' : '') + '" style="left:' + (s.map_x - x0) / W * 100 + '%;top:' + (s.map_y - y0) / H * 100 + '%;width:' + S / W * 100 + '%;height:' + S / H * 100 + '%" data-a="seat" data-v="' + esc(s.code) + '">' + face(s) + '</button>';
     }).join('') + '</div></div>' + (rest.length ? '<div class="pg-rest">' + rest.map(function (s) { return '<button class="btn" data-a="seat" data-v="' + esc(s.code) + '">' + esc(s.code) + (posAt(s.code).length ? '（有人）' : '') + '</button>'; }).join('') + '</div>' : '') + '</div>';
-  posFit();
+  posFit(); posDrawerSend();
 }
 function posFit() {   // 桌位圖放到剛好塞滿畫面，不用捲
   var m = $('pgMap'); if (!m) return; var st = m.parentNode, r = +m.dataset.r; m.style.width = '0'; m.style.height = '0';
@@ -2066,7 +2068,7 @@ document.addEventListener('click', function (e) { var b = e.target.closest && e.
 
 // ---------- 按鈕 ----------
 var PA = {
-  shut: posClose, today: posToday, close: clOpen, user: function () { switchUser(); mode = 'pos'; }, pay: function () { posPay(); }, clear: posClearDlg, drop: posDrop, merge: posMerge, move: function () { posMove(); },
+  shut: posClose, today: posToday, close: clOpen, drawer: posDrawerDlg, user: function () { switchUser(); mode = 'pos'; }, pay: function () { posPay(); }, clear: posClearDlg, drop: posDrop, merge: posMerge, move: function () { posMove(); },
   seat: function (c) {
     var gs = posAt(c); if (!gs.length) return posOpen(c);
     P.at = c; P.g = gs.filter(function (g) { return g.cart.length; })[0] || gs[0]; P.cat = 0; P.find = null; posDraw();
@@ -2207,7 +2209,7 @@ function posAfterPrint() {
 function posPrintDone(code, msg, pending) {
   var pr = { pending: pending };
   if (code === '0') {
-    toast('已印出 ✓');
+    toast(pending && pending.drawer ? '錢櫃已打開' : '已印出 ✓');
     if (pr && pr.pending && pr.pending.line_ids) posApi('printed', { line_ids: pr.pending.line_ids, poll: true }).catch(function () {});
     if (pr.pending && pr.pending.invoice_id) posApi('invoicePrinted', { invoice_id: pr.pending.invoice_id, poll: true }).catch(function () {});
     return;
@@ -2224,9 +2226,28 @@ function posReprint(oid, drawer, inv) {   // inv：發票那次也沒印出來�
     posPrint('ticket', r, drawer ? 'after' : 'off', { order_id: oid, invoice_id: r.inv ? r.inv.invoice_id : null });
   }).catch(function (e) { toast(e.message); });
 }
+// 沒有結帳時開錢櫃：先開，紀錄存在這台再送，斷網時恢復後補送，同一筆不會記兩次
+var DWKEY = 'mt_pos_drawer', DWWHY = ['兌換零錢', '支付店內支出', '補入零用金', '核對現金'], dwBusy = false;
+function posDrawerDlg() {
+  posDlg('<h2>開錢櫃</h2><p>請選原因，選了就會打開。</p><div class="chips">' + DWWHY.map(function (w) { return '<button class="btn" style="min-height:64px;flex-basis:40%" data-a="why" data-v="' + w + '">' + w + '</button>'; }).join('') + '</div>' +
+    '<h3 style="margin-top:14px">其他原因</h3><input id="dwOther" class="pg-fld" maxlength="60" autocomplete="off" aria-label="其他原因"><div class="acts"><button class="btn" data-a="shut">取消</button><button class="btn pri" data-a="other">開錢櫃</button></div>', false, {
+    why: posDrawerGo, other: function () { var t = $('dwOther').value.trim(); if (!t) { toast('請填寫原因'); return $('dwOther').focus(); } posDrawerGo(t); } });
+}
+function posDrawerGo(why) {
+  var id = op && op.employee_id; if (!id) try { id = JSON.parse(atob(op.token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).e; } catch (e) {}
+  store(DWKEY, (read(DWKEY) || []).concat({ id: posUuid(), at: new Date().toISOString(), reason: why, staff_id: id || null }).slice(-50));
+  posClose(); posDrawerSend(); posDrawerOnly();
+}
+function posDrawerSend() {
+  var a = read(DWKEY) || []; if (!a.length || dwBusy) return; dwBusy = true;
+  posApi('drawerOpen', { items: a, poll: true }).then(function (r) {
+    dwBusy = false; if (!r.ok) return; var ids = a.map(function (x) { return x.id; }), left = (read(DWKEY) || []).filter(function (x) { return ids.indexOf(x.id) < 0; });
+    store(DWKEY, left.length ? left : null); if (left.length) posDrawerSend();
+  }).catch(function () { dwBusy = false; });
+}
 function posDrawerOnly() {
-  if (WEBPRNT) return wpPrint(null, 'after', null);
-  store('mt_pos_print', { kind: 'drawer' });
+  if (WEBPRNT) return wpPrint(null, 'after', { drawer: true });
+  store('mt_pos_print', { kind: 'drawer', pending: { drawer: true } });
   var q = 'back=' + encodeURIComponent(location.origin + location.pathname + '?pp=drawer') + '&drawer=ahead&drawerpulse=200';
   location.href = 'starpassprnt://v1/print/nopreview?' + q;
 }
