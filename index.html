@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-30-04  會員分頁加改券紀錄（admin-member.js 2026-12-30-02）。
  2026-12-30-03  發票分頁會寫光貿說的原因（admin-invoice.js）。
  2026-12-30-02  門市加「發票」分頁（負責人 12/30「可以寫」，新檔 admin-invoice.js）：每月的發票、作廢、折讓，沒送出去和漏記的會提醒，只能看。後端 admin 2026-12-30-02。
  2026-12-30-01  門市加「會員」分頁（負責人 12/30「可以寫」，新檔 admin-member.js）：儲值餘額總和、每月儲值和取消、每位會員的紀錄，只能看。後端 admin 2026-12-30-01。
@@ -73,7 +74,7 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 <script src="admin-nav.js?v=2026-12-30-02"></script>
-<script src="admin-member.js?v=2026-12-30-01"></script>
+<script src="admin-member.js?v=2026-12-30-02"></script>
 <script src="admin-invoice.js?v=2026-12-30-02"></script>
 <script src="admin-invest.js"></script>
 <script src="home-family.js"></script>
@@ -3359,6 +3360,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-30-03</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-30-04</div>
 </body>
 </html>

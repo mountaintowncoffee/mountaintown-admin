@@ -1,6 +1,7 @@
 /*
  * ===== 版本紀錄（最新在最上面）=====
  * 檔名：admin-member.js（後台「門市 › 會員」）｜放在 GitHub Pages：mountaintown-admin
+ * 2026-12-30-02  加改券紀錄（負責人 12/30 04:37）：每月全部的改券、每位會員的改券，看得到誰改的、原因。
  * 2026-12-30-01  第一版（負責人 12/30「可以寫」）：儲值餘額總和、未用優惠券；每月的儲值和取消儲值（誰做的）；全部會員和每一位的儲值、使用、修改紀錄。
  *                只能看，不能改；要改名字、儲值、取消儲值請到櫃檯頁。後端 admin 2026-12-30-01（memberMonth、memberList、memberDetail）。
  * 用法：index.html 載入這個檔，切到「會員」時呼叫 renderMember(容器元素, adminFn)。
@@ -32,8 +33,12 @@
       $('mbTop').innerHTML = table([['時間'], ['會員'], ['金額', 1], ['優惠券', 1], ['收款'], ['誰儲值的'], ['取消']], r.rows.map(function (t) {
         var gone = t.status === 'void', w = t.status === 'pending' ? 'LINE Pay 確認中' : t.status === 'voiding' ? 'LINE Pay 退款確認中' : gone ? time(t.void_at) + ' ' + esc(t.void_by) + '，' + esc(t.void_reason) : '';
         return '<tr class="clickable" data-m="' + esc(t.member_id) + '">' + td(time(t.at)) + td((esc(t.name) || '（沒有名字）') + ' <span class="muted">' + esc(t.tail) + '</span>') + td(gone ? '<s>' + m(t.amount) + '</s>' : m(t.amount), 1) + td(t.coupons || '', 1) + td((HOW[t.method] || '') + (t.env === 'test' ? '（測試）' : '')) + td(esc(t.staff)) + td(w) + '</tr>';
-      }), '這個月沒有儲值。');
+      }), '這個月沒有儲值。') + ((r.adjusts || []).length ? '<h3 style="margin-top:20px">改優惠券張數</h3>' + cups(r.adjusts, true) : '');
     }).catch(fail);
+  }
+  function cups(a, who) {
+    return table([['時間']].concat(who ? [['會員']] : [], [['改了幾張'], ['原因'], ['店員']]), a.map(function (c) { var d = c.to - c.from;
+      return '<tr' + (who ? ' class="clickable" data-m="' + esc(c.member_id) + '"' : '') + '>' + td(time(c.at)) + (who ? td((esc(c.name) || '（沒有名字）') + ' <span class="muted">' + esc(c.tail) + '</span>') : '') + td(c.from + ' → ' + c.to + ' 張（' + (d > 0 ? '＋' : '−') + Math.abs(d) + '）') + '<td style="white-space:normal">' + esc(c.reason) + '</td>' + td(esc(c.staff)) + '</tr>'; }), '');
   }
   function list() {
     var q = st.q.toLowerCase(), d = q.replace(/\D/g, ''), a = (st.rows || []).filter(function (x) { return !q || String(x.name).toLowerCase().indexOf(q) >= 0 || (d.length >= 3 && x.phone.indexOf(d) >= 0); }), cut = !st.all && a.length > 50;
@@ -59,6 +64,7 @@
         '<h3 style="margin-top:20px">使用紀錄</h3>' + table([['時間'], ['品項'], ['付款']], x.uses.map(function (u) {
           var p = ['stored_value', 'cash', 'card', 'linepay'].filter(function (k) { return u.pays[k]; }).map(function (k) { return HOW[k] + ' ' + m(u.pays[k]); }), b = [u.refunded ? '已退 ' + m(u.refunded) : '', u.coupons_back ? '還券 ' + u.coupons_back + ' 張' : ''].filter(Boolean).join('，');
           return '<tr>' + td(time(u.at) + '<div class="muted">單號 ' + esc(u.order_no) + '</div>') + '<td style="white-space:normal">' + lines(u) + '</td>' + td(p.join('<br>') + (b ? '<div class="error" style="margin:0">' + b + '</div>' : '')) + '</tr>'; }), '還沒有消費紀錄。') +
+        ((x.cups || []).length ? '<h3 style="margin-top:20px">改優惠券張數</h3>' + cups(x.cups) : '') +
         (x.edits.length ? '<h3 style="margin-top:20px">修改紀錄</h3>' + table([['時間'], ['改了什麼'], ['店員']], x.edits.map(function (e) { return '<tr>' + td(time(e.at)) + '<td style="white-space:normal">' + esc(e.note) + '</td>' + td(esc(e.staff)) + '</tr>'; }), '') : '');
       $('mbShut').onclick = function () { c.classList.add('hidden'); c.innerHTML = ''; };
     }).catch(function (e) { c.innerHTML = '<p class="error" style="margin:0">' + esc(e.message) + '</p>'; });

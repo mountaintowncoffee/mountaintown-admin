@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-30-03  負責人 12/30 04:37：會員頁加「改券」，可以改優惠券張數，要選或寫原因，記錄誰改的（從幾張改成幾張）。後端 pos 2026-12-30-04。
  2026-12-30-02  電子發票接光貿（負責人 12/30「可以寫」）：發票的 QR Code 改用真的畫法、載具規則照光貿、還沒開好和沒開成功會寫清楚（都在 pos-invoice.js）。現在還是測試，不會真的開。後端 pos 2026-12-30-03。
  2026-12-30-01  負責人 12/30「可以寫」電子發票（先做跟廠商無關的部分，新檔 pos-invoice.js）：結帳和儲值多一格「載具或統編」，會自己判斷；掃載具、捐贈；空白＝印紙本。會員用過的載具會記住，下次自動帶入。
                        結完帳可以「改發票」（原本那張作廢、重開，不用重收錢）；查單看得到發票，可以印、補印。還沒選加值中心：紙本印「測試，不是發票」，不會真的開出去。後端 pos 2026-12-30-02。
@@ -380,7 +381,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-30-02</div>
+<div class="ver">櫃檯版本 2026-12-30-03</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -1952,12 +1953,13 @@ function mbDraw() {
   $('rows').innerHTML = '<div class="mb"><section><form class="mb-find" id="mbF"><input class="pg-fld" id="mbQ" inputmode="tel" maxlength="20" autocomplete="off" aria-label="會員手機號碼或名字" placeholder="手機、末三碼或名字" value="' + esc(MB.q) + '"><button class="btn">找</button></form>' +
     '<div class="btns"><button class="btn" data-a="new" style="flex:1">新增會員</button><button class="btn" data-a="bind" style="flex:1">綁定確認</button></div>' +
     (MB.list ? (MB.q ? '' : '<h3>最近的會員</h3>') + (MB.list.length || MB.q ? mbHits(MB.list, 'open', m && m.member_id) : '<p style="color:var(--muted)">還沒有會員。</p>') : '<p style="color:var(--muted)">載入中…</p>') + '</section>' +
-    (!m ? '<section><p style="margin:0;color:var(--muted)">用左邊找會員，或點一位會員。</p></section>' : '<section><div class="mb-r" style="border:0;padding:0"><h2>' + (esc(m.name) || '（沒有名字）') + '<small style="font-size:16px">' + mbTel(m.phone) + '</small></h2><button class="btn" data-a="edit">修改</button><button class="btn pri" data-a="top">儲值</button></div>' + mbNums(m) +
+    (!m ? '<section><p style="margin:0;color:var(--muted)">用左邊找會員，或點一位會員。</p></section>' : '<section><div class="mb-r" style="border:0;padding:0"><h2>' + (esc(m.name) || '（沒有名字）') + '<small style="font-size:16px">' + mbTel(m.phone) + '</small></h2><button class="btn" data-a="edit">修改</button><button class="btn" data-a="cup">改券</button><button class="btn pri" data-a="top">儲值</button></div>' + mbNums(m) +
       '<div class="btns" style="align-items:center">' + (m.floor3 ? '<span class="mb-ok">可坐三樓</span>' : '<button class="btn" data-a="floor3">以前儲值過，標記可坐三樓</button>') + '<span style="color:var(--muted);font-size:14px">' + (m.logins.length ? '已綁定手機會員卡（' + m.logins.map(function (g) { return g.provider === 'line' ? 'LINE' : 'Google'; }).join('、') + '）' : '還沒綁定手機會員卡') + '</span></div>' +
       '<h3>儲值紀錄</h3>' + (m.topups.map(function (t) {
         var gone = t.status === 'void', w = t.status === 'pending' ? 'LINE Pay 還在確認有沒有收到' : t.status === 'voiding' ? 'LINE Pay 退款還沒確認，請再按一次「取消」' : gone ? '已取消' : '';
         return '<div class="mb-r"><span>' + posTime(t.at) + '<small>' + (MHOW[t.method] || '') + (t.env === 'test' ? '（測試）' : '') + (t.coupons ? '，' + (t.method === 'import' ? '' : '送') + '優惠券 ' + t.coupons + ' 張' : '') + (t.staff ? '　' + esc(t.staff) : '') + (w ? '<br><b style="color:var(--out)">' + w + '</b>' : '') + '</small></span><b' + (gone ? ' style="text-decoration:line-through;color:var(--muted)"' : '') + '>+' + money(t.amount) + '</b>' + (t.id && t.status === 'done' ? '<button class="btn" data-a="inv" data-v="' + t.id + '">改發票</button>' : '') + (t.id && (t.status === 'done' || t.status === 'voiding') ? '<button class="btn" data-a="undo" data-v="' + t.id + '">取消</button>' : '') + '</div>';
       }).join('') || '<p style="margin:0;color:var(--muted)">還沒有儲值過。</p>') +
+      ((m.cups || []).length ? '<h3>改券紀錄</h3>' + m.cups.map(function (c) { return '<div class="mb-r"><span>' + posTime(c.at) + '<small>' + esc(c.reason) + '　' + esc(c.staff) + '</small></span><b>' + c.from + ' → ' + c.to + ' 張</b></div>'; }).join('') : '') +
       '<h3>使用紀錄</h3>' + (m.uses.map(function (u) {
         var p = ['stored_value', 'cash', 'card', 'linepay'].filter(function (k) { return u.pays[k]; }).map(function (k) { return MHOW[k] + ' ' + money(u.pays[k]); }).join('，');
         return '<div class="mb-day"><div><b>' + posTime(u.at) + '</b><b>' + p + '</b></div>' + mbLines(u) + (u.refunded || u.coupons_back ? '<div style="color:var(--out)"><span>' + [u.refunded ? '已退 ' + money(u.refunded) : '', u.coupons_back ? '還券 ' + u.coupons_back + ' 張' : ''].filter(Boolean).join('，') + '</span></div>' : '') + '</div>';
@@ -1985,6 +1987,21 @@ function mbEditDlg() {
     unbind: function () { posDlg('<h2>解除登入？</h2><p>' + esc(m.name) + ' 的手機會看不到會員卡，要重新登入、到櫃檯確認一次。餘額和券不會變。</p><p id="mbErr" role="alert" style="color:var(--out)"></p><div class="acts"><button class="btn" data-a="shut">不要</button><button class="btn pri" id="mbOk" data-a="yes">解除</button></div>', false, { yes: function () { mbSend('mbOk', 'memberEdit', { member_id: m.member_id, unbind: true }, function (r) { posClose(); toast('已解除'); mbShow(r.member); }); } }); }
   });
   $('mbN').onsubmit = function (e) { e.preventDefault(); mbSend('mbOk', 'memberEdit', { member_id: m.member_id, phone: $('mbT').value, name: $('mbNm').value.trim() }, function (r) { posClose(); toast('已存好'); mbShow(r.member); }); };
+}
+// 改優惠券張數：直接填改成幾張，要有原因
+function mbCupDlg() {
+  var m = MB.m, why = null; if (!m) return;
+  function calc() {
+    var v = $('mbA').value.trim(), n = /^\d{1,3}$/.test(v) ? +v : -1, d = n - m.coupons, ok = n >= 0 && n <= 200 && d !== 0, r = why === '其他' ? $('mbW').value.trim() : why;
+    $('mbW').hidden = why !== '其他'; $('mbSay').textContent = ok ? '從 ' + m.coupons + ' 張改成 ' + n + ' 張（' + (d > 0 ? '多 ' + d : '少 ' + -d) + ' 張）' : n > 200 ? '最多 200 張' : '現在是 ' + m.coupons + ' 張';
+    $('mbOk').disabled = !ok || !r || P.busy; [].forEach.call(document.querySelectorAll('#posBox [data-a="why"]'), function (b) { b.classList.toggle('on', b.dataset.v === why); }); return { n: n, r: r };
+  }
+  posDlg('<h2>改 ' + esc(m.name) + ' 的優惠券</h2><label class="f" for="mbA">改成幾張</label><div class="mb-find"><button class="btn" data-a="add" data-v="-1" aria-label="減一張">−</button><input class="pg-fld" id="mbA" inputmode="numeric" maxlength="3" autocomplete="off" style="text-align:center" value="' + m.coupons + '"><button class="btn" data-a="add" data-v="1" aria-label="加一張">＋</button></div><p id="mbSay" style="margin:4px 0 0"></p>' +
+    '<label class="f">原因</label><div class="chips tg">' + ['iCHEF 張數不對', '忘記送', '補償客人', '送錯了', '其他'].map(function (w) { return '<button class="btn" data-a="why" data-v="' + w + '">' + w + '</button>'; }).join('') + '</div><input class="pg-fld" id="mbW" maxlength="60" autocomplete="off" aria-label="寫原因" placeholder="寫原因" hidden><p id="mbErr" role="alert" style="color:var(--out);min-height:1.5em;margin:0"></p><div class="acts"><button class="btn" data-a="shut">取消</button><button class="btn pri" id="mbOk" data-a="ok">存好</button></div>', false, {
+    shut: function () { if (!P.busy) posClose(); }, add: function (v) { $('mbA').value = Math.min(200, Math.max(0, (parseInt($('mbA').value, 10) || 0) + +v)); calc(); }, why: function (w) { why = w; calc(); if (w === '其他') $('mbW').focus(); },
+    ok: function () { var x = calc(); mbSend('mbOk', 'memberCoupons', { member_id: m.member_id, from: m.coupons, to: x.n, reason: x.r }, function (r) { posClose(); toast('優惠券改成 ' + r.member.coupons + ' 張'); mbShow(r.member); }); }
+  });
+  $('mbA').oninput = $('mbW').oninput = calc; calc();
 }
 function mbBindDlg() {
   posDlg('<h2>綁定確認</h2><p>輸入客人手機上的 4 位數字。</p><form id="mbN"><input class="pg-fld" id="mbC" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="4 位數字"><p id="mbErr" role="alert" style="color:var(--out);min-height:1.5em;margin:0"></p><div class="acts"><button type="button" class="btn" data-a="shut">取消</button><button class="btn pri" id="mbOk">查詢</button></div></form>');
@@ -2042,7 +2059,7 @@ function mbUndoDlg(id) {
   });
 }
 var MA = {
-  open: mbOpen, new: function () { mbNewDlg(MB.q, function (m) { MB.q = ''; mbShow(m); }); }, bind: mbBindDlg, edit: mbEditDlg, top: function () { mbTopDlg(); }, undo: mbUndoDlg, inv: function (id) { INV.changeTopup(id); },
+  open: mbOpen, new: function () { mbNewDlg(MB.q, function (m) { MB.q = ''; mbShow(m); }); }, bind: mbBindDlg, edit: mbEditDlg, cup: mbCupDlg, top: function () { mbTopDlg(); }, undo: mbUndoDlg, inv: function (id) { INV.changeTopup(id); },
   floor3: function () { mbGo(posApi('memberEdit', { member_id: MB.m.member_id, floor3: true }), function (r) { toast('已標記可坐三樓'); mbShow(r.member); }); }
 };
 document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('#rows .mb [data-a]'); if (b && !b.disabled) MA[b.dataset.a](b.dataset.v); });
