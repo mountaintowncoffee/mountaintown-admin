@@ -2,6 +2,7 @@
 <!--
 ===== 版本紀錄（最新在最上面）=====
 檔名：ledger.html（負責人手機記帳）｜放在 GitHub Pages：mountaintown-admin
+2026-12-30-01  04:08  日期預設改成今天：每記完一筆（含修改、作廢、取消、存單據、付未付款）日期都跳回今天；頁面沒關、隔天再回來會自動更新成當天；自己選的日期、修改中的帳、單據上的日期，在記完那筆之前不會被改掉
 2026-12-18-01  家庭餐費（負責人 12/18「可以寫」）：「跟太太一起的家庭支出」按鈕改名「👫 家庭餐費（兩人平分）」；最下面加家庭餐費結算卡（home-family.js，呼叫 home-api）：本月你付／太太付、目前誰欠誰，每月 1 號結算，按「我已付款」「已收到」兩本帳各記一筆。從 12/18 起算，之前的家庭分攤照舊
 2026-12-14-01  常用項目預設值：選到有預設的名稱（例：手機月租費）自動填金額 499、支付方式 街口＋台新街口聯名卡，下面寫「預設帶入，可修改」；只有支付方式預設的（例：Uber、GoShare、WeMo）只帶支付方式、金額自己填；記完如果金額或卡和預設不同，按鈕下方問「要設成新預設嗎？」，按一下就更新（acct-api 2026-12-14-02）
 2026-12-12-04  未付款：拍單據可按「未付款（月結或之後匯款）」，先記支出、不選支付方式；最上面顯示「未付款單據 N 張」，打廠商名稱（例：永誠行）時自動跳出這家的未付單據，清單按廠商分組（小計、全選這家），點品名可以直接改；勾選後用選好的支付方式、帳戶、日期「付款」，只改成已付、不另記一筆；明細裡未付的標「未付」、已付的標付款日，匯款那天多一行「付款：廠商 N 張 金額・帳戶」方便對銀行明細
@@ -246,7 +247,7 @@
     <div class="card" id="family"></div>
   </div>
 </main>
-<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-18-01</div>
+<div style="text-align:center;font-size:11px;color:#b5aca6;padding:8px">記帳頁版本 2026-12-30-01</div>
 <script src="home-family.js"></script>
 
 <script>
@@ -261,6 +262,15 @@
   function hide(el) { el.classList.add('hidden'); }
   function money(v) { return Number(v).toLocaleString('zh-TW'); }
   function today() { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+
+  // 日期預設今天。dateFixed＝這個日期是自己選的、修改中那筆的、或單據上的，記完之前不自動更新
+  var dateFixed = false;
+  function setDate(v, fixed) { $('date').value = v; dateFixed = !!fixed; }
+  function refreshDate() { if (!dateFixed && $('date').value !== today()) setDate(today(), false); }
+  ['input', 'change'].forEach(function (n) { $('date').addEventListener(n, function () { dateFixed = !!$('date').value; }); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshDate(); });
+  window.addEventListener('pageshow', refreshDate);
+  window.addEventListener('focus', refreshDate);
 
   var meta = null, editing = null, suggTimer = null, rc = null;
   // 目前的分類與付款（畫面上的選單只是它的顯示）
@@ -663,6 +673,7 @@
     rc = { doc_id: res.doc_id, vendor: d.vendor, invoice_no: d.invoice_no, buyer_tax_id_ok: d.buyer_tax_id_ok, mode: 'spread',
       lines: d.lines.map(function (l) { return { printed_name: l.printed_name, spec: l.spec || '', qty: l.qty, unit_price: l.unit_price, description: l.description, vendor: l.vendor, amount: l.amount,
         book: l.book, account_code: l.account_code, subcategory_id: l.subcategory_id, category_id: l.category_id }; }) };
+    var picked = !editing && dateFixed ? $('date').value : ''; // 拍單據前自己選的日期：單據讀不到日期時用它
     resetForm();
     $('rcPhotos').innerHTML = '';
     photos.forEach(function (p) { var im = document.createElement('img'); im.className = 'rc-photo'; im.alt = '單據照片'; im.src = p; $('rcPhotos').appendChild(im); });
@@ -671,7 +682,7 @@
     $('rcExtraBox').classList.toggle('hidden', !(d.shipping || d.discount));
     rc.unpaid = false; $('rcUnpaid').classList.remove('on'); $('rcUnpaid').textContent = '未付款（月結或之後匯款）';
     seg('rcSpread', 'spread');
-    if (d.date) $('date').value = d.date;
+    if (d.date || picked) setDate(d.date || picked, true);
     $('rcInvoice').innerHTML = (d.invoice_no ? '發票 ' + esc(d.invoice_no) : '沒有讀到發票號碼') + (d.buyer_tax_id_ok ? '・<span class="tag s">有打公司統編</span>' : (d.buyer_tax_id ? '・統編 ' + esc(d.buyer_tax_id) + '（不是公司的）' : '・沒有打統編')) +
       (d.tax_amount ? '・稅額 ' + money(d.tax_amount) : '');
     $('rcIssues').innerHTML = (d.issues || []).map(function (x) { return '<div class="rc-issue">' + esc(x) + '</div>'; }).join('');
@@ -684,7 +695,7 @@
     if (rc && discard) call('receipt_discard', { doc_id: rc.doc_id }).catch(function () {});
     rc = null; hide($('rcptBox')); show($('singleBox')); show($('camBtn')); $('cancelEdit').textContent = '取消修改';
     $('rcLines').innerHTML = ''; $('rcPhotos').innerHTML = '';
-    resetForm(); $('date').value = today();
+    resetForm();
   }
   // 先選照片（拍照或從相簿，可多張），看過縮圖再按「開始辨識」
   var pend = [], MAX_PH = 4;
@@ -792,6 +803,7 @@
       var btn = $('upPay'); btn.disabled = true;
       call('unpaid_pay', { ids: ids, paid_date: $('date').value, payment_method: savedMethod(), payment_channel: st.pc, payment_account_id: st.acct }).then(function (res) {
         $('item').value = ''; $('vendor').value = ''; $('sugg').innerHTML = '';
+        if (!editing && !rc) setDate(today(), false);
         upFilter = null; hide($('upBox'));
         saveMsg('已付款：' + res.paid + ' 張，共 ' + money(res.total), true);
         loadUnpaid(); loadList();
@@ -834,7 +846,7 @@
 
   // ---------- 存檔 ----------
   function resetForm() {
-    editing = null;
+    editing = null; setDate(today(), false);
     $('item').value = ''; $('vendor').value = ''; hide($('vendorBox')); $('amount').value = ''; $('note').value = ''; $('sugg').innerHTML = '';
     st.classified = false; st.account = ''; st.sub = ''; st.cat = ''; st.entity = ''; st.fam = false; st.picked = null; st.autoAmt = '';
     renderCls(); hide($('clsPicker'));
@@ -881,7 +893,7 @@
     editing = x; st.picked = null; st.autoAmt = ''; askDefault(null);
     var desc = x.description || '', note = x.note || '';
     if (x.book === 'personal') { var m = desc.match(/^(.*?)（(.*)）$/); if (m) { desc = m[1]; note = m[2]; } }
-    $('item').value = desc; $('note').value = note; $('amount').value = x.amount; $('date').value = x.entry_date;
+    $('item').value = desc; $('note').value = note; $('amount').value = x.amount; setDate(x.entry_date, true);
     $('sugg').innerHTML = ''; hide($('quickBox'));
     st.fam = !!x.family;
     setCls(x, '修改中：' + x.entry_date);
@@ -943,7 +955,7 @@
   // ---------- 開始 ----------
   function start() {
     hide($('login')); show($('app')); show($('logout'));
-    $('date').value = today();
+    setDate(today(), false);
     call('ledger_meta').then(function (res) {
       meta = res;
       seg('bookSeg', 'company', function (v) { if (editing && editing.book !== v) return; st.book = v; st.classified = false; st.account = st.sub = st.cat = ''; renderCls('請選分類'); });
