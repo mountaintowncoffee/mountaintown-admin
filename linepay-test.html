@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：linepay-test.html（LINE Pay 收款測試頁）｜ 放在 GitHub Pages：mountaintown-admin ｜ 後端：Supabase 雲端小程式 pos（lpTest）
+ 2026-12-30-01  加「檢查金鑰」：付款出現 1104 時看是貼錯、還是申請到線上（Online）的測試帳號。只顯示長度和格式，不顯示金鑰。
  2026-12-29-01  加「用鏡頭掃」（pay-scan.js）：試 iPad 的鏡頭能不能讀客人的付款碼；不用登入、不用金鑰就能試，讀到的碼不會送出去。也可以用掃描槍掃進欄位。
  2026-12-28-01  新增（負責人 12/28「line pay收款先測試」）：連 LINE Pay 的測試環境，試付款、查詢、退款。不會動到真的錢，不寫進訂單。
                 要先在同一個瀏覽器登入櫃檯頁（沿用裝置核可和員工登入）。頁面裡沒有金鑰。測完可刪。
@@ -41,9 +42,9 @@
 <input id="code" inputmode="numeric" autocomplete="off" maxlength="24">
 <label for="amt">2. 金額</label>
 <input id="amt" inputmode="numeric" value="100">
-<div class="row"><button id="pay">付款</button><button id="check" class="sub" disabled>查詢這筆</button><button id="refund" class="sub" disabled>退款</button></div>
+<div class="row"><button id="pay">付款</button><button id="check" class="sub" disabled>查詢這筆</button><button id="refund" class="sub" disabled>退款</button><button id="diag" class="sub">檢查金鑰</button></div>
 <div id="msg" role="status">準備中…</div>
-<div class="ver">LINE Pay 測試頁版本 2026-12-29-01</div>
+<div class="ver">LINE Pay 測試頁版本 2026-12-30-01</div>
 </main>
 <script src="lib/zxing-0.21.3.min.js"></script>
 <script src="pay-scan.js?v=2026-12-29-01"></script>
@@ -84,6 +85,19 @@ $('pay').onclick = function () {
 };
 $('check').onclick = function () { run('查詢', 'check', { order_id: last.id }); };
 $('refund').onclick = function () { run('退款', 'refund', { order_id: last.id, amount: last.amt }); };
+$('diag').onclick = function () {
+  if (busy) return; lock(true); say('檢查中，請稍候…');
+  api('diag').then(function (d) {
+    var a = [], known = function (r) { return /^\d{4}$/.test(r.code) && !/^110[456]$/.test(r.code); };
+    if (!d.id.digits) a.push('Channel ID 不是純數字，貼錯了' + (d.secret.digits ? '（跟 Channel Secret 對調了）' : '') + '。');
+    if (d.secret.odd || d.secret.digits) a.push('Channel Secret 的格式不對，請重新複製貼上。');
+    if (!a.length && known(d.offline)) a.push('金鑰沒問題，LINE Pay 認得，可以再試付款。');
+    else if (!a.length && known(d.online)) a.push('金鑰是對的，但這是「線上（Online）」的測試帳號，不能用掃碼收款，要另外申請「線下（Offline）」的。');
+    else if (!a.length) a.push('格式看起來正常，但 LINE Pay 兩邊都不認得這組。請把下面的內容貼給 Claude。');
+    say(a.join('\n') + '\n\nChannel ID：' + d.id.len + ' 位' + (d.id.digits ? '數字' : '，有數字以外的字') + '\nChannel Secret：' + d.secret.len + ' 位' + (d.secret.odd ? '，有英文數字以外的字' : '') +
+      '\n線下 ' + d.offline.code + '　' + d.offline.message + '\n線上 ' + d.online.code + '　' + d.online.message, known(d.offline) ? 'ok' : 'ng');
+  }).catch(function (e) { say(e.message, 'ng'); }).then(function () { lock(false); });
+};
 // ---------- 鏡頭 ----------
 function cs(t, c) { $('cmsg').hidden = false; $('cmsg').textContent = t; $('cmsg').className = 'out ' + (c || ''); }
 function cam(on) { $('cam').hidden = $('flip').hidden = $('stop').hidden = !on; $('scan').hidden = on; }
