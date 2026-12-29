@@ -1,6 +1,7 @@
 /*
  * ===== 版本紀錄（最新在最上面）=====
  * 檔名：admin-invoice.js（後台「門市 › 發票」）｜放在 GitHub Pages：mountaintown-admin
+ * 2026-12-30-02  接光貿：沒開成功、還在等的會寫光貿說的原因。
  * 2026-12-30-01  第一版（負責人 12/30「可以寫」）：每月的發票、作廢、折讓；沒送出去和漏記的會用紅字提醒。只能看，改發票請到櫃檯頁。後端 admin 2026-12-30-02（invoiceMonth）。
  * 用法：index.html 載入這個檔，切到「發票」時呼叫 renderInvoice(容器元素, adminFn)。
  * 這個檔不存任何資料；載具、統編只在負責人登入後從後端讀出來。
@@ -17,11 +18,12 @@
   function shift(mo, k) { return new Date(Date.UTC(+mo.slice(0, 4), +mo.slice(5) - 1 + k, 1)).toISOString().slice(0, 7); }
   function big(label, v) { return '<div><div class="muted">' + label + '</div><b style="font-size:24px;font-variant-numeric:tabular-nums">' + v + '</b></div>'; }
   function td(v, num) { return '<td' + (num ? ' class="num"' : '') + '>' + v + '</td>'; }
+  function why(x) { return x.error ? '：' + esc(x.error) : ''; }
   function state(x) {
-    if (x.void && x.status === 'issued') return '<span class="error" style="margin:0">作廢還沒送出</span>';
+    if (x.void && x.status === 'issued') return '<span class="error" style="margin:0">作廢還沒送出</span>' + why(x);
     if (x.void) return '已作廢';
     if (x.env === 'test') return '測試，不會送出';
-    return x.status === 'issued' ? '已開' : x.status === 'failed' ? '<span class="error" style="margin:0">沒有開成功</span>' : '等待送出';
+    return x.status === 'issued' ? '已開' : x.status === 'failed' ? '<span class="error" style="margin:0">開立失敗</span>' + why(x) : '等待送出' + why(x);
   }
   function draw() {
     var n = ++st.n; $('ivMon').textContent = st.month.replace('-', ' 年 ') + ' 月'; $('ivNext').disabled = st.month >= thisMonth();

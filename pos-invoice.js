@@ -1,6 +1,8 @@
 /*
  ===== 版本紀錄（最新在最上面）=====
  檔名：pos-invoice.js（櫃檯電子發票）｜ 放在 GitHub Pages：mountaintown-admin ｜ 由 counter.html 載入，後端：雲端小程式 pos
+ 2026-12-30-02  接光貿（負責人 12/30「可以寫」）：正式開立後印真的號碼和 QR Code（新檔 lib/qrcode-2.0.4.js）；還沒開好的不印、會寫原因，開好後到「查單」印；沒開成功的可以用「改發票」重開。
+                現在還是測試：紙本照樣印「測試，不是發票」，QR Code 是假的內容，只用來看印得清不清楚。自然人憑證載具只收 TP 開頭（光貿的規定）。
  2026-12-30-01  第一版（負責人 12/30「可以寫」，畫面照預覽第三版）：結帳和儲值多一格「載具或統編」，自己判斷是載具還是統編；掃載具；捐贈；空白＝印紙本。
                 改發票（原本那張作廢、重開一張，不用重收錢）、印發票、補印。還沒選加值中心：紙本印「測試，不是發票」和假號碼，不會真的開出去。
  這個檔不存任何載具、統編；會員記住的載具只放在資料庫。
@@ -12,7 +14,7 @@ var INV = (function () {
     var s = v.split('').reduce(function (a, d, i) { var n = d * [1, 2, 1, 2, 1, 2, 4, 1][i]; return a + Math.floor(n / 10) + n % 10; }, 0);
     return s % 5 === 0 || (v[6] === '7' && (s + 1) % 5 === 0);
   }
-  function isCarrier(v) { return /^\/[0-9A-Z.+-]{7}$/.test(v) || /^[A-Z]{2}\d{14}$/.test(v); }
+  function isCarrier(v) { return /^\/[0-9A-Z.+-]{7}$/.test(v) || /^TP\d{14}$/.test(v); }
   function clean(v) { return String(v || '').toUpperCase().replace(/[^0-9A-Z.+\/-]/g, ''); }
 
   // ---------- 一格自動判斷。o = { carrier: 會員記住的載具, member: 有沒有會員, change: 內容變了, was: 原本的內容（改發票用） } ----------
@@ -21,7 +23,7 @@ var INV = (function () {
     function kind() { return give ? (/^\d{3,7}$/.test(val) ? 'love' : '') : !val ? 'paper' : isCarrier(val) ? 'carrier' : taxOk(val) ? 'ubn' : ''; }
     function say() {
       var t = kind();
-      if (o.was != null && t && val === o.was) return ['', '跟原本的發票一樣。' + (val ? '清空就改印紙本。' : '')];
+      if (o.was != null && t && val === o.was && !o.redo) return ['', '跟原本的發票一樣。' + (val ? '清空就改印紙本。' : '')];
       if (give && !t) return [val ? 'ng' : '', '輸入客人說的捐贈碼，3 到 7 位數字。'];
       if (t === 'paper') return ['', '沒有就留空白，直接印發票。'];
       if (t === 'carrier') return ['good', '載具 ✓　發票存進載具，不印紙本。' + (o.carrier === val ? '這是會員上次用的。' : o.member ? '會幫這位會員記住。' : '')];
@@ -42,7 +44,7 @@ var INV = (function () {
     }
     draw();
     return {
-      ok: function () { return !!kind() && (o.was == null || val !== o.was); },
+      ok: function () { return !!kind() && (o.was == null || val !== o.was || !!o.redo); },
       pick: function () { var t = kind(); return !t || t === 'paper' ? null : { type: t, value: val }; },
       member: function (m) { var old = o.carrier || ''; o.member = !!m; o.carrier = m && m.carrier || ''; if (!give && val === old) val = o.carrier; draw(); }   // 換會員：店員自己打的不蓋掉
     };
@@ -64,7 +66,7 @@ var INV = (function () {
   }
 
   // ---------- 紙本 ----------
-  function paper(i) { return !!i && !i.offline && !i['void'] && !i.carrier_id && !i.love_code; }
+  function paper(i) { return !!i && !i.offline && !i['void'] && !i.carrier_id && !i.love_code && (i.env !== 'live' || !!i.qr_left); }   // 正式的要等光貿開好才能印
   function test(i) { return i.env !== 'live' || !i.invoice_no; }
   function no(i) { return i.invoice_no ? i.invoice_no.slice(0, 2) + '-' + i.invoice_no.slice(2) : 'ZZ-00000000'; }
   function month(i) { var m = +i.period.slice(3); return i.period.slice(0, 3) + '年' + String(m - 1).padStart(2, '0') + '-' + String(m).padStart(2, '0') + '月'; }
@@ -72,6 +74,13 @@ var INV = (function () {
   function bars(x, str, left, y, h) {   // Code 39：細 1 點、粗 2 點，字和字中間空 1 點
     ('*' + str + '*').split('').forEach(function (ch) { C39[ch].split('').forEach(function (w, i) { var n = w === '1' ? 2 : 1; if (i % 2 === 0) x.fillRect(left, y, n, h); left += n; }); left += 1; });
     return left;
+  }
+  function qrs(x, W, y, left, right) {   // 左右兩個一樣大（最小第 6 版、容錯 L）；每個至少 1.5 公分＝120 點
+    qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+    function make(s, v) { var q = qrcode(v, 'L'); q.addData(s); q.make(); return q; }
+    var v = Math.max(6, (make(left, 0).getModuleCount() - 17) / 4, (make(right, 0).getModuleCount() - 17) / 4), a = make(left, v), n = a.getModuleCount(), k = Math.max(2, Math.min(4, Math.floor((W - 40) / 2 / n))), gap = Math.floor((W - 2 * n * k) / 3);
+    [a, make(right, v)].forEach(function (q, j) { for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (q.isDark(r, c)) x.fillRect(gap + j * (n * k + gap) + c * k, y + r * k, k, k); });
+    return n * k;
   }
   function canvas(i, r) {
     var W = 384, F = '"PingFang TC", "Noto Sans TC", sans-serif', c = document.createElement('canvas'), x = c.getContext('2d'), y = 0, t = test(i); c.width = W; c.height = 3000;
@@ -83,8 +92,8 @@ var INV = (function () {
     if (logo.complete && logo.naturalWidth) { x.drawImage(logo, Math.round((W - logo.naturalWidth) / 2), y); y += logo.naturalHeight + 12; } else mid('貓燙', 40, true);
     mid('電子發票證明聯' + (i.printed ? '補印' : ''), i.printed ? 34 : 40, true); mid(month(i), 44, true); mid(no(i), 44, true); y += 4;
     two(when(i.at), i.buyer_ubn ? '格式 25' : '', 20); two('隨機碼 ' + (t ? '0000' : i.random_code), '總計 ' + i.amount, 20); two('賣方 ' + (i.seller || '00000000'), i.buyer_ubn ? '買方 ' + i.buyer_ubn : '', 20); y += 6;
-    var str = i.period + (i.invoice_no || 'ZZ00000000') + (t ? '0000' : i.random_code); bars(x, str, Math.round((W - (str.length + 2) * 13) / 2), y, 50); y += 62;
-    [18, W - 178].forEach(function (q) { x.lineWidth = 2; x.strokeRect(q, y, 160, 160); x.font = '22px ' + F; x.textAlign = 'center'; x.fillText('QR', q + 80, y + 52); x.fillText('樣張', q + 80, y + 80); }); y += 172;   // 真的 QR Code 要加值中心給的金鑰，選好才做
+    var str = t ? i.period + 'ZZ000000000000' : i.barcode; bars(x, str, Math.round((W - (str.length + 2) * 13) / 2), y, 50); y += 62;
+    y += qrs(x, W, y, t ? 'ZZ00000000' + i.period.slice(0, 3) + '01010000' + '0000000000000000' + '00000000' + '00000000' + 'AAAAAAAAAAAAAAAAAAAAAA==:**********:1:1:1:' : i.qr_left, t ? '**測試:1:0' : i.qr_right) + 12;
     if (i.buyer_ubn) {
       x.fillRect(0, y, W, 2); y += 10; mid('交易明細', 22, true);
       if (r && r.order) { ticketLines(r).forEach(function (l) { two(l.name_snapshot + ' ×' + l.qty, String(l.line_total), 20); }); ticketMem(r).forEach(function (q) { two(q[0], q[1].replace('$', ''), 20); }); } else two('會員儲值', String(i.amount), 20);
@@ -100,7 +109,7 @@ var INV = (function () {
     if (!i) return '';
     if (i['void']) return '發票已作廢';
     var how = i.buyer_ubn ? '紙本，統編 ' + i.buyer_ubn : i.carrier_id ? '載具 ' + i.carrier_id : i.love_code ? '捐贈 ' + i.love_code : '紙本';
-    return '發票 ' + money(i.amount) + '　' + how + (i.offline ? '（網路恢復後才開）' : i.env === 'live' ? (i.invoice_no ? '　' + no(i) : '（還沒開好）') : '（測試，沒有真的開）') + (i.back ? '，已退 ' + money(i.back) : '');
+    return '發票 ' + money(i.amount) + '　' + how + (i.offline ? '（網路恢復後才開）' : i.env === 'live' ? (i.invoice_no ? '　' + no(i) : i.status === 'failed' ? '（開立失敗：' + (i.error || '') + '。請按「改發票」重新開立）' : '（開立中，系統會自動重送' + (i.carrier_id || i.love_code ? '' : '，完成後請至「查單」列印發票') + '）') : '（測試，沒有真的開）') + (i.back ? '，已退 ' + money(i.back) : '');
   }
   function html(i) { return i ? '<p>' + esc(text(i)) + '</p>' : ''; }
   // 只印發票
@@ -110,14 +119,14 @@ var INV = (function () {
   }
   // 改發票：r = 那張單（儲值沒有）
   function change(i, r, back) {
-    var was = i.carrier_id || i.buyer_ubn || i.love_code || '', f;
-    posDlg('<h2>改發票' + (r && r.order ? '　單號 ' + esc(r.order.order_no) : '') + '</h2><p>' + esc(text(i)) + '。</p><p>原本那張會作廢' + (paper(i) ? '，請收回客人手上的紙本' : '') + '。錢不用重收。</p><div id="ivF"></div><p id="mbErr" role="alert" style="color:var(--out);min-height:1.5em;margin:0"></p><div class="acts"><button class="btn" data-a="back">不改了</button><button class="btn pri" id="mbOk" data-a="yes">作廢並重開</button></div>', false, {
+    var was = i.carrier_id || i.buyer_ubn || i.love_code || '', redo = i.status === 'failed', f;
+    posDlg('<h2>改發票' + (r && r.order ? '　單號 ' + esc(r.order.order_no) : '') + '</h2><p>' + esc(text(i)) + '。</p><p>' + (redo ? '請確認以下內容後重新開立。' : '') + '原本那張會作廢' + (paper(i) ? '，請收回客人手上的紙本' : '') + '。錢不用重收。</p><div id="ivF"></div><p id="mbErr" role="alert" style="color:var(--out);min-height:1.5em;margin:0"></p><div class="acts"><button class="btn" data-a="back">不改了</button><button class="btn pri" id="mbOk" data-a="yes">作廢並重開</button></div>', false, {
       back: function () { if (!P.busy) back ? back() : posClose(); },
       yes: function () { if (!f.ok()) return; mbSend('mbOk', 'invoiceChange', { invoice_id: i.invoice_id, invoice: f.pick() }, function (x) {
         var n = x.invoice; posDlg('<h2>發票改好了</h2>' + html(n) + '<div class="acts"><button class="btn pri" data-a="shut">好</button></div>'); if (r) r.invoice = n; if (paper(n)) print(n, r);
       }); }
     });
-    f = field($('ivF'), { was: was, val: was, give: !!i.love_code, change: function () { if (f && $('mbOk')) $('mbOk').disabled = !f.ok() || P.busy; } }); $('mbOk').disabled = true;
+    f = field($('ivF'), { was: was, val: was, redo: redo, give: !!i.love_code, change: function () { if (f && $('mbOk')) $('mbOk').disabled = !f.ok() || P.busy; } }); $('mbOk').disabled = !redo;
   }
   function changeTopup(id) { mbGo(posApi('invoiceGet', { topup_id: id }), function (r) { if (!r.invoice) return toast('這筆儲值沒有發票'); if (!r.invoice.can_change) return toast('這張發票不能再改了'); change(r.invoice, null); }); }
 

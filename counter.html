@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-30-02  電子發票接光貿（負責人 12/30「可以寫」）：發票的 QR Code 改用真的畫法、載具規則照光貿、還沒開好和沒開成功會寫清楚（都在 pos-invoice.js）。現在還是測試，不會真的開。後端 pos 2026-12-30-03。
  2026-12-30-01  負責人 12/30「可以寫」電子發票（先做跟廠商無關的部分，新檔 pos-invoice.js）：結帳和儲值多一格「載具或統編」，會自己判斷；掃載具、捐贈；空白＝印紙本。會員用過的載具會記住，下次自動帶入。
                        結完帳可以「改發票」（原本那張作廢、重開，不用重收錢）；查單看得到發票，可以印、補印。還沒選加值中心：紙本印「測試，不是發票」，不會真的開出去。後端 pos 2026-12-30-02。
  2026-12-29-03  負責人 12/29「可以寫」會員與儲值（照預覽）：左邊加「會員」分頁：用手機、末三碼、名字找人，看餘額、優惠券、累積消費、儲值和使用紀錄；儲值（現金、信用卡、LINE Pay，
@@ -379,7 +380,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-30-01</div>
+<div class="ver">櫃檯版本 2026-12-30-02</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -2213,7 +2214,8 @@ function posDrawerOnly() {
   location.href = 'starpassprnt://v1/print/nopreview?' + q;
 }
 </script>
-<script src="pos-invoice.js?v=2026-12-30-01"></script>
+<script src="lib/qrcode-2.0.4.js"></script>
+<script src="pos-invoice.js?v=2026-12-30-02"></script>
 <script src="pos-offline.js?v=2026-12-30-01"></script>
 
 
