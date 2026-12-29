@@ -1,6 +1,7 @@
 /*
  ===== 版本紀錄（最新在最上面）=====
  檔名：pay-scan.js（用鏡頭掃客人的付款碼）｜ 放在 GitHub Pages：mountaintown-admin ｜ 給 linepay-test.html 用，之後櫃檯結帳也用同一支
+ 2026-12-30-01  也可以掃發票載具（Code 39）：start 的 o.read 自己判斷讀到的字對不對；沒給就照舊只收 18 位數字付款碼。
  2026-12-29-01  新增：開鏡頭、讀 LINE Pay 付款碼（條碼或 QR Code，18 位數字）、換前後鏡頭。畫面只在這台裡讀，不存、不上傳。
                 讀碼程式庫：lib/zxing-0.21.3.min.js（MIT 授權）。
 */
@@ -23,13 +24,13 @@ var PayScan = (function () {
     for (var i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 151 + d[j + 2] * 28) >> 8;
     try { return reader.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.RGBLuminanceSource(g, cv.width, cv.height)))).getText(); } catch (e) { return null; } finally { reader.reset(); }
   }
-  // o = { video, onCode(18 位數字), onOther(讀到別種碼), onError(原因) }
+  // o = { video, read(讀到的字)→要的內容或 null（沒給＝付款碼）, onCode(18 位數字), onOther(讀到別種碼), onError(原因) }
   function start(o) {
     stop(); var me = run, cv = document.createElement('canvas'), turn = 0;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return o.onError('這個 App 不讓網頁使用鏡頭。');
-    if (!reader) {
-      var hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.QR_CODE]); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
-      reader = new ZXing.MultiFormatReader(); reader.setHints(hints);
+    if (!reader || reader.kind !== !!o.read) {
+      var hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, o.read ? [ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.QR_CODE] : [ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.QR_CODE]); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+      reader = new ZXing.MultiFormatReader(); reader.setHints(hints); reader.kind = !!o.read;
     }
     navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } } }).then(function (s) {
       if (me !== run) return s.getTracks().forEach(function (t) { t.stop(); });   // 等權限的時候已經關掉了
@@ -37,7 +38,8 @@ var PayScan = (function () {
       return Promise.resolve(o.video.play()).then(function loop() {
         if (me !== run) return;
         var t = decode(o.video, cv, turn++), n = t && t.replace(/\D/g, '');
-        if (t && n.length === 18 && /^[\d\s]+$/.test(t)) { stop(); return o.onCode(n); }
+        if (t && o.read) { var v = o.read(t); if (v) { stop(); return o.onCode(v); } }
+        else if (t && n.length === 18 && /^[\d\s]+$/.test(t)) { stop(); return o.onCode(n); }
         if (t && o.onOther) o.onOther(t);
         timer = setTimeout(loop, 120);
       });

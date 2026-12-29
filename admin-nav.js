@@ -1,6 +1,7 @@
 /*
  * ===== 版本紀錄（最新在最上面）=====
  * 檔名：admin-nav.js（後台共用選單）｜放在 GitHub Pages：mountaintown-admin
+ * 2026-12-30-02  門市加「發票」（invoice）
  * 2026-12-30-01  門市加「會員」（member）
  * 2026-12-27-02  人事加「文件簽署」（docs.html）
  * 2026-12-27-01  人事加「補助審核」（subsidy）
@@ -43,6 +44,7 @@
     { id: 'store', label: '門市', items: [
       { id: 'store', label: '門市總覽' },
       { id: 'member', label: '會員' },
+      { id: 'invoice', label: '發票' },
       { id: 'menu', label: '菜單管理', href: 'menu.html' },
       { id: 'floor', label: '座位平面圖', href: 'floor.html' },
       { id: 'counter', label: '櫃檯頁 ↗', href: 'counter.html', blank: true },

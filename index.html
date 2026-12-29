@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-30-02  門市加「發票」分頁（負責人 12/30「可以寫」，新檔 admin-invoice.js）：每月的發票、作廢、折讓，沒送出去和漏記的會提醒，只能看。後端 admin 2026-12-30-02。
  2026-12-30-01  門市加「會員」分頁（負責人 12/30「可以寫」，新檔 admin-member.js）：儲值餘額總和、每月儲值和取消、每位會員的紀錄，只能看。後端 admin 2026-12-30-01。
  2026-12-29-01  關帳紀錄的退款和 LINE Pay 核對，加算 LINE Pay 退款（負責人 12/29「可以寫」LINE Pay 收款）。
  2026-12-28-03  05:00  門市加「關帳紀錄」：近 31 天櫃檯關帳（誰、營業額、短溢、支出、取出、重新關帳前的舊紀錄）。後端 admin 2026-12-28-03（closingLog）。
@@ -70,8 +71,9 @@
 <title>貓燙後台</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
-<script src="admin-nav.js?v=2026-12-30-01"></script>
+<script src="admin-nav.js?v=2026-12-30-02"></script>
 <script src="admin-member.js?v=2026-12-30-01"></script>
+<script src="admin-invoice.js?v=2026-12-30-01"></script>
 <script src="admin-invest.js"></script>
 <script src="home-family.js"></script>
 <script src="admin-home.js"></script>
@@ -684,6 +686,8 @@
 
   <!-- 會員（admin-member.js 畫） -->
   <section id="memberView" class="hidden"></section>
+  <!-- 發票（admin-invoice.js 畫） -->
+  <section id="invoiceView" class="hidden"></section>
 
   <!-- 帳務（小分頁：data-pane） -->
   <section id="acctView" class="hidden">
@@ -926,8 +930,8 @@
   function hide(el) { el.classList.add('hidden'); }
 
   function showLogin(msg) {
-    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'subsidyView', 'acctView', 'storeView', 'memberView', 'topRight', 'nav'].forEach(function (id) { hide($(id)); });
-    $('memberView').innerHTML = '';   // 登出後不留會員資料在畫面裡
+    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'subsidyView', 'acctView', 'storeView', 'memberView', 'invoiceView', 'topRight', 'nav'].forEach(function (id) { hide($(id)); });
+    $('memberView').innerHTML = $('invoiceView').innerHTML = '';   // 登出後不留會員、發票資料在畫面裡
     show($('loginView'));
     var err = $('loginError');
     if (msg) { err.textContent = msg; show(err); } else { hide(err); }
@@ -946,14 +950,14 @@
   }
 
   // 分頁：選單由 admin-nav.js 畫；帳務的小分頁是 acctView 裡的 data-pane
-  var VIEWS = { home: 'homeView', salary: 'salaryView', overtime: 'overtimeView', payroll: 'payrollView', stats: 'statsView', insurance: 'insuranceView', subsidy: 'subsidyView', store: 'storeView', member: 'memberView' };
+  var VIEWS = { home: 'homeView', salary: 'salaryView', overtime: 'overtimeView', payroll: 'payrollView', stats: 'statsView', insurance: 'insuranceView', subsidy: 'subsidyView', store: 'storeView', member: 'memberView', invoice: 'invoiceView' };
   var acctMonthLoaded = null;
   function switchTab(tab) {
     var hasAcct = !!loadAcctSession();
     if (/^ac/.test(tab) && !hasAcct) tab = 'home';
     if (window.AdminNav) AdminNav.render($('nav'), { current: tab, onTab: switchTab, hide: hasAcct ? [] : ['acct'] });
     try { history.replaceState(null, '', tab === 'home' ? location.pathname : '#' + tab); } catch (e) {}
-    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'subsidyView', 'acctView', 'storeView', 'memberView'].forEach(function (id) { hide($(id)); });
+    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'subsidyView', 'acctView', 'storeView', 'memberView', 'invoiceView'].forEach(function (id) { hide($(id)); });
     if (/^ac/.test(tab)) { show($('acctView')); showAcctPane(tab); return; }
     show($(VIEWS[tab] || 'homeView'));
     if (tab === 'home') loadHome();
@@ -964,6 +968,7 @@
     if (tab === 'insurance') loadInsurance();
     if (tab === 'subsidy') loadSubsidy();
     if (tab === 'member') { if (window.renderMember) window.renderMember($('memberView'), adminFn); else $('memberView').innerHTML = '<div class="card error">會員程式沒有載入，請重新整理。</div>'; }
+    if (tab === 'invoice') { if (window.renderInvoice) window.renderInvoice($('invoiceView'), adminFn); else $('invoiceView').innerHTML = '<div class="card error">發票程式沒有載入，請重新整理。</div>'; }
   }
   window.addEventListener('hashchange', function () {
     var want = (location.hash || '').slice(1);
@@ -3353,6 +3358,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-30-01</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-30-02</div>
 </body>
 </html>

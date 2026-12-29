@@ -1,6 +1,7 @@
 /*
  ===== 版本紀錄（最新在最上面）=====
  檔名：pos-offline.js（櫃檯斷網模式）｜ 放在 GitHub Pages：mountaintown-admin ｜ 由 counter.html 載入，後端：雲端小程式 pos 的 offlineSync
+ 2026-12-30-01  斷網時結帳選的發票方式（載具、統編、捐贈）一起存、一起補傳；紙本發票等網路恢復後到「查單」印。
  2026-12-29-02  會員結帳遇到斷網時，提醒剛才可能已經扣到，先查單再收錢（會員儲值上線一起改）。
  2026-12-29-01  新增（負責人 12/29「可以寫」）：網路斷掉時先請店員連手機熱點；連不上就用「斷網模式」，點單、現金、信用卡、印單、開錢櫃、清桌、換桌照常，
                 單子先存在這台 iPad（單號「離01」），網路恢復後自動補傳，換成正式單號，同一張不會重複。
@@ -77,10 +78,12 @@
     try { return JSON.parse(atob(op.token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).e; } catch (e) { return null; }
   }
   function number() { var n = read(NUM), d = day(); n = n && n.d === d ? n.n + 1 : 1; store(NUM, { d: d, n: n }); return '離' + (n < 10 ? '0' : '') + n; }
+  function pk(o, t) { return o.invoice && o.invoice.type === t ? o.invoice.value : null; }
   function shown(o) {   // 給畫面和印單用的樣子，跟後端回的一樣
     return { order: { order_id: o.request_id, order_no: o.offline_no, business_date: day(o.at), table_code: o.table_code, group_id: o.group_id, total: o.total, is_addon: o.is_addon, is_today: true, status: 'paid', paid_at: o.at, staff_name: o.staff_name },
       lines: o.lines.map(function (l, i) { return { line_id: posUuid(), sort_no: i + 1, status: 'active', name_snapshot: l.name, variant_snapshot: l.variant, options: l.options, quick: l.quick, note: l.note, qty: l.qty, price_adjust: l.adj, base_price: l.base, unit_price: l.base + l.adj, line_total: (l.base + l.adj) * l.qty }; }),
-      payments: [{ method: o.method, amount: o.total, received: o.received, change_given: o.received - o.total }], refunds: [] };
+      payments: [{ method: o.method, amount: o.total, received: o.received, change_given: o.received - o.total }], refunds: [],
+      invoice: o.total ? { offline: true, amount: o.total, carrier_id: pk(o, 'carrier'), buyer_ubn: pk(o, 'ubn'), love_code: pk(o, 'love') } : null };
   }
   function checkout(x) {
     var old = O.orders.filter(function (o) { return o.request_id === x.request_id; })[0];
@@ -99,7 +102,7 @@
     if (!lines.length) return { error: '沒有選到要結帳的品項' };
     if (total !== x.expect || x.received < total) return { error: '金額有變，請重新確認再結帳' };
     var back = copy(O), g = take(x.group), o = { request_id: x.request_id, offline_no: number(), at: new Date().toISOString(), group_id: g.group_id, table_code: g.table_code, method: x.method, received: x.method === 'card' ? total : x.received, total: total,
-      is_addon: g.paid.length > 0, staff_id: me(), staff_name: op ? op.name : '', lines: lines };
+      is_addon: g.paid.length > 0, staff_id: me(), staff_name: op ? op.name : '', lines: lines, invoice: x.invoice || null };
     O.orders.push(o); g.cart = left;
     g.paid = [{ order_id: o.request_id, order_no: o.offline_no, total: total, lines: lines.map(function (l) { return { name: l.name, variant: l.variant, opt_names: l.opt_names, quick: l.quick, note: l.note, adj: l.adj, qty: l.qty }; }) }].concat(g.paid);
     var end = !g.table_code && !left.length; if (end) gone(g);
@@ -192,6 +195,7 @@
     posDlg('<h2>網路恢復了，已補傳 ' + d.r.done.length + ' 張單</h2><div class="pg-found" style="height:auto;max-height:40vh">' + d.sent.filter(function (o) { return no[o.request_id]; }).map(function (o) {
       return '<div class="pg-ln" style="padding:8px 0"><div class="nm">' + esc(o.offline_no) + ' → 單號 ' + esc(no[o.request_id]) + '　' + esc(o.table_code || OUT) + '</div><b>' + money(o.total) + '</b></div>'; }).join('') + '</div>' +
       (d.bad.length ? '<p style="color:var(--out);font-weight:700">' + d.bad.map(function (o) { return esc(o.offline_no) + '（' + money(o.total) + '）'; }).join('、') + ' 沒有傳上去。錢已經收了，單子還存在這台 iPad，請告訴負責人。</p>' : '') +
+      (d.sent.some(function (o) { return no[o.request_id] && o.total && !pk(o, 'carrier') && !pk(o, 'love'); }) ? '<p>客人要紙本發票的，到「查單」點那張單，按「印發票」。</p>' : '') +
       d.r.notes.map(function (t) { return '<p style="color:var(--out)">' + esc(t) + '</p>'; }).join('') + '<div class="acts"><button class="btn pri" data-a="shut">好</button></div>', false);
   }
   setInterval(function () {
