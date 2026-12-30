@@ -1,6 +1,7 @@
 /*
  ===== 版本紀錄（最新在最上面）=====
  檔名：pay-scan.js（用鏡頭掃客人的付款碼）｜ 放在 GitHub Pages：mountaintown-admin ｜ 給 linepay-test.html 用，之後櫃檯結帳也用同一支
+ 2026-12-30-02  負責人 12/30「可以開始寫」：畫面用字改正式，沒有改做法。
  2026-12-30-01  也可以掃發票載具（Code 39）：start 的 o.read 自己判斷讀到的字對不對；沒給就照舊只收 18 位數字付款碼。
  2026-12-29-01  新增：開鏡頭、讀 LINE Pay 付款碼（條碼或 QR Code，18 位數字）、換前後鏡頭。畫面只在這台裡讀，不存、不上傳。
                 讀碼程式庫：lib/zxing-0.21.3.min.js（MIT 授權）。
@@ -10,10 +11,10 @@ var PayScan = (function () {
   function stop() { run++; clearTimeout(timer); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
   function why(e) {
     var n = e && e.name;
-    if (n === 'NotAllowedError' || n === 'SecurityError') return '沒有鏡頭的使用權限。請到 iPad「設定」找到這個 App，打開「相機」。';
+    if (n === 'NotAllowedError' || n === 'SecurityError') return '尚未取得鏡頭權限。請至 iPad「設定」選擇此 App，並開啟「相機」。';
     if (n === 'NotFoundError' || n === 'OverconstrainedError') return '找不到鏡頭。';
-    if (n === 'NotReadableError') return '鏡頭正在被別的 App 使用。';
-    return '鏡頭打不開（' + (n || (e && e.message) || '不明原因') + '）。';
+    if (n === 'NotReadableError') return '鏡頭正由其他 App 使用。';
+    return '無法開啟鏡頭（' + (n || (e && e.message) || '不明原因') + '）。';
   }
   function decode(video, cv, turn) {
     var w = video.videoWidth, h = video.videoHeight; if (!w) return null;
@@ -27,7 +28,7 @@ var PayScan = (function () {
   // o = { video, read(讀到的字)→要的內容或 null（沒給＝付款碼）, onCode(18 位數字), onOther(讀到別種碼), onError(原因) }
   function start(o) {
     stop(); var me = run, cv = document.createElement('canvas'), turn = 0;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return o.onError('這個 App 不讓網頁使用鏡頭。');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return o.onError('此 App 不允許網頁使用鏡頭。');
     if (!reader || reader.kind !== !!o.read) {
       var hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, o.read ? [ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.QR_CODE] : [ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.QR_CODE]); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
       reader = new ZXing.MultiFormatReader(); reader.setHints(hints); reader.kind = !!o.read;

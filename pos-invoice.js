@@ -1,6 +1,7 @@
 /*
  ===== 版本紀錄（最新在最上面）=====
  檔名：pos-invoice.js（櫃檯電子發票）｜ 放在 GitHub Pages：mountaintown-admin ｜ 由 counter.html 載入，後端：雲端小程式 pos
+ 2026-12-30-03  負責人 12/30「可以開始寫」：「紙本發票」改成按鈕並預設選取；一格輸入載具、統一編號或捐贈碼，依內容顯示對應的按鈕，捐贈要按一下才算；手機條碼一律叫載具；用字改正式。
  2026-12-30-02  接光貿（負責人 12/30「可以寫」）：正式開立後印真的號碼和 QR Code（新檔 lib/qrcode-2.0.4.js）；還沒開好的不印、會寫原因，開好後到「查單」印；沒開成功的可以用「改發票」重開。
                 現在還是測試：紙本照樣印「測試，不是發票」，QR Code 是假的內容，只用來看印得清不清楚。自然人憑證載具只收 TP 開頭（光貿的規定）。
  2026-12-30-01  第一版（負責人 12/30「可以寫」，畫面照預覽第三版）：結帳和儲值多一格「載具或統編」，自己判斷是載具還是統編；掃載具；捐贈；空白＝印紙本。
@@ -19,33 +20,40 @@ var INV = (function () {
 
   // ---------- 一格自動判斷。o = { carrier: 會員記住的載具, member: 有沒有會員, change: 內容變了, was: 原本的內容（改發票用） } ----------
   function field(host, o) {
-    var val = o.val != null ? o.val : o.carrier || '', give = !!o.give;
-    function kind() { return give ? (/^\d{3,7}$/.test(val) ? 'love' : '') : !val ? 'paper' : isCarrier(val) ? 'carrier' : taxOk(val) ? 'ubn' : ''; }
+    var val = o.val != null ? o.val : o.carrier || '', give = !!o.give, love = /^\d{3,7}$/;
+    function kind() { return !val ? 'paper' : isCarrier(val) ? 'carrier' : taxOk(val) ? 'ubn' : give && love.test(val) ? 'love' : ''; }
     function say() {
       var t = kind();
-      if (o.was != null && t && val === o.was && !o.redo) return ['', '跟原本的發票一樣。' + (val ? '清空就改印紙本。' : '')];
-      if (give && !t) return [val ? 'ng' : '', '輸入客人說的捐贈碼，3 到 7 位數字。'];
-      if (t === 'paper') return ['', '沒有就留空白，直接印發票。'];
-      if (t === 'carrier') return ['good', '載具 ✓　發票存進載具，不印紙本。' + (o.carrier === val ? '這是會員上次用的。' : o.member ? '會幫這位會員記住。' : '')];
-      if (t === 'ubn') return ['good', '統一編號 ✓　印在發票上給客人。'];
-      if (t === 'love') return ['good', '捐贈 ✓　發票捐給 ' + val + '，不印紙本。'];
-      if (/^\d{8}$/.test(val)) return ['ng', '這個統一編號不對，請再跟客人確認。'];
-      if (/^\d{1,7}$/.test(val)) return ['ng', '統一編號要 8 位，還差 ' + (8 - val.length) + ' 位。'];
-      return ['ng', '還不完整。載具是 / 開頭共 8 個字，統一編號是 8 位數字。'];
+      if (o.was != null && t && val === o.was && !o.redo) return ['', '與原發票相同。' + (val ? '如需改為列印紙本，請按「紙本發票」。' : '')];
+      if (t === 'paper') return ['', '列印紙本發票。'];
+      if (t === 'carrier') return ['good', '發票將存入載具，不列印紙本。' + (o.carrier === val ? '已帶入會員上次使用的載具。' : o.member ? '將為此會員記住載具。' : '')];
+      if (t === 'ubn') return ['good', '將列印紙本發票並載明統一編號。'];
+      if (t === 'love') return ['good', '發票將捐贈至 ' + val + '，不列印紙本。'];
+      if (/^\d{8}$/.test(val)) return ['ng', '統一編號不正確，請與顧客確認。'];
+      if (love.test(val)) return ['ng', '如為捐贈碼，請按「捐贈發票」；統一編號須為 8 位數字。'];
+      return ['ng', '格式不正確。載具為 / 開頭共 8 碼，統一編號為 8 位數字，捐贈碼為 3 至 7 位數字。'];
     }
-    function live() { var m = say(), e = $('ivMsg'); if (e) { e.textContent = m[1]; e.style.color = m[0] === 'ng' ? 'var(--out)' : m[0] === 'good' ? '#2F6B4F' : ''; e.style.fontWeight = m[0] ? 700 : 400; } if (o.change) o.change(); }
+    function live() {
+      var m = say(), e = $('ivMsg'), t = kind(), k = $('ivKind'); if (!e) return;
+      e.textContent = m[1]; e.style.color = m[0] === 'ng' ? 'var(--out)' : m[0] === 'good' ? '#2F6B4F' : ''; e.style.fontWeight = m[0] ? 700 : 400;
+      $('ivPaper').classList.toggle('on', t === 'paper'); $('ivPaper').setAttribute('aria-pressed', t === 'paper');
+      k.innerHTML = t === 'carrier' ? '<button type="button" class="btn on" aria-pressed="true">載具</button>' : t === 'ubn' ? '<button type="button" class="btn on" aria-pressed="true">統一編號</button>' : love.test(val) ? '<button type="button" class="btn' + (give ? ' on' : '') + '" id="ivGive" aria-pressed="' + give + '">捐贈發票</button>' : '';
+      if ($('ivGive')) $('ivGive').onclick = function () { if (P.busy) return; give = !give; live(); };
+      if (o.change) o.change();
+    }
     function draw() {
-      host.innerHTML = '<label class="f" for="ivV">' + (give ? '捐贈碼' : '載具或統編') + '</label><div class="mb-find" style="margin:0"><input class="pg-fld" id="ivV" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16"' + (give ? ' inputmode="numeric"' : '') + ' placeholder="' + (give ? '3 到 7 位數字' : '掃載具或打統編') + '" value="' + esc(val) + '">' +
-        (give ? '' : '<button type="button" class="btn" id="ivScan">掃載具</button>') + '<button type="button" class="btn' + (give ? ' on' : '') + '" id="ivGive" aria-pressed="' + give + '">捐贈</button></div><p id="ivMsg" role="status" style="margin:6px 0 0;font-size:14px;min-height:1.5em"></p>';
-      $('ivV').oninput = function () { var v = clean($('ivV').value); if (v !== $('ivV').value) $('ivV').value = v; val = v; live(); };
-      $('ivGive').onclick = function () { if (P.busy) return; give = !give; val = give ? '' : o.carrier || ''; draw(); $('ivV').focus(); };
-      if ($('ivScan')) $('ivScan').onclick = function () { if (P.busy) return; scan(function (v) { val = v; if ($('ivV')) { draw(); } }); };
+      host.innerHTML = '<label class="f" for="ivV">發票</label><div class="iv-row"><button type="button" class="btn" id="ivPaper">紙本發票</button><span id="ivKind"></span></div><div class="mb-find" style="margin:0"><input class="pg-fld" id="ivV" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" style="font-size:16px;padding:0 10px" placeholder="請輸入載具 / 統一編號 / 捐贈碼" value="' + esc(val) + '">' +
+        '<button type="button" class="btn" id="ivScan" style="padding:0 10px">掃描載具</button></div><p id="ivMsg" role="status" style="margin:6px 0 0;font-size:14px;min-height:1.5em"></p>';
+      $('ivV').oninput = function () { var v = clean($('ivV').value); if (v !== $('ivV').value) $('ivV').value = v; if (!love.test(v)) give = false; val = v; live(); };
+      $('ivPaper').onclick = function () { if (P.busy) return; val = ''; give = false; $('ivV').value = ''; live(); };
+      $('ivScan').onclick = function () { if (P.busy) return; scan(function (v) { val = v; give = false; if ($('ivV')) draw(); }); };
       live();
     }
     draw();
     return {
       ok: function () { return !!kind() && (o.was == null || val !== o.was || !!o.redo); },
       pick: function () { var t = kind(); return !t || t === 'paper' ? null : { type: t, value: val }; },
+      set: function (i) { val = i && (i.value || i.carrier_id || i.buyer_ubn || i.love_code) || ''; give = !!i && (i.type === 'love' || !!i.love_code); draw(); },   // 手機單上顧客自己填的
       member: function (m) { var old = o.carrier || ''; o.member = !!m; o.carrier = m && m.carrier || ''; if (!give && val === old) val = o.carrier; draw(); }   // 換會員：店員自己打的不蓋掉
     };
   }
@@ -53,16 +61,16 @@ var INV = (function () {
   // ---------- 掃載具：另外開一層，結帳畫面不會不見 ----------
   function scan(done) {
     var b = document.createElement('div'); b.id = 'ivCam';
-    b.innerHTML = '<div role="dialog" aria-label="掃載具"><div class="pg-cam"><video id="ivVideo" muted playsinline></video><p id="ivCamT">鏡頭打開中…</p></div><div class="acts"><button class="btn" data-i="shut">取消，改用打字</button><button class="btn" data-i="flip">換前後鏡頭</button></div></div>';
+    b.innerHTML = '<div role="dialog" aria-label="掃描載具"><div class="pg-cam"><video id="ivVideo" muted playsinline></video><p id="ivCamT">鏡頭開啟中…</p></div><div class="acts"><button class="btn" data-i="shut">改為手動輸入</button><button class="btn" data-i="flip">切換前後鏡頭</button></div></div>';
     document.body.appendChild(b);
     function say(t) { if ($('ivCamT')) $('ivCamT').textContent = t; }
     function shut() { if (window.PayScan) PayScan.stop(); document.removeEventListener('visibilitychange', hid); b.remove(); }
     function hid() { if (document.hidden) shut(); }
-    var on = { read: function (t) { t = clean(t); return isCarrier(t) ? t : null; }, onCode: function (v) { shut(); done(v); }, onOther: function () { say('這不是載具條碼，請客人打開手機條碼'); }, onError: function (m) { say(m + '請按取消，用打字的。'); } };
+    var on = { read: function (t) { t = clean(t); return isCarrier(t) ? t : null; }, onCode: function (v) { shut(); done(v); }, onOther: function () { say('無法辨識載具，請顧客開啟載具畫面'); }, onError: function (m) { say(m + '請改為手動輸入。'); } };
     b.onclick = function (e) { var k = e.target.dataset.i; if (k === 'shut') shut(); if (k === 'flip' && window.PayScan) PayScan.flip(on); };
     document.addEventListener('visibilitychange', hid);
     on.video = b.querySelector('video');
-    posLpJs().then(function () { if (!b.isConnected) return; say('請客人把手機條碼對著鏡頭，離大約 15 公分'); PayScan.start(on); }).catch(function (e) { say(e.message); });
+    posLpJs().then(function () { if (!b.isConnected) return; say('請顧客將載具對準鏡頭，距離約 15 公分'); PayScan.start(on); }).catch(function (e) { say(e.message); });
   }
 
   // ---------- 紙本 ----------
@@ -108,8 +116,8 @@ var INV = (function () {
   function text(i) {
     if (!i) return '';
     if (i['void']) return '發票已作廢';
-    var how = i.buyer_ubn ? '紙本，統編 ' + i.buyer_ubn : i.carrier_id ? '載具 ' + i.carrier_id : i.love_code ? '捐贈 ' + i.love_code : '紙本';
-    return '發票 ' + money(i.amount) + '　' + how + (i.offline ? '（網路恢復後才開）' : i.env === 'live' ? (i.invoice_no ? '　' + no(i) : i.status === 'failed' ? '（開立失敗：' + (i.error || '') + '。請按「改發票」重新開立）' : '（開立中，系統會自動重送' + (i.carrier_id || i.love_code ? '' : '，完成後請至「查單」列印發票') + '）') : '（測試，沒有真的開）') + (i.back ? '，已退 ' + money(i.back) : '');
+    var how = i.buyer_ubn ? '紙本，統一編號 ' + i.buyer_ubn : i.carrier_id ? '載具 ' + i.carrier_id : i.love_code ? '捐贈 ' + i.love_code : '紙本';
+    return '發票 ' + money(i.amount) + '　' + how + (i.offline ? '（網路恢復後開立）' : i.env === 'live' ? (i.invoice_no ? '　' + no(i) : i.status === 'failed' ? '（開立失敗：' + (i.error || '') + '。請按「修修改發票」重新開立）' : '（開立中，系統會自動重送' + (i.carrier_id || i.love_code ? '' : '，完成後請至「查單」列印發票') + '）') : '（測試，未實際開立）') + (i.back ? '，已退 ' + money(i.back) : '');
   }
   function html(i) { return i ? '<p>' + esc(text(i)) + '</p>' : ''; }
   // 只印發票
@@ -120,18 +128,18 @@ var INV = (function () {
   // 改發票：r = 那張單（儲值沒有）
   function change(i, r, back) {
     var was = i.carrier_id || i.buyer_ubn || i.love_code || '', redo = i.status === 'failed', f;
-    posDlg('<h2>改發票' + (r && r.order ? '　單號 ' + esc(r.order.order_no) : '') + '</h2><p>' + esc(text(i)) + '。</p><p>' + (redo ? '請確認以下內容後重新開立。' : '') + '原本那張會作廢' + (paper(i) ? '，請收回客人手上的紙本' : '') + '。錢不用重收。</p><div id="ivF"></div><p id="mbErr" role="alert" style="color:var(--out);min-height:1.5em;margin:0"></p><div class="acts"><button class="btn" data-a="back">不改了</button><button class="btn pri" id="mbOk" data-a="yes">作廢並重開</button></div>', false, {
+    posDlg('<h2>修修改發票' + (r && r.order ? '　單號 ' + esc(r.order.order_no) : '') + '</h2><p>' + esc(text(i)) + '。</p><p>' + (redo ? '請確認以下內容後重新開立。' : '') + '原發票將作廢' + (paper(i) ? '，請收回顧客持有的紙本' : '') + '，無須重新收款。</p><div id="ivF"></div><p id="mbErr" role="alert" style="color:var(--out);min-height:1.5em;margin:0"></p><div class="acts"><button class="btn" data-a="back">取消</button><button class="btn pri" id="mbOk" data-a="yes">作廢並重新開立</button></div>', false, {
       back: function () { if (!P.busy) back ? back() : posClose(); },
       yes: function () { if (!f.ok()) return; mbSend('mbOk', 'invoiceChange', { invoice_id: i.invoice_id, invoice: f.pick() }, function (x) {
-        var n = x.invoice; posDlg('<h2>發票改好了</h2>' + html(n) + '<div class="acts"><button class="btn pri" data-a="shut">好</button></div>'); if (r) r.invoice = n; if (paper(n)) print(n, r);
+        var n = x.invoice; posDlg('<h2>發票已更新</h2>' + html(n) + '<div class="acts"><button class="btn pri" data-a="shut">確定</button></div>'); if (r) r.invoice = n; if (paper(n)) print(n, r);
       }); }
     });
     f = field($('ivF'), { was: was, val: was, redo: redo, give: !!i.love_code, change: function () { if (f && $('mbOk')) $('mbOk').disabled = !f.ok() || P.busy; } }); $('mbOk').disabled = !redo;
   }
-  function changeTopup(id) { mbGo(posApi('invoiceGet', { topup_id: id }), function (r) { if (!r.invoice) return toast('這筆儲值沒有發票'); if (!r.invoice.can_change) return toast('這張發票不能再改了'); change(r.invoice, null); }); }
+  function changeTopup(id) { mbGo(posApi('invoiceGet', { topup_id: id }), function (r) { if (!r.invoice) return toast('此筆儲值無發票'); if (!r.invoice.can_change) return toast('此發票已無法修改'); change(r.invoice, null); }); }
 
   var css = document.createElement('style');
-  css.textContent = '#ivCam{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px}#ivCam>div{background:#fff;border-radius:18px;padding:20px;width:min(640px,100%)}';
+  css.textContent = '.iv-row{display:flex;gap:8px;margin-bottom:8px}.pgd .iv-row .btn,.iv-row .btn{min-height:44px}.iv-row .btn.on{background:var(--ink);border-color:var(--ink);color:#fff}#ivCam{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px}#ivCam>div{background:#fff;border-radius:18px;padding:20px;width:min(640px,100%)}';
   document.head.appendChild(css);
   return { field: field, paper: paper, canvas: canvas, text: text, html: html, print: print, change: change, changeTopup: changeTopup };
 })();

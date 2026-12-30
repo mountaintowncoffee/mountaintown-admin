@@ -1,6 +1,7 @@
 /*
  * ===== 版本紀錄（最新在最上面）=====
  * 檔名：admin-sales.js（後台「門市 › 銷售報表」）｜放在 GitHub Pages：mountaintown-admin
+ * 2026-12-30-02  用字「刪單」改「作廢」（負責人 12/30「可以開始寫」用字修改清單）。
  * 2026-12-30-01  第一版（負責人 12/30「可以做」）：日、週、月、自訂日期的營業額、單數、來客數、客單價、每天、時段、品項、收款方式；和上一期比；可下載 CSV。
  *                只能看。後端 admin 2026-12-30-04（salesReport）。
  * 用法：index.html 載入這個檔，切到「銷售報表」時呼叫 renderSales(容器元素, adminFn)。
@@ -68,7 +69,7 @@
       return '<tr class="sl-cat"><td>' + esc(c.name) + '</td><td class="num">' + num(c.qty) + '</td><td class="num">' + m(c.amount) + '</td><td></td></tr>' + c.rows.map(function (x) { return '<tr><td>' + esc(vname(x)) + '</td><td class="num">' + num(x.qty) + '</td><td class="num">' + m(x.amount) + '</td><td class="num">' + (x.back || '') + '</td></tr>'; }).join('');
     }).join('') + '</table></div>' : '<p class="muted" style="margin:0">這段期間沒有銷售。</p>') + '</div>';
     h += '<div class="sl-two"><div class="card"><h3>收款方式</h3>' + table(['方式', '收款', '退款', '淨額'], pays(s).map(function (x) { return [x[0], m(x[1]), m(x[2]), m(x[1] - x[2])]; }).concat([['合計', m(s.cash + s.card + s.linepay), m(s.refund_cash + s.refund_card + s.refund_linepay), m(s.net)]])) + '</div>' +
-      '<div class="card"><h3>其他</h3>' + table(['項目', '金額'], [['會員儲值（' + num(s.topup_count) + ' 筆）', m(s.topup)], ['扣儲值', m(s.stored)], ['優惠券折抵', m(s.voucher)], ['加價', m(r.adjust_up)], ['減價', m(s.discount)], ['刪單（' + num(s.void_count) + ' 張）', m(s.void_amount)]]) + '</div></div>';
+      '<div class="card"><h3>其他</h3>' + table(['項目', '金額'], [['會員儲值（' + num(s.topup_count) + ' 筆）', m(s.topup)], ['扣儲值', m(s.stored)], ['優惠券折抵', m(s.voucher)], ['加價', m(r.adjust_up)], ['減價', m(s.discount)], ['作廢（' + num(s.void_count) + ' 張）', m(s.void_amount)]]) + '</div></div>';
     $('slOut').innerHTML = h;
   }
   function draw() {
@@ -80,7 +81,7 @@
       .catch(function (e) { if (n !== st.n || !$('slErr')) return; $('slOut').innerHTML = ''; $('slErr').textContent = e.message; $('slErr').classList.remove('hidden'); });
   }
   function csv() {
-    var r = st.r, s = r.sum, rows = [['銷售報表', r.from, r.to], [], ['營業額', s.net], ['結帳單數', s.orders], ['來客數', s.guests], ['平均每人消費', Math.round(each(s))], ['會員儲值', s.topup], ['扣儲值', s.stored], ['優惠券折抵', s.voucher], ['加價', r.adjust_up], ['減價', s.discount], ['刪單', s.void_amount], [], ['收款方式', '收款', '退款']]
+    var r = st.r, s = r.sum, rows = [['銷售報表', r.from, r.to], [], ['營業額', s.net], ['結帳單數', s.orders], ['來客數', s.guests], ['平均每人消費', Math.round(each(s))], ['會員儲值', s.topup], ['扣儲值', s.stored], ['優惠券折抵', s.voucher], ['加價', r.adjust_up], ['減價', s.discount], ['作廢', s.void_amount], [], ['收款方式', '收款', '退款']]
       .concat(pays(s), [[], ['日期', '星期', '營業額', '單數', '來客數']], r.days.map(function (d) { return [d.date, wd(d.date), d.net, d.orders, d.guests]; }), [[], ['時段', '單數', '餐點金額']], r.hours.map(function (x) { return [x.h + ':00', x.orders, x.amount]; }), [[], ['分類', '品項', '規格', '數量', '金額', '退款數量']]);
     items(r).forEach(function (c) { c.rows.forEach(function (x) { rows.push([c.name, x.name, x.variant, x.qty, x.amount, x.back]); }); });
     var t = rows.map(function (a) { return a.map(function (v) { v = String(v); if (/^[=+@\t]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\r\n');
