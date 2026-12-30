@@ -1,6 +1,7 @@
 /*
  ===== 版本紀錄（最新在最上面）=====
  檔名：pos-offline.js（櫃檯斷網模式）｜ 放在 GitHub Pages：mountaintown-admin ｜ 由 counter.html 載入，後端：雲端小程式 pos 的 offlineSync
+ 2026-12-30-03  負責人 12/30「可以寫」混合付款：離線時可以現金＋信用卡，補傳時分開記。
  2026-12-30-02  負責人 12/30「可以開始寫」：畫面用字改正式，沒有改做法。
  2026-12-30-01  斷網時結帳選的發票方式（載具、統編、捐贈）一起存、一起補傳；紙本發票等網路恢復後到「查單」印。
  2026-12-29-02  會員結帳遇到斷網時，提醒剛才可能已經扣到，先查單再收錢（會員儲值上線一起改）。
@@ -83,7 +84,7 @@
   function shown(o) {   // 給畫面和印單用的樣子，跟後端回的一樣
     return { order: { order_id: o.request_id, order_no: o.offline_no, business_date: day(o.at), table_code: o.table_code, group_id: o.group_id, total: o.total, is_addon: o.is_addon, is_today: true, status: 'paid', paid_at: o.at, staff_name: o.staff_name },
       lines: o.lines.map(function (l, i) { return { line_id: posUuid(), sort_no: i + 1, status: 'active', name_snapshot: l.name, variant_snapshot: l.variant, options: l.options, quick: l.quick, note: l.note, qty: l.qty, price_adjust: l.adj, base_price: l.base, unit_price: l.base + l.adj, line_total: (l.base + l.adj) * l.qty }; }),
-      payments: [{ method: o.method, amount: o.total, received: o.received, change_given: o.received - o.total }], refunds: [],
+      payments: o.cash ? [{ method: o.method, amount: o.total - o.cash, received: o.total - o.cash, change_given: 0 }, { method: 'cash', amount: o.cash, received: o.cash, change_given: 0 }] : [{ method: o.method, amount: o.total, received: o.received, change_given: o.received - o.total }], refunds: [],
       invoice: o.total ? { offline: true, amount: o.total, carrier_id: pk(o, 'carrier'), buyer_ubn: pk(o, 'ubn'), love_code: pk(o, 'love') } : null };
   }
   function checkout(x) {
@@ -101,8 +102,9 @@
       if (n < l.qty) left.push(Object.assign({}, l, { qty: l.qty - n }));
     });
     if (!lines.length) return { error: '尚未選擇結帳品項' };
-    if (total !== x.expect || x.received < total) return { error: '金額已變更，請重新確認後結帳' };
-    var back = copy(O), g = take(x.group), o = { request_id: x.request_id, offline_no: number(), at: new Date().toISOString(), group_id: g.group_id, table_code: g.table_code, method: x.method, received: x.method === 'card' ? total : x.received, total: total,
+    var part = x.cash || 0; if (part && (x.method !== 'card' || part >= total)) return { error: '現金金額須小於應收金額，請重新確認' };
+    if (total !== x.expect || (x.method === 'cash' && x.received < total)) return { error: '金額已變更，請重新確認後結帳' };
+    var back = copy(O), g = take(x.group), o = { request_id: x.request_id, offline_no: number(), at: new Date().toISOString(), group_id: g.group_id, table_code: g.table_code, method: x.method, cash: part, received: x.method === 'card' ? total : x.received, total: total,
       is_addon: g.paid.length > 0, staff_id: me(), staff_name: op ? op.name : '', lines: lines, invoice: x.invoice || null };
     O.orders.push(o); g.cart = left;
     g.paid = [{ order_id: o.request_id, order_no: o.offline_no, total: total, lines: lines.map(function (l) { return { name: l.name, variant: l.variant, opt_names: l.opt_names, quick: l.quick, note: l.note, adj: l.adj, qty: l.qty }; }) }].concat(g.paid);
@@ -121,7 +123,7 @@
     if (a === 'groupsMove') { r = ids.map(group).filter(Boolean); r.forEach(function (q) { q.table_code = x.table_code; q.rev++; }); O.orders.forEach(function (o) { if (ids.indexOf(o.group_id) >= 0) o.table_code = x.table_code; }); keep(); return { ok: true, groups: r }; }
     if (a === 'groupsMerge') return { error: '離線時無法合併，請分開結帳' };
     if (a === 'ordersFind') return { ok: true, today: day(), min_date: day(), orders: O.orders.slice().reverse().filter(function (o) { return !x.q || JSON.stringify([o.offline_no, o.table_code || OUT, o.total, o.lines.map(function (l) { return l.name; })]).indexOf(x.q) >= 0; }).map(function (o) {
-      return { order_id: o.request_id, order_no: o.offline_no, business_date: day(o.at), is_today: true, table_code: o.table_code, group_id: o.group_id, total: o.total, status: 'paid', paid_at: o.at, is_addon: o.is_addon, staff_name: o.staff_name, refunded: 0, method: o.method, items: o.lines.map(function (l) { return l.name + '×' + l.qty; }).join('、') }; }) };
+      return { order_id: o.request_id, order_no: o.offline_no, business_date: day(o.at), is_today: true, table_code: o.table_code, group_id: o.group_id, total: o.total, status: 'paid', paid_at: o.at, is_addon: o.is_addon, staff_name: o.staff_name, refunded: 0, method: o.method, cash: o.cash || (o.method === 'cash' ? o.total : 0), ext: o.total, items: o.lines.map(function (l) { return l.name + '×' + l.qty; }).join('、') }; }) };
     if (a === 'orderGet') { r = O.orders.filter(function (o) { return o.request_id === x.order_id; })[0]; return r ? shown(r) : { error: '離線時僅能查看離線後結帳的訂單' }; }
     if (a === 'printed') return { ok: true };
     return { error: NO };
