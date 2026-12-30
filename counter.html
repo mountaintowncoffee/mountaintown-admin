@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-30-05  負責人 12/30「可以寫」商品販售：點單多「商品」分類（只在櫃檯，客人菜單不顯示）；「庫存盤點」多「商品庫存」，和甜點分開，有需要時再盤點；修改商品可以勾「記錄庫存數量」。資料庫 20261230_menu_goods.sql。
  2026-12-30-04  負責人 12/30「可以做」：桌位圖加「開錢櫃」（沒有結帳時用，要選原因，記錄誰、幾點；斷網時也能開，恢復後補記）。每日盤點配合「結帳自動扣庫存」改說法（換系統時才啟用，現在照舊）。後端 pos 2026-12-30-05。
  2026-12-30-03  負責人 12/30 04:37：會員頁加「改券」，可以改優惠券張數，要選或寫原因，記錄誰改的（從幾張改成幾張）。後端 pos 2026-12-30-04。
  2026-12-30-02  電子發票接光貿（負責人 12/30「可以寫」）：發票的 QR Code 改用真的畫法、載具規則照光貿、還沒開好和沒開成功會寫清楚（都在 pos-invoice.js）。現在還是測試，不會真的開。後端 pos 2026-12-30-03。
@@ -336,7 +337,7 @@
 <!-- 3. 主畫面：菜單（Sold Out、上下架、修改）、甜點盤點、拍單據 -->
 <section id="sMain" class="main hide">
   <aside>
-    <div class="mode"><button id="mPos" onclick="setMode('pos')">點單結帳</button><button id="mMem" onclick="setMode('mem')">會員</button><button id="mEdit" onclick="setMode('edit')">菜單</button><button id="mStock" onclick="setMode('stock')">甜點盤點</button><button id="mRcpt" onclick="setMode('rcpt')">拍單據</button></div>
+    <div class="mode"><button id="mPos" onclick="setMode('pos')">點單結帳</button><button id="mMem" onclick="setMode('mem')">會員</button><button id="mEdit" onclick="setMode('edit')">菜單</button><button id="mStock" onclick="setMode('stock')">庫存盤點</button><button id="mRcpt" onclick="setMode('rcpt')">拍單據</button></div>
     <div id="cats" style="display:contents"></div>
     <div class="note" id="sideNote"></div>
   </aside>
@@ -382,7 +383,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-30-04</div>
+<div class="ver">櫃檯版本 2026-12-30-05</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -605,7 +606,7 @@ function saveEOrder() {
 }
 function itemPayload(i) {
   var p = { id: i.id, category_id: i.category_id, name_zh: i.name_zh, name_en: i.name_en, desc_zh: i.desc_zh, desc_en: i.desc_en,
-    sort_order: i.sort_order === '' || i.sort_order == null ? null : +i.sort_order, visible: i.visible, coupon_ok: !!i.coupon_ok,
+    sort_order: i.sort_order === '' || i.sort_order == null ? null : +i.sort_order, visible: i.visible, coupon_ok: !!i.coupon_ok, track_stock: goodsCat(i.category_id) ? !!i.track_stock : null,
     variants: i.variants.map(function (v) { return { id: v.id || null, name: v.name, price: +v.price, is_retail: !!v.is_retail, visible: !!v.visible }; }) };
   if (i.trEdit) p.tr = i.trEdit;   // 修改頁面的日文、韓文（和原本一樣的後端不會動）
   return p;
@@ -691,7 +692,7 @@ function drawItem() {
     '<div class="g2"><label>分類<select id="iCat">' + edata.map(function (c) { return '<option value="' + c.id + '"' + (c.id === i.category_id ? ' selected' : '') + '>' + esc(c.name_zh) + '</option>'; }).join('') + '</select></label>' +
     '<label>排序（數字小的在前，空白＝排最後）<input id="iSort" inputmode="numeric" value="' + esc(i.sort_order == null ? '' : i.sort_order) + '"></label></div>' +
     '<label class="chk"><input type="checkbox" id="iVis"' + (i.visible ? ' checked' : '') + '> 上架（顯示在菜單上）</label>' +
-    '<label class="chk"><input type="checkbox" id="iCup"' + (i.coupon_ok ? ' checked' : '') + '> 可以用 $200 飲料券（零售規格不算）</label>' +
+    '<label class="chk"><input type="checkbox" id="iCup"' + (i.coupon_ok ? ' checked' : '') + '> 可以用 $200 飲料券（零售規格不算）</label>' + (goodsCat(i.category_id) ? '<label class="chk"><input type="checkbox" id="iStk"' + (i.track_stock ? ' checked' : '') + '> 記錄庫存數量</label>' : '') +
     '<div style="font-size:14px;color:var(--muted)">規格與價格（例如 熱、冰、單一；豆子或濾掛請勾「零售」）</div>' +
     '<div class="vrow"><span>規格名稱</span><span>價格</span><span>零售</span><span>顯示</span><span></span></div>' +
     i.variants.map(function (v, k) {
@@ -706,8 +707,9 @@ function drawItem() {
   $('mItem').classList.remove('hide');
 }
 function closeItem() { $('mItem').classList.add('hide'); editing = null; }
+function goodsCat(id) { return edata.some(function (c) { return c.id === id && c.counter_only; }); }   // 「商品」這種只在櫃檯的分類
 function readItem() {
-  var i = editing;
+  var i = editing; if ($('iStk')) i.track_stock = $('iStk').checked;
   i.name_zh = $('iZh').value; i.name_en = $('iEn').value; i.desc_zh = $('iDZh').value; i.desc_en = $('iDEn').value;
   i.trEdit = { ja: { name: $('iJaN').value.trim(), desc: $('iJaD').value.trim() }, ko: { name: $('iKoN').value.trim(), desc: $('iKoD').value.trim() } };
   i.category_id = $('iCat').value; i.sort_order = $('iSort').value.trim(); i.visible = $('iVis').checked; i.coupon_ok = $('iCup').checked;
@@ -749,7 +751,7 @@ function doDelete() {
 
 // ---------- 甜點盤點 ----------
 var S = null, sview = 'list', counts = {}, sdlg = null;
-var SVIEWS = [['list', '庫存總覽'], ['close', '每日盤點']];
+var SVIEWS = [['list', '甜點庫存'], ['close', '每日盤點'], ['goods', '商品庫存']];
 var LOSS_REASONS = { waste: ['過期', '摔到／弄壞', '品質不好', '其他'], tasting: ['員工試吃', '客人試吃', '其他'] };
 function md(d) { if (!d) return ''; var p = String(d).split('-'); return (+p[1]) + '/' + (+p[2]); }
 function today() { return S ? S.today : new Date().toISOString().slice(0, 10); }
@@ -786,6 +788,7 @@ function batchText(i) {
 function drawStock() {
   if (!S) return;
   if (sview === 'list') return drawStockList();
+  if (sview === 'goods') return drawGoods();
   return drawCount(sview);
 }
 function drawStockList() {
@@ -818,7 +821,7 @@ function drawStockList() {
   $('rows').innerHTML = html;
 }
 function goView(v) { sview = v; counts = {}; drawSCats(); drawStock(); }
-function findS(id) { return S.items.find(function (i) { return i.id === id; }); }
+function findS(id) { return S.items.concat(S.goods || []).find(function (i) { return i.id === id; }); }
 
 // 每日盤點（空白，每樣都要填）；舊的開店確認（open）已不在畫面上
 function drawCount(kind) {
@@ -840,6 +843,26 @@ function drawCount(kind) {
   $('rows').innerHTML = html;
   S.items.forEach(function (i) { calcRow(kind, i); });
 }
+// 商品：不用每天盤點，有需要時填有數過的就好
+function drawGoods() {
+  var a = S.goods || []; $('catTitle').textContent = '商品庫存';
+  $('rows').innerHTML = '<div class="meta" style="font-size:15px">商品不需要每天盤點。進貨請按「＋進貨」；要盤點時，填寫有清點的商品，沒有填的不會更改。</div>' + (a.length ? a.map(function (i) {
+    var v = counts[i.id], blank = v === undefined || v === '';
+    return '<div class="row' + (i.sold_out ? ' out' : '') + '"><div class="num">' + i.on_hand + '</div><div class="grow"><div class="nm">' + esc(i.name) + (i.sold_out ? '<span class="tag">Sold Out</span>' : '') + (i.visible ? '' : '<span class="tag">已下架</span>') + '</div><div class="meta" id="calc_' + i.id + '"></div></div>' +
+      '<div class="step"><button onclick="bump(\'' + i.id + '\',-1)" aria-label="減一">−</button><input id="cnt_' + i.id + '" inputmode="numeric" class="' + (blank ? 'blank' : '') + '" value="' + (blank ? '' : v) + '" aria-label="' + esc(i.name) + ' 清點的數量" oninput="setCnt(\'' + i.id + '\', this.value)"><button onclick="bump(\'' + i.id + '\',1)" aria-label="加一">＋</button></div>' +
+      '<button class="bt p" onclick="openReceive(\'' + i.id + '\')">＋進貨</button><button class="bt" onclick="openLoss(\'' + i.id + '\')">報廢</button></div>';
+  }).join('') + '<div id="cntErr" class="err" style="color:var(--out);text-align:left"></div><div><button class="submit" onclick="submitGoods()">完成商品盤點</button></div>' : '<div class="empty">還沒有記錄庫存的商品。到「菜單 › 商品」修改品項，勾選「記錄庫存數量」。</div>');
+  a.forEach(function (i) { calcRow('goods', i); });
+}
+function submitGoods() {
+  if (busy) return; var a = (S.goods || []).filter(function (i) { return counts[i.id] !== undefined && counts[i.id] !== ''; });
+  if (!a.length) { $('cntErr').textContent = '請至少填寫一樣商品的數量'; return; }
+  busy = true; $('cntErr').textContent = '送出中…';
+  api('stockClose', { counts: a.map(function (i) { return { item_id: i.id, qty: counts[i.id] }; }) }).then(function (r) {
+    busy = false; if (r.error) { $('cntErr').textContent = r.error; return; }
+    toast('已更新 ' + a.length + ' 樣商品的數量'); counts = {}; loadStock();
+  }).catch(function (e) { busy = false; $('cntErr').textContent = e.message; });
+}
 function setCnt(id, v) {
   v = String(v).replace(/\D/g, '').slice(0, 3);
   counts[id] = v === '' ? '' : +v;
@@ -854,6 +877,7 @@ function bump(id, d) {
 function calcRow(kind, i) {
   var el = $('calc_' + i.id); if (!el) return;
   var v = counts[i.id];
+  if (kind === 'goods') { el.textContent = v === undefined || v === '' || v === i.on_hand ? '' : v > i.on_hand ? '比系統多 ' + (v - i.on_hand) : '比系統少 ' + (i.on_hand - v); return; }
   if (v === undefined || v === '') { el.textContent = kind === 'close' ? '還沒填' : ''; el.className = 'calc'; return; }
   var d = i.on_hand - v;
   if (kind === 'close') {
@@ -898,13 +922,13 @@ function drawDlg() {
   var g = sdlg, it = g.item ? findS(g.item) : null, html;
   if (g.kind === 'receive') {
     html = '<h3>＋ 進貨／出爐</h3>' +
-      '<div class="pick">' + S.items.map(function (i) { return '<button class="' + (i.id === g.item ? 'on' : '') + '" onclick="dlgSet(\'item\',\'' + i.id + '\')">' + esc(i.name) + '</button>'; }).join('') + '</div>' +
-      (it ? '<div class="meta">' + esc(srcText(it)) + '・目前 ' + it.on_hand + ' 個</div>' : '<div class="meta">先選甜點</div>') +
+      '<div class="pick">' + (it && S.items.indexOf(it) < 0 ? [it] : S.items).map(function (i) { return '<button class="' + (i.id === g.item ? 'on' : '') + '" onclick="dlgSet(\'item\',\'' + i.id + '\')">' + esc(i.name) + '</button>'; }).join('') + '</div>' +
+      (it ? '<div class="meta">' + (S.items.indexOf(it) < 0 ? '' : esc(srcText(it)) + '・') + '目前 ' + it.on_hand + ' 個</div>' : '<div class="meta">先選甜點</div>') +
       '<label>數量</label><div class="step"><button onclick="dlgQty(-1)">−</button><input id="dQty" inputmode="numeric" value="' + g.qty + '" oninput="dlgQtyIn(this.value)"><button onclick="dlgQty(1)">＋</button></div>' +
       '<label>進貨日期（方便之後確認製造日期；預設今天）<input id="dDate" type="date" value="' + g.date + '" max="' + today() + '" style="font-size:18px;letter-spacing:0" onchange="sdlg.date=this.value"></label>';
   } else {
-    html = '<h3>報廢／試吃：' + esc(it.name) + '</h3><div class="meta">目前 ' + it.on_hand + ' 個</div>' +
-      '<div class="chips"><button class="' + (g.type === 'waste' ? 'on' : '') + '" onclick="dlgSet(\'type\',\'waste\')">報廢</button><button class="' + (g.type === 'tasting' ? 'on' : '') + '" onclick="dlgSet(\'type\',\'tasting\')">試吃</button></div>' +
+    html = '<h3>' + (S.items.indexOf(it) < 0 ? '報廢：' : '報廢／試吃：') + esc(it.name) + '</h3><div class="meta">目前 ' + it.on_hand + ' 個</div>' +
+      (S.items.indexOf(it) < 0 ? '' : '<div class="chips"><button class="' + (g.type === 'waste' ? 'on' : '') + '" onclick="dlgSet(\'type\',\'waste\')">報廢</button><button class="' + (g.type === 'tasting' ? 'on' : '') + '" onclick="dlgSet(\'type\',\'tasting\')">試吃</button></div>') +
       '<label>數量</label><div class="step"><button onclick="dlgQty(-1)">−</button><input id="dQty" inputmode="numeric" value="' + g.qty + '" oninput="dlgQtyIn(this.value)"><button onclick="dlgQty(1)">＋</button></div>' +
       '<label>原因</label><div class="chips">' + LOSS_REASONS[g.type].map(function (x) { return '<button class="' + (g.reason === x ? 'on' : '') + '" onclick="dlgSet(\'reason\',\'' + x + '\')">' + x + '</button>'; }).join('') + '</div>';
   }

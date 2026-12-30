@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：menu.html（菜單管理）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-30-01  負責人 12/30「可以寫」商品販售：分類多「只在櫃檯顯示」；這種分類的品項可以勾「記錄庫存數量」。後端資料庫 20261230_menu_goods.sql。
  2026-12-29-01  負責人 12/29「可以寫」會員與儲值：修改品項加「可以用 $200 飲料券」（櫃檯結帳時才能選用券）。
  2026-12-18-01  19:00  甜點盤點分頁配合櫃檯改成「每日盤點」：每日表格改成「盤點數量」「賣出（上次盤點起）」，拿掉開店欄。
  2026-12-15-05  負責人登入後，頁首下方加後台共用選單 admin-nav.js（首頁／人事／帳務／門市），拿掉原本的「回後台」等連結
@@ -197,7 +198,7 @@ function vItems() {
     var on = c.items.filter(function (i) { return i.visible && !i.deleted_at; }),
         bk = c.items.filter(function (i) { return !i.visible && !i.deleted_at; }),
         del = c.items.filter(function (i) { return i.deleted_at; });
-    return '<div class="card"><h3><span>' + esc(c.name_zh) + ' <span class="muted">' + esc(c.name_en || '') + '</span>' + (c.visible ? '' : '<span class="tag">分類已隱藏</span>') + '</span>' +
+    return '<div class="card"><h3><span>' + esc(c.name_zh) + ' <span class="muted">' + esc(c.name_en || '') + '</span>' + (c.visible ? '' : '<span class="tag">分類已隱藏</span>') + (c.counter_only ? '<span class="tag">只在櫃檯顯示</span>' : '') + '</span>' +
       '<button class="btn s" onclick="editItem(null,\'' + c.id + '\')">＋ 新增品項</button></h3>' +
       (c.items.length ? '<table><thead><tr><th style="width:34px"></th><th>品項</th><th>價格</th><th style="width:130px"></th></tr></thead>' +
         '<tbody class="sl" data-cat="' + c.id + '">' + on.map(itemRow).join('') + '</tbody>' +
@@ -441,7 +442,7 @@ function drawItem() {
     '<div class="grid2"><label class="f">分類<select class="i" id="iCat">' + D.categories.map(function (c) { return '<option value="' + c.id + '"' + (c.id === i.category_id ? ' selected' : '') + '>' + esc(c.name_zh) + '</option>'; }).join('') + '</select></label>' +
     '<label class="f">排序（數字小的在前，空白＝排最後）<input class="i" id="iSort" inputmode="numeric" value="' + esc(i.sort_order) + '"></label></div>' +
     '<label class="f" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="iVis"' + (i.visible ? ' checked' : '') + '> 顯示在菜單上</label>' +
-    '<label class="f" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="iCup"' + (i.coupon_ok ? ' checked' : '') + '> 可以用 $200 飲料券（零售規格不算）</label>' +
+    '<label class="f" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="iCup"' + (i.coupon_ok ? ' checked' : '') + '> 可以用 $200 飲料券（零售規格不算）</label>' + stockBox(i) +
     '<div class="muted" style="margin:8px 0 6px">規格與價格（例如 熱、冰、單一；豆子或濾掛請勾「零售」）</div>' +
     '<div class="vrow muted"><span>規格名稱</span><span>價格</span><span>零售</span><span>顯示</span><span></span></div>' +
     i.variants.map(function (v, k) {
@@ -453,8 +454,11 @@ function drawItem() {
     '<div id="iErr" class="e" style="margin-top:10px"></div>' +
     '<div class="acts"><button class="btn" onclick="closeM()">取消</button><button class="btn p" onclick="saveItem()">儲存</button></div>');
 }
+// 只在櫃檯的分類才有；甜點的庫存在「甜點盤點」分頁管理
+function goodsCat(id) { return D.categories.some(function (c) { return c.id === id && c.counter_only; }); }
+function stockBox(i) { return goodsCat(i.category_id) ? '<label class="f" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="iStk"' + (i.track_stock ? ' checked' : '') + '> 記錄庫存數量</label>' : ''; }
 function readItem() {
-  var i = editing;
+  var i = editing; if ($('iStk')) i.track_stock = $('iStk').checked;
   i.name_zh = $('iZh').value; i.name_en = $('iEn').value; i.desc_zh = $('iDZh').value; i.desc_en = $('iDEn').value;
   i.trNew = { ja: { name: $('iJaN').value.trim(), desc: $('iJaD').value.trim() }, ko: { name: $('iKoN').value.trim(), desc: $('iKoD').value.trim() } };
   i.category_id = $('iCat').value; i.sort_order = $('iSort').value.trim(); i.visible = $('iVis').checked; i.coupon_ok = $('iCup').checked;
@@ -474,7 +478,7 @@ function saveItem() {
     if (!/^\d+$/.test(String(i.variants[k].price))) { $('iErr').textContent = '價格要是 0 以上的整數'; return; }
   }
   var payload = { id: i.id, category_id: i.category_id, name_zh: i.name_zh, name_en: i.name_en, desc_zh: i.desc_zh, desc_en: i.desc_en,
-    sort_order: i.sort_order === '' ? null : +i.sort_order, visible: i.visible, coupon_ok: !!i.coupon_ok,
+    sort_order: i.sort_order === '' ? null : +i.sort_order, visible: i.visible, coupon_ok: !!i.coupon_ok, track_stock: goodsCat(i.category_id) ? !!i.track_stock : null,
     variants: i.variants.map(function (v) { return { id: v.id || null, name: v.name, price: +v.price, is_retail: !!v.is_retail, visible: !!v.visible }; }), tr: i.trNew };
   $('iErr').textContent = '儲存中…';
   api('menuSaveItem', { item: payload }).then(function (r) {
@@ -495,6 +499,7 @@ function editCat(id) {
     trPair(c.tr, null, 'ko', ['cKoN', 'cKoNo'], ['名稱', '警語／說明'], ['name', 'notice']) +
     '<div class="grid2"><label class="f">排序（數字小的在前）<input class="i" id="cSort" inputmode="numeric" value="' + esc(c.sort_order) + '"></label>' +
     '<label class="f" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);margin-top:22px"><input type="checkbox" id="cVis"' + (c.visible ? ' checked' : '') + '> 顯示在菜單上</label></div>' +
+    '<label class="f" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="cOnly"' + (c.counter_only ? ' checked' : '') + '> 只在櫃檯顯示，客人的菜單不顯示（例如商品）</label>' +
     '<div id="cErr" class="e"></div>' +
     '<div class="acts"><button class="btn" onclick="closeM()">取消</button><button class="btn p" onclick="saveCat(' + (id ? '\'' + id + '\'' : 'null') + ')">儲存</button></div>');
 }
@@ -502,7 +507,7 @@ function saveCat(id) {
   var s = $('cSort').value.trim();
   if (!$('cZh').value.trim()) { $('cErr').textContent = '請填中文名稱'; return; }
   if (s && !/^\d+$/.test(s)) { $('cErr').textContent = '排序要是數字'; return; }
-  var p = { id: id, name_zh: $('cZh').value, name_en: $('cEn').value, notice: $('cNo').value, notice_en: $('cNoEn').value, sort_order: s === '' ? null : +s, visible: $('cVis').checked,
+  var p = { id: id, name_zh: $('cZh').value, name_en: $('cEn').value, notice: $('cNo').value, notice_en: $('cNoEn').value, sort_order: s === '' ? null : +s, visible: $('cVis').checked, counter_only: $('cOnly').checked,
     tr: { ja: { name: $('cJaN').value.trim(), notice: $('cJaNo').value.trim() }, ko: { name: $('cKoN').value.trim(), notice: $('cKoNo').value.trim() } } };
   api('menuSaveCategory', { category: p }).then(function (r) {
     if (r.error) { $('cErr').textContent = r.error; return; }
