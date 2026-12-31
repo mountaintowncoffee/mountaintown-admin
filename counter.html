@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-31-04  負責人 12/31 選「先寫換系統前必做的」：密碼連續錯 5 次鎖 10 分鐘；還是 0000 的人登入時要先設定新密碼；核可裝置要取名字；
+                登入畫面左下角顯示這台的名稱和代碼，和後台「櫃檯裝置」對照用。後端 counter 2026-12-31-01。
  2026-12-31-03  負責人 12/31：儲值時，選好金額就在下面用大字顯示贈送優惠券幾張，隨金額變動；LINE Pay 掃描畫面也會顯示。儲值畫面改成左右兩欄，不用往下捲。贈送規則不變（單次滿 2,000 送 4 張）。
  2026-12-31-02  負責人 12/30「可以寫」混合付款：實收現金不足時顯示「尚差」，差額可選信用卡或 LINE Pay；單據、查單、作廢、退款、斷網都分開顯示各付多少（退款先退信用卡／LINE Pay，其餘退現金）。後端 pos 2026-12-30-07。
  2026-12-31-01  負責人 12/31：掃描付款碼和載具時，預設開啟後置鏡頭（pay-scan.js）。
@@ -316,7 +318,7 @@
     <h1>此裝置尚未核可為櫃檯裝置</h1>
     <div class="sub">請以負責人或公司的 Google 帳號登入一次，核可此 iPad。核可後，員工即可使用 4 位數密碼操作。</div>
     <label class="sub" for="devName">裝置名稱</label>
-    <input id="devName" class="txt" value="櫃檯 iPad" maxlength="30">
+    <input id="devName" class="txt" placeholder="例如：一樓櫃檯 iPad" maxlength="30" autocomplete="off">
     <div id="gbtn"></div>
     <div class="sub" style="margin-top:18px">如 Star webPRNT Browser 無法完成 Google 登入，請負責人至後台「門市」按「產生櫃檯核可碼」，並於此輸入 6 位數：</div>
     <input id="apCode" class="txt" inputmode="numeric" maxlength="6" placeholder="6 位數核可碼" autocomplete="off">
@@ -333,6 +335,7 @@
     <div class="sub">請選擇姓名並輸入 4 位數密碼</div>
     <div id="staff" class="staff"></div>
     <div class="sub" style="margin-top:auto">登入後將持續保持，更換人員時請按「切換人員」。</div>
+    <div class="sub" id="devInfo"></div>
   </div>
   <div class="pad">
     <div id="pinWho">請先選擇姓名</div>
@@ -374,12 +377,12 @@
 <!-- 改密碼 -->
 <div id="mPin" class="modal hide">
   <div class="box">
-    <h3>變更櫃檯密碼</h3>
-    <label>目前密碼<input id="pOld" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+    <h3 id="pTitle">變更櫃檯密碼</h3>
+    <label id="pOldRow">目前密碼<input id="pOld" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label>
     <label>新密碼（4 位數字，不可為 0000）<input id="pNew" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label>
     <label>請再次輸入新密碼<input id="pNew2" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label>
     <div id="pErr" class="e"></div>
-    <div class="acts"><button class="btn" onclick="closePin()">稍後變更</button><button class="btn primary" onclick="savePin()">儲存</button></div>
+    <div class="acts"><button class="btn" id="pLater" onclick="closePin()">稍後變更</button><button class="btn primary" onclick="savePin()">儲存</button></div>
   </div>
 </div>
 
@@ -392,7 +395,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-31-03</div>
+<div class="ver">櫃檯版本 2026-12-31-04</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -434,6 +437,7 @@ function toApprove() {
 function approveCode() {
   var code = ($('apCode').value || '').replace(/\s/g, '');
   if (!/^\d{6}$/.test(code)) { $('approveErr').textContent = '請輸入 6 位數核可碼'; return; }
+  if (!$('devName').value.trim()) { $('approveErr').textContent = '請先填寫裝置名稱，例如「一樓櫃檯 iPad」'; $('devName').focus(); return; }
   $('approveErr').textContent = '核可中…';
   api('approveByCode', { code: code, name: $('devName').value }).then(function (r) {
     if (r.error) { $('approveErr').textContent = r.error; return; }
@@ -442,6 +446,7 @@ function approveCode() {
   }).catch(function (e) { $('approveErr').textContent = e.message || '核可失敗'; });
 }
 function onCred(resp) {
+  if (!$('devName').value.trim()) { $('approveErr').textContent = '請先填寫裝置名稱，再登入一次'; $('devName').focus(); return; }
   $('approveErr').textContent = '核可中…';
   api('approveDevice', { idToken: resp.credential, name: $('devName').value }).then(function (r) {
     if (r.error) { $('approveErr').textContent = r.error; return; }
@@ -458,6 +463,7 @@ function toLogin(switching) {
     if (r.error) { $('pinErr').textContent = r.error; return; }
     staffList = r.staff; drawStaff();
   }).catch(function (e) { $('pinErr').textContent = e.message; });
+  if (!toLogin.dev) api('device').then(function (r) { if (r.device) { toLogin.dev = 1; $('devInfo').textContent = '此裝置：' + r.device.name + '（' + r.device.device_id.slice(0, 4).toUpperCase() + '）'; } }).catch(function () {});
 }
 function drawStaff() {
   $('staff').innerHTML = staffList.map(function (s) {
@@ -488,10 +494,10 @@ function doLogin() {
   busy = true; $('pinErr').textContent = '';
   api('login', { employee_id: pickEmp.employee_id, pin: pin }).then(function (r) {
     busy = false;
+    if (r.must_set) { pin = ''; drawPin(); firstPin(pickEmp, function () { toMain(); }); return; }
     if (r.error) { $('pinErr').textContent = r.error; pin = ''; drawPin(); return; }
     op = { token: r.opToken, name: r.name, default_pin: r.default_pin }; store(OKEY, op);
     toMain();
-    if (r.default_pin) openPin('0000');
   }).catch(function (e) { busy = false; $('pinErr').textContent = e.message; pin = ''; drawPin(); });
 }
 function switchUser() { lockEdit(); closeDlg(); mode = 'edit'; toLogin(true); }
@@ -983,17 +989,33 @@ function undoStock(aid) {
 }
 
 // ---------- 改密碼 ----------
-function openPin(old) { $('pOld').value = old || ''; $('pNew').value = ''; $('pNew2').value = ''; $('pErr').textContent = ''; $('mPin').classList.remove('hide'); }
-function closePin() { $('mPin').classList.add('hide'); }
+var pinFirst = null;   // 還是 0000 的人：設好新密碼才算登入
+function firstPin(emp, done) {
+  openPin('0000'); pinFirst = { emp: emp, done: done };
+  $('pTitle').textContent = emp.name + '，請先設定新密碼'; $('pOldRow').classList.add('hide'); $('pLater').textContent = '取消'; $('pNew').focus();
+}
+function openPin(old) { pinFirst = null; $('pTitle').textContent = '變更櫃檯密碼'; $('pOldRow').classList.remove('hide'); $('pLater').textContent = '稍後變更'; $('pOld').value = old || ''; $('pNew').value = ''; $('pNew2').value = ''; $('pErr').textContent = ''; $('mPin').classList.remove('hide'); }
+function closePin() { $('mPin').classList.add('hide'); pinFirst = null; }
 function savePin() {
   var o = $('pOld').value, n = $('pNew').value, n2 = $('pNew2').value;
   if (!/^\d{4}$/.test(n)) { $('pErr').textContent = '新密碼須為 4 位數字'; return; }
   if (n === '0000') { $('pErr').textContent = '新密碼不可為 0000'; return; }
   if (n !== n2) { $('pErr').textContent = '兩次輸入的新密碼不一樣'; return; }
+  if (savePin.busy) return; savePin.busy = true;
+  if (pinFirst) {
+    var pf = pinFirst;
+    api('firstPin', { employee_id: pf.emp.employee_id, new: n }).then(function (r) {
+      savePin.busy = false;
+      if (r.error) { $('pErr').textContent = r.error; return; }
+      op = { token: r.opToken, name: r.name, default_pin: false }; store(OKEY, op); closePin(); toast('密碼已設定'); pf.done();
+    }).catch(function (e) { savePin.busy = false; $('pErr').textContent = e.message; });
+    return;
+  }
   api('changePin', { old: o, new: n }).then(function (r) {
+    savePin.busy = false;
     if (r.error) { $('pErr').textContent = r.error; return; }
     op.default_pin = false; store(OKEY, op); $('pinBanner').classList.add('hide'); closePin(); toast('密碼已更新');
-  }).catch(function (e) { $('pErr').textContent = e.message; });
+  }).catch(function (e) { savePin.busy = false; $('pErr').textContent = e.message; });
 }
 
 // ---------- 啟動 ----------
@@ -1850,6 +1872,7 @@ function clLogin() {
   var me = CL; me.busy = true; me.err = ''; clDraw();
   api('login', { employee_id: me.emp.employee_id, pin: me.pin }).then(function (r) {
     if (CL !== me) return; me.busy = false; me.pin = '';
+    if (r.must_set) { clDraw(); firstPin(me.emp, function () { if (CL !== me) return; $('opName').textContent = op.name; clLoad(null).then(function () { if (CL === me && me.d) clGo(0); }); }); return; }
     if (r.error) { me.err = r.error; return clDraw(); }
     op = { token: r.opToken, name: r.name, default_pin: r.default_pin }; store(OKEY, op); $('opName').textContent = op.name;
     return clLoad(null).then(function () { if (CL === me && me.d) clGo(0); });

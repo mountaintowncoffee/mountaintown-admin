@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：menu.html（菜單管理）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2026-12-31-01  櫃檯裝置：顯示代碼、可以改名（和櫃檯登入畫面左下角對照）；員工櫃檯密碼的說明改成「登入時須先設定新密碼」。後端 admin 2026-12-31-01。
  2026-12-30-01  負責人 12/30「可以寫」商品販售：分類多「只在櫃檯顯示」；這種分類的品項可以勾「記錄庫存數量」。後端資料庫 20261230_menu_goods.sql。
  2026-12-29-01  負責人 12/29「可以寫」會員與儲值：修改品項加「可以用 $200 飲料券」（櫃檯結帳時才能選用券）。
  2026-12-18-01  19:00  甜點盤點分頁配合櫃檯改成「每日盤點」：每日表格改成「盤點數量」「賣出（上次盤點起）」，拿掉開店欄。
@@ -293,18 +294,18 @@ function vSettings() {
 }
 function vPins() {
   var n = D.staff.filter(function (s) { return s.default_pin; }).length;
-  return '<div class="card"><h3>員工櫃檯密碼</h3><p class="muted">' + (n ? '還有 ' + n + ' 人是預設密碼 0000，正式使用前請每個人在櫃檯頁改密碼。' : '所有人都已改過密碼。') +
-    '員工忘記密碼時按「重設」，密碼會變回 0000，他下次登入會被提醒改。</p><table><tr><th>員工</th><th>狀態</th><th style="width:90px"></th></tr>' +
+  return '<div class="card"><h3>員工櫃檯密碼</h3><p class="muted">' + (n ? '還有 ' + n + ' 人是預設密碼 0000，下次登入櫃檯時須先設定新密碼。' : '所有人都已改過密碼。') +
+    '員工忘記密碼時按「重設」，密碼會變回 0000，下次登入時須先設定新密碼。連續輸錯 5 次會鎖定 10 分鐘，按「重設」可立即解除。</p><table><tr><th>員工</th><th>狀態</th><th style="width:90px"></th></tr>' +
     D.staff.map(function (s) {
       return '<tr><td>' + esc(s.name) + '</td><td>' + (s.default_pin ? '<span class="tag out">預設 0000</span>' : '<span class="tag ok">已設定</span>') + '</td><td>' +
-        (s.default_pin ? '' : '<button class="btn s d" onclick="resetPin(\'' + s.employee_id + '\')">重設</button>') + '</td></tr>';
+        ('<button class="btn s d" onclick="resetPin(\'' + s.employee_id + '\')">重設</button>') + '</td></tr>';
     }).join('') + '</table></div>';
 }
 function vDevices() {
-  return '<div class="card"><h3>櫃檯裝置</h3><p class="muted">在新的 iPad 打開櫃檯頁，用負責人或公司的 Google 帳號登入一次就會加到這裡。iPad 遺失或不用時請按「停用」。</p>' +
-    (D.devices.length ? '<table><tr><th>名稱</th><th>核可</th><th>最後使用</th><th style="width:90px"></th></tr>' + D.devices.map(function (d) {
-      return '<tr' + (d.active ? '' : ' class="hid"') + '><td>' + esc(d.name) + (d.active ? '' : '<span class="tag">已停用</span>') + '</td><td class="muted">' + dt(d.approved_at) + '<br>' + esc(d.approved_by || '') +
-        '</td><td class="muted">' + dt(d.last_seen_at) + '</td><td>' + (d.active ? '<button class="btn s d" onclick="revoke(\'' + d.device_id + '\')">停用</button>' : '') + '</td></tr>';
+  return '<div class="card"><h3>櫃檯裝置</h3><p class="muted">在新的 iPad 打開櫃檯頁，用負責人或公司的 Google 帳號登入一次就會加到這裡。代碼會顯示在該裝置選擇操作人員畫面的左下角，可用來辨認是哪一台。iPad 遺失或不用時請按「停用」。</p>' +
+    (D.devices.length ? '<table><tr><th>名稱</th><th>核可</th><th>最後使用</th><th style="width:150px"></th></tr>' + D.devices.map(function (d) {
+      return '<tr' + (d.active ? '' : ' class="hid"') + '><td>' + esc(d.name) + ' <span class="muted">' + d.device_id.slice(0, 4).toUpperCase() + '</span>' + (d.active ? '' : '<span class="tag">已停用</span>') + '</td><td class="muted">' + dt(d.approved_at) + '<br>' + esc(d.approved_by || '') +
+        '</td><td class="muted">' + dt(d.last_seen_at) + '</td><td>' + (d.active ? '<button class="btn s" onclick="renameDev(\'' + d.device_id + '\')">改名</button> <button class="btn s d" onclick="revoke(\'' + d.device_id + '\')">停用</button>' : '') + '</td></tr>';
     }).join('') + '</table>' : '<div class="muted">還沒有核可的櫃檯裝置。</div>') + '</div>';
 }
 function vtxt(d) {
@@ -525,13 +526,24 @@ function saveSettings() {
 }
 function resetPin(empId) {
   var s = D.staff.find(function (x) { return x.employee_id === empId; });
-  openM('<h2>重設櫃檯密碼</h2><p>要把「' + esc(s.name) + '」的櫃檯密碼重設回 0000 嗎？他下次登入會被提醒改密碼。</p>' +
+  openM('<h2>重設櫃檯密碼</h2><p>要把「' + esc(s.name) + '」的櫃檯密碼重設回 0000 嗎？下次登入時須先設定新密碼。</p>' +
     '<div class="acts"><button class="btn" onclick="closeM()">取消</button><button class="btn p" id="okBtn">重設</button></div>');
   $('okBtn').onclick = function () {
     api('menuResetPin', { employee_id: empId }).then(function (r) {
       if (r.error) return toast(r.error);
       closeM(); toast('已重設為 0000'); load();
     }).catch(function (e) { toast(e.message); });
+  };
+}
+function renameDev(devId) {
+  var d = D.devices.find(function (x) { return x.device_id === devId; });
+  openM('<h2>修改裝置名稱</h2><label class="f">名稱<input class="i" id="dvName" maxlength="30" value="' + esc(d.name) + '" placeholder="例如：一樓櫃檯 iPad"></label><div class="e" id="dvErr"></div>' +
+    '<div class="acts"><button class="btn" onclick="closeM()">取消</button><button class="btn p" id="okBtn">儲存</button></div>');
+  $('okBtn').onclick = function () {
+    api('deviceRename', { device_id: devId, name: $('dvName').value }).then(function (r) {
+      if (r.error) { $('dvErr').textContent = r.error; return; }
+      closeM(); toast('名稱已更新'); load();
+    }).catch(function (e) { $('dvErr').textContent = e.message; });
   };
 }
 function revoke(devId) {
