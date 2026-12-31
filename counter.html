@@ -2,7 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
- 2026-12-30-07  負責人 12/30「可以寫」混合付款：實收現金不足時顯示「尚差」，差額可選信用卡或 LINE Pay；單據、查單、作廢、退款、斷網都分開顯示各付多少（退款先退信用卡／LINE Pay，其餘退現金）。後端 pos 2026-12-30-07。
+ 2026-12-31-02  負責人 12/30「可以寫」混合付款：實收現金不足時顯示「尚差」，差額可選信用卡或 LINE Pay；單據、查單、作廢、退款、斷網都分開顯示各付多少（退款先退信用卡／LINE Pay，其餘退現金）。後端 pos 2026-12-30-07。
+ 2026-12-31-01  負責人 12/31：掃描付款碼和載具時，預設開啟後置鏡頭（pay-scan.js）。
  2026-12-30-06  負責人 12/30「可以開始寫」：手機訂單（新檔 pos-phone-orders.js：清單、收款、取消、自動列印，鎖住時也會印）；結帳的點數可以只折一部分；
                 單據改成 iCHEF 的排法（桌號加框和單號同一行、品項可打勾）；發票區改成「紙本發票」按鈕＋一格輸入；所有畫面用字改正式。後端 pos 2026-12-30-06。
  2026-12-30-05  負責人 12/30「可以寫」商品販售：點單多「商品」分類（只在櫃檯，客人菜單不顯示）；「庫存盤點」多「商品庫存」，和甜點分開，有需要時再盤點；修改商品可以勾「記錄庫存數量」。資料庫 20261230_menu_goods.sql。
@@ -390,7 +391,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-30-07</div>
+<div class="ver">櫃檯版本 2026-12-31-02</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -1538,7 +1539,7 @@ function posPaid(g, r) {
 var LP = { open: [], cam: false, js: null, t: null, seen: {} };
 function posCamOff() { clearTimeout(LP.t); LP.cam = false; if (window.PayScan) PayScan.stop(); }
 function posLpJs() {   // 要掃的時候才載入讀碼程式
-  if (!LP.js) LP.js = ['lib/zxing-0.21.3.min.js', 'pay-scan.js?v=2026-12-30-02'].reduce(function (a, u) {
+  if (!LP.js) LP.js = ['lib/zxing-0.21.3.min.js', 'pay-scan.js?v=2026-12-31-01'].reduce(function (a, u) {
     return a.then(function () { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = function () { LP.js = null; no(new Error('掃描功能無法載入，請確認網路連線，或手動輸入')); }; document.head.appendChild(s); }); });
   }, Promise.resolve());
   return LP.js;
