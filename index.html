@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-31-01  加快載入（負責人 12/31「可以寫」）：Excel 工具（約 0.3 MB）改成選了檔案才下載，並換成官方新版 0.20.3（舊版 0.18.5 有兩個公告漏洞）、放在自己的網站 lib/，不再從外部網站載入。
  2026-12-30-06  作廢與退款紀錄的用字改正式（刪單→作廢、改單重結→修改後重結；負責人 12/30「可以開始寫」）。
  2026-12-30-05  門市加「銷售報表」分頁（負責人 12/30「可以做」，新檔 admin-sales.js）；門市總覽加「開錢櫃紀錄」。後端 admin 2026-12-30-04。
  2026-12-30-04  會員分頁加改券紀錄（admin-member.js 2026-12-30-02）。
@@ -74,7 +75,6 @@
 <meta name="robots" content="noindex, nofollow">
 <title>貓燙後台</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 <script src="admin-nav.js?v=2026-12-30-03"></script>
 <script src="admin-member.js?v=2026-12-30-02"></script>
 <script src="admin-invoice.js?v=2026-12-30-02"></script>
@@ -2907,6 +2907,16 @@
       .catch(function (e) { acMsg(e.message); });
   }
 
+  // Excel 工具：選了檔案才下載（放在我們自己的網站）
+  var xlsxJob = null;
+  function loadXlsx() {
+    if (window.XLSX) return Promise.resolve();
+    return xlsxJob = xlsxJob || new Promise(function (ok, no) {
+      var s = document.createElement('script'); s.src = 'lib/xlsx-0.20.3.full.min.js'; s.onload = function () { ok(); };
+      s.onerror = function () { xlsxJob = null; s.remove(); $('acFiles').value = ''; no(new Error('Excel 工具下載失敗，請確認網路後重新選擇檔案。')); };
+      document.head.appendChild(s);
+    });
+  }
   // 讀 iCHEF 匯出檔：依標題列判斷是營業日報還是關帳紀錄
   function cellDate(v) {
     if (v instanceof Date) return v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0');
@@ -3009,8 +3019,7 @@
     acMsg();
     var files = Array.prototype.slice.call(this.files || []);
     if (!files.length) return;
-    if (!window.XLSX) { acMsg('讀檔元件還沒載入，請稍候再試。'); return; }
-    Promise.all(files.map(parseIchef)).then(function (parsed) {
+    loadXlsx().then(function () { return Promise.all(files.map(parseIchef)); }).then(function (parsed) {
       parsed = mergeTaishin(parsed);
       return Promise.all(parsed.map(function (p) {
         return acctImport(p, true)
@@ -3384,6 +3393,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-30-06</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-31-01</div>
 </body>
 </html>
