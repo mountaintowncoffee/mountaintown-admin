@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-31-05  負責人 12/31「可以寫」：有顧客等候綁定確認時，「會員」按鈕亮出人數並提醒一次；會員分頁最上面直接出現 4 位數字輸入欄（沒有人等時維持「綁定確認」按鈕）。
+                人數由 pos-phone-orders.js 每 10 秒一起更新。後端 pos 2026-12-31-01。
  2026-12-31-04  負責人 12/31 選「先寫換系統前必做的」：密碼連續錯 5 次鎖 10 分鐘；還是 0000 的人登入時要先設定新密碼；核可裝置要取名字；
                 登入畫面左下角顯示這台的名稱和代碼，和後台「櫃檯裝置」對照用。後端 counter 2026-12-31-01。
  2026-12-31-03  負責人 12/31：儲值時，選好金額就在下面用大字顯示贈送優惠券幾張，隨金額變動；LINE Pay 掃描畫面也會顯示。儲值畫面改成左右兩欄，不用往下捲。贈送規則不變（單次滿 2,000 送 4 張）。
@@ -147,6 +149,8 @@
   .mode { display:flex; gap:6px; padding:0 4px 12px; }
   .mode { flex-wrap:wrap; } .mode button { flex:1 1 auto; min-height:44px; border-radius:10px; border:1px solid #6B645B; background:transparent; color:var(--bg); font-size:14px; padding:0 6px; }
   .mode button { flex:1 1 100%; }
+  .mode button .n { display:inline-block; min-width:22px; margin-left:6px; padding:0 6px; border-radius:11px; background:#E9A88E; color:#2B2926; font-weight:700; line-height:22px; }
+  .mb-wait { border:2px solid var(--out); border-radius:12px; padding:12px; margin-bottom:12px; } .mb-wait h3 { margin:0 0 4px !important; } .mb-wait p { margin:0 0 10px; }
   .mode button.on { background:var(--brand); border-color:var(--brand); font-weight:700; }
   .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--muted); margin-left:6px; font-weight:400; }
   .row.hid .nm { color:#9a9188; }
@@ -395,7 +399,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-31-04</div>
+<div class="ver">櫃檯版本 2026-12-31-05</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -2017,12 +2021,20 @@ document.addEventListener('submit', function (e) {
 document.addEventListener('input', function (e) { if (e.target.id === 'cl_why' && CL) { CL.why = e.target.value; clKeep(); } });
 
 // ---------- 會員分頁（12/29）：查會員、儲值、取消儲值、新增、修改、綁定確認 ----------
-var MB = { q: '', list: null, m: null, n: 0 }, MHOW = { cash: '現金', card: '信用卡', linepay: 'LINE Pay', import: '從 iCHEF 轉入', stored_value: '點數折抵' };
+var MB = { q: '', list: null, m: null, n: 0, wait: 0, code: '' }, MHOW = { cash: '現金', card: '信用卡', linepay: 'LINE Pay', import: '從 iCHEF 轉入', stored_value: '點數折抵' };
 function mbTel(t) { t = String(t || ''); return esc(t.length === 10 ? t.slice(0, 4) + '-' + t.slice(4, 7) + '-' + t.slice(7) : t); }
 function mbNums(m) { return '<div class="mb-nums"><span>儲值點數<b>' + money(m.balance) + '</b></span><span>優惠券<b>' + m.coupons + ' 張</b></span><span>累積消費<b>' + money(m.spent) + '</b></span></div>'; }
 function mbHits(a, act, on) { return a.map(function (m) { return '<button class="mb-hit' + (on === m.member_id ? ' on' : '') + '" data-a="' + act + '" data-v="' + m.member_id + '"><span>' + (esc(m.name) || '（未填姓名）') + '<small>' + mbTel(m.phone) + '</small></span><span style="text-align:right">' + money(m.balance) + '<small>券 ' + m.coupons + ' 張</small></span></button>'; }).join('') || '<p style="margin:10px 0;color:var(--muted)">查無此會員。</p>'; }
 function mbGo(p, f) { return p.then(function (r) { if (r.error) throw new Error(r.error); return f(r); }).catch(function (e) { toast(e.message); }); }
+// 有幾位顧客在等綁定確認（pos-phone-orders.js 每 10 秒更新；只有人數）
+function mbWait(n) {
+  var old = MB.wait; if (n === old) return; MB.wait = n; if (!n) MB.code = '';
+  $('mMem').innerHTML = '會員' + (n ? '<span class="n" aria-label="' + n + ' 位顧客等候綁定確認">' + n + '</span>' : '');
+  if (n > old && op && mode !== 'mem' && !$('sMain').classList.contains('hide')) toast('有顧客等候綁定確認，請至「會員」輸入顧客手機上的 4 位數字');
+  mbDraw();
+}
 function mbEnter() {
+  if (PH.poll) PH.poll();
   $('cats').innerHTML = ''; $('catTitle').textContent = '會員'; posClose(); mbDraw(); mbList(); if (MB.m) mbOpen(MB.m.member_id);
   // 儲值也要用到 LINE Pay 有沒有開、有沒有還在確認的
   mbGo(posApi('board'), function (r) { P.lp = r.linepay; LP.open = r.lp_open || []; if (mode === 'mem') posLpResume(); });
@@ -2038,9 +2050,9 @@ function mbLines(u) {
 }
 function mbDraw() {
   if (mode !== 'mem') return;
-  var m = MB.m, typing = document.activeElement && document.activeElement.id === 'mbQ', at = typing ? $('mbQ').selectionStart : 0;
-  $('rows').innerHTML = '<div class="mb"><section><form class="mb-find" id="mbF"><input class="pg-fld" id="mbQ" inputmode="tel" maxlength="20" autocomplete="off" aria-label="會員手機號碼或姓名" placeholder="手機、末三碼或姓名" value="' + esc(MB.q) + '"><button class="btn">查詢</button></form>' +
-    '<div class="btns"><button class="btn" data-a="new" style="flex:1">新增會員</button><button class="btn" data-a="bind" style="flex:1">綁定確認</button></div>' +
+  var m = MB.m, at = document.activeElement, typing = at && (at.id === 'mbQ' || at.id === 'mbC4') ? at.id : '', at = typing ? at.selectionStart : 0;
+  $('rows').innerHTML = '<div class="mb"><section>' + (MB.wait ? '<form class="mb-wait" id="mbW4"><h3>' + MB.wait + ' 位顧客等候綁定確認</h3><p>請輸入顧客手機上的 4 位數字。</p><div class="mb-find"><input class="pg-fld" id="mbC4" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="顧客手機上的 4 位數字" value="' + esc(MB.code) + '"><button class="btn pri" id="mbGo4">確認</button></div></form>' : '') + '<form class="mb-find" id="mbF"><input class="pg-fld" id="mbQ" inputmode="tel" maxlength="20" autocomplete="off" aria-label="會員手機號碼或姓名" placeholder="手機、末三碼或姓名" value="' + esc(MB.q) + '"><button class="btn">查詢</button></form>' +
+    '<div class="btns"><button class="btn" data-a="new" style="flex:1">新增會員</button>' + (MB.wait ? '' : '<button class="btn" data-a="bind" style="flex:1">綁定確認</button>') + '</div>' +
     (MB.list ? (MB.q ? '' : '<h3>最近的會員</h3>') + (MB.list.length || MB.q ? mbHits(MB.list, 'open', m && m.member_id) : '<p style="color:var(--muted)">尚無會員。</p>') : '<p style="color:var(--muted)">載入中…</p>') + '</section>' +
     (!m ? '<section><p style="margin:0;color:var(--muted)">請由左側查詢或選擇會員。</p></section>' : '<section><div class="mb-r" style="border:0;padding:0"><h2>' + (esc(m.name) || '（未填姓名）') + '<small style="font-size:16px">' + mbTel(m.phone) + '</small></h2><button class="btn" data-a="edit">修改</button><button class="btn" data-a="cup">調整優惠券</button><button class="btn pri" data-a="top">儲值</button></div>' + mbNums(m) +
       '<div class="btns" style="align-items:center">' + (m.floor3 ? '<span class="mb-ok">可坐三樓</span>' : '<button class="btn" data-a="floor3">曾儲值，標記可使用三樓座位</button>') + '<span style="color:var(--muted);font-size:14px">' + (m.logins.length ? '已綁定手機會員卡（' + m.logins.map(function (g) { return g.provider === 'line' ? 'LINE' : 'Google'; }).join('、') + '）' : '尚未綁定手機會員卡') + '</span></div>' +
@@ -2053,7 +2065,8 @@ function mbDraw() {
         var p = ['stored_value', 'cash', 'card', 'linepay'].filter(function (k) { return u.pays[k]; }).map(function (k) { return MHOW[k] + ' ' + money(u.pays[k]); }).join('，');
         return '<div class="mb-day"><div><b>' + posTime(u.at) + '</b><b>' + p + '</b></div>' + mbLines(u) + (u.refunded || u.coupons_back ? '<div style="color:var(--out)"><span>' + [u.refunded ? '已退 ' + money(u.refunded) : '', u.coupons_back ? '歸還優惠券 ' + u.coupons_back + ' 張' : ''].filter(Boolean).join('，') + '</span></div>' : '') + '</div>';
       }).join('') || '<p style="margin:0;color:var(--muted)">尚無消費紀錄。</p>') + '</section>') + '</div>';
-  var q = $('mbQ'), tm; if (typing) { q.focus(); q.setSelectionRange(at, at); }
+  var q = $('mbQ'), c4 = $('mbC4'), tm; if (typing && $(typing)) { $(typing).focus(); $(typing).setSelectionRange(at, at); }
+  if (c4) { c4.oninput = function () { MB.code = c4.value.trim(); }; $('mbW4').onsubmit = function (e) { e.preventDefault(); mbBindLook(MB.code, 'mbGo4'); }; }
   q.oninput = function () { MB.q = q.value.trim(); clearTimeout(MB.tm); MB.tm = setTimeout(mbList, 350); };
   $('mbF').onsubmit = function (e) { e.preventDefault(); clearTimeout(MB.tm); mbList(); };
 }
@@ -2095,14 +2108,15 @@ function mbCupDlg() {
 function mbBindDlg() {
   posDlg('<h2>綁定確認</h2><p>請輸入顧客手機上的 4 位數字。</p><form id="mbN"><input class="pg-fld" id="mbC" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="4 位數字"><p id="mbErr" role="alert" style="color:var(--out);min-height:1.5em;margin:0"></p><div class="acts"><button type="button" class="btn" data-a="shut">取消</button><button class="btn pri" id="mbOk">查詢</button></div></form>');
   $('mbC').focus();
-  $('mbN').onsubmit = function (e) {
-    e.preventDefault(); var c = $('mbC').value.trim();
-    mbSend('mbOk', 'memberBind', { code: c }, function (r) {
-      var m = r.member;
-      posDlg('<h2>核對顧客姓名</h2><p>請核對顧客姓名，確認相符後再完成綁定。</p><div class="mb-who"><b>' + (esc(m.name) || '（未填姓名，請核對儲值紀錄）') + '</b>　' + mbTel(m.phone) + mbNums(m) + '</div><p id="mbErr" role="alert" style="color:var(--out);margin:0"></p><div class="acts"><button class="btn" data-a="shut">不是本人</button><button class="btn pri" id="mbOk" data-a="yes">確認綁定</button></div>', false, {
-        yes: function () { mbSend('mbOk', 'memberBind', { code: c, member_id: m.member_id }, function () { posClose(); toast('已綁定，顧客的手機將自動顯示會員卡'); mbOpen(m.member_id); mbList(); }); } });
-    });
-  };
+  $('mbN').onsubmit = function (e) { e.preventDefault(); mbBindLook($('mbC').value.trim(), 'mbOk'); };
+}
+// 用 4 位數字找出是哪位會員，核對姓名後才綁定
+function mbBindLook(c, btn) {
+  mbSend(btn, 'memberBind', { code: c }, function (r) {
+    var m = r.member; if ($(btn)) $(btn).disabled = false;
+    posDlg('<h2>核對顧客姓名</h2><p>請核對顧客姓名，確認相符後再完成綁定。</p><div class="mb-who"><b>' + (esc(m.name) || '（未填姓名，請核對儲值紀錄）') + '</b>　' + mbTel(m.phone) + mbNums(m) + '</div><p id="mbErr" role="alert" style="color:var(--out);margin:0"></p><div class="acts"><button class="btn" data-a="shut">不是本人</button><button class="btn pri" id="mbOk" data-a="yes">確認綁定</button></div>', false, {
+      yes: function () { mbSend('mbOk', 'memberBind', { code: c, member_id: m.member_id }, function () { posClose(); MB.code = ''; mbWait(Math.max(0, MB.wait - 1)); toast('已綁定，顧客的手機將自動顯示會員卡'); mbOpen(m.member_id); mbList(); }); } });
+  });
 }
 function mbGift(a) { return a >= 2000 ? 4 : 0; }   // 單次儲值滿 2,000 送 4 張，和後端 member_topup 的規則一樣
 function mbTopDlg(amt) {
@@ -2360,7 +2374,7 @@ function posDrawerOnly() {
 <script src="lib/qrcode-2.0.4.js"></script>
 <script src="pos-invoice.js?v=2026-12-30-03"></script>
 <script src="pos-offline.js?v=2026-12-30-03"></script>
-<script src="pos-phone-orders.js?v=2026-12-30-01"></script>
+<script src="pos-phone-orders.js?v=2026-12-31-01"></script>
 
 
 </body>

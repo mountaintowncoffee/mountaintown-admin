@@ -1,6 +1,7 @@
 /*
  ===== 版本紀錄（最新在最上面）=====
  檔名：pos-phone-orders.js（櫃檯手機訂單）｜ 放在 GitHub Pages：mountaintown-admin ｜ 由 counter.html 載入，後端：雲端小程式 pos（phonePoll、phonePrinted、phoneTest）
+ 2026-12-31-01  收手機訂單時，順便更新有幾位顧客在等綁定確認（交給 counter.html 的 mbWait 顯示）。
  2026-12-30-01  第一版（負責人 12/30「可以開始寫」）：每 10 秒收一次手機訂單。手機付好款的自動列印單據和紙本發票，畫面鎖住時也會印；印過的記在這台，不會印兩次；
                 沒印成功會在畫面下方提醒並自動再印。清單可以收款、取消、補印、查單。「測試連結」給負責人在開放前用自己的手機試。
  只有 Star webPRNT Browser 能自動列印；這台沒開著時，顧客的手機會顯示暫停點餐。這個檔不存任何顧客資料，只存印過的單據編號。
@@ -30,7 +31,7 @@ var PH = (function () {
   function poll() {
     if (busy || !deviceToken || document.hidden) return Promise.resolve(); busy = true;
     return posApi('phonePoll', { print: WEBPRNT && !wait, poll: true }).then(function (r) {
-      busy = false; if (r.error) return; list = r.orders;
+      busy = false; if (r.error) return; list = r.orders; mbWait(r.bind || 0);
       list.forEach(function (o) { if (o.printed || o.status !== 'paid') delete bad[o.order_id]; }); say();
       if ($('phBtn')) { $('phBtn').outerHTML = button(); posFit(); } if ($('phList')) $('phList').innerHTML = rows();
       if (r.print) print(r.print);
