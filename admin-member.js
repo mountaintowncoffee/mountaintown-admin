@@ -1,6 +1,7 @@
 /*
  * ===== 版本紀錄（最新在最上面）=====
  * 檔名：admin-member.js（後台「門市 › 會員」）｜放在 GitHub Pages：mountaintown-admin
+ * 2026-12-31-02  儲值混合付款時寫出各收多少（資料庫 20261231_member_topup_mixed.sql）。
  * 2026-12-31-01  儲值的贈送張數和預設不同時，下面寫出預設幾張（負責人 12/31；資料庫 20261231_member_topup_coupons.sql）。
  * 2026-12-30-02  加改券紀錄（負責人 12/30 04:37）：每月全部的改券、每位會員的改券，看得到誰改的、原因。
  * 2026-12-30-01  第一版（負責人 12/30「可以寫」）：儲值餘額總和、未用優惠券；每月的儲值和取消儲值（誰做的）；全部會員和每一位的儲值、使用、修改紀錄。
@@ -11,6 +12,7 @@
  */
 (function () {
   'use strict';
+  function how(t) { return t.cash ? HOW[t.method] + ' ' + m(t.amount - t.cash) + '、現金 ' + m(t.cash) : HOW[t.method] || ''; }
   var box, call, st = { month: null, rows: null, q: '', all: false, n: 0 }, HOW = { cash: '現金', card: '信用卡', linepay: 'LINE Pay', stored_value: '扣儲值', import: '從 iCHEF 轉入' };
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -33,7 +35,7 @@
       $('mbMsum').innerHTML = big('儲值', m(r.topup), r.topup_count + ' 筆') + big('取消儲值', m(r.back), r.back_count + ' 筆') + big('扣儲值', m(r.used), '客人用掉的') + big('用掉的優惠券', r.coupons_used + ' 張');
       $('mbTop').innerHTML = table([['時間'], ['會員'], ['金額', 1], ['優惠券', 1], ['收款'], ['誰儲值的'], ['取消']], r.rows.map(function (t) {
         var gone = t.status === 'void', w = t.status === 'pending' ? 'LINE Pay 確認中' : t.status === 'voiding' ? 'LINE Pay 退款確認中' : gone ? time(t.void_at) + ' ' + esc(t.void_by) + '，' + esc(t.void_reason) : '';
-        return '<tr class="clickable" data-m="' + esc(t.member_id) + '">' + td(time(t.at)) + td((esc(t.name) || '（沒有名字）') + ' <span class="muted">' + esc(t.tail) + '</span>') + td(gone ? '<s>' + m(t.amount) + '</s>' : m(t.amount), 1) + td((t.coupons || (t.coupons_default ? 0 : '')) + (t.coupons_default != null && t.coupons_default !== t.coupons ? '<br><small style="color:var(--out,#a33)">預設 ' + t.coupons_default + ' 張</small>' : ''), 1) + td((HOW[t.method] || '') + (t.env === 'test' ? '（測試）' : '')) + td(esc(t.staff)) + td(w) + '</tr>';
+        return '<tr class="clickable" data-m="' + esc(t.member_id) + '">' + td(time(t.at)) + td((esc(t.name) || '（沒有名字）') + ' <span class="muted">' + esc(t.tail) + '</span>') + td(gone ? '<s>' + m(t.amount) + '</s>' : m(t.amount), 1) + td((t.coupons || (t.coupons_default ? 0 : '')) + (t.coupons_default != null && t.coupons_default !== t.coupons ? '<br><small style="color:var(--out,#a33)">預設 ' + t.coupons_default + ' 張</small>' : ''), 1) + td(how(t) + (t.env === 'test' ? '（測試）' : '')) + td(esc(t.staff)) + td(w) + '</tr>';
       }), '這個月沒有儲值。') + ((r.adjusts || []).length ? '<h3 style="margin-top:20px">改優惠券張數</h3>' + cups(r.adjusts, true) : '');
     }).catch(fail);
   }
@@ -61,7 +63,7 @@
       c.innerHTML = '<div class="toolbar" style="justify-content:space-between"><h3 style="margin:0">' + (esc(x.name) || '（沒有名字）') + '　<span class="muted">' + tel(x.phone) + '</span></h3><button class="secondary small" id="mbShut">關閉</button></div>' +
         '<div class="totals" style="margin-top:12px">' + big('儲值餘額', m(x.balance)) + big('優惠券', x.coupons + ' 張') + big('累積消費', m(x.spent)) + big('三樓', x.floor3 ? '可以坐' : '還不行') + '</div><p class="muted">' + (x.logins.length ? '已綁定手機會員卡（' + x.logins.map(function (g) { return g.provider === 'line' ? 'LINE' : 'Google'; }).join('、') + '）' : '還沒綁定手機會員卡') + '</p>' +
         '<h3>儲值紀錄</h3>' + table([['時間'], ['金額', 1], ['優惠券', 1], ['收款'], ['店員'], ['狀態']], x.topups.map(function (t) {
-          return '<tr>' + td(time(t.at)) + td(m(t.amount), 1) + td(t.coupons || '', 1) + td((HOW[t.method] || '') + (t.env === 'test' ? '（測試）' : '')) + td(esc(t.staff)) + td({ void: '已取消', voiding: 'LINE Pay 退款確認中', pending: 'LINE Pay 確認中' }[t.status] || '') + '</tr>'; }), '還沒有儲值過。') +
+          return '<tr>' + td(time(t.at)) + td(m(t.amount), 1) + td(t.coupons || '', 1) + td(how(t) + (t.env === 'test' ? '（測試）' : '')) + td(esc(t.staff)) + td({ void: '已取消', voiding: 'LINE Pay 退款確認中', pending: 'LINE Pay 確認中' }[t.status] || '') + '</tr>'; }), '還沒有儲值過。') +
         '<h3 style="margin-top:20px">使用紀錄</h3>' + table([['時間'], ['品項'], ['付款']], x.uses.map(function (u) {
           var p = ['stored_value', 'cash', 'card', 'linepay'].filter(function (k) { return u.pays[k]; }).map(function (k) { return HOW[k] + ' ' + m(u.pays[k]); }), b = [u.refunded ? '已退 ' + m(u.refunded) : '', u.coupons_back ? '還券 ' + u.coupons_back + ' 張' : ''].filter(Boolean).join('，');
           return '<tr>' + td(time(u.at) + '<div class="muted">單號 ' + esc(u.order_no) + '</div>') + '<td style="white-space:normal">' + lines(u) + '</td>' + td(p.join('<br>') + (b ? '<div class="error" style="margin:0">' + b + '</div>' : '')) + '</tr>'; }), '還沒有消費紀錄。') +

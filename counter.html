@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-31-09  負責人 12/31：①「儲值付款頁面無法混合付款」：實收現金不足時顯示尚差多少，差額選信用卡或 LINE Pay，做法和結帳一樣；收據、取消儲值、關帳都分開寫各收多少
+             ②結帳和儲值輸入不足的現金時，視窗大小也不變，儲值的發票欄移到左邊 ③發票統一編號、總計放大，金額加千分位（pos-invoice.js 2026-12-31-02）。資料庫 20261231_member_topup_mixed.sql，pos 2026-12-31-04。
  2026-12-31-08  負責人 12/31「可以寫」：①電腦上（沒有出單機）不再跳去打開 PassPRNT，改成提示，修 Safari「網址無效」②首次儲值按鈕寫「首儲 $3,000」
              ③贈送優惠券張數可用－＋調整，不是預設張數要先確認，預設幾張也記下來 ④切換收款方式時視窗大小不變（儲值、結帳）⑤結帳選好會員後可以直接儲值，存完回到同一筆結帳
              資料庫 20261231_member_topup_coupons.sql，pos 2026-12-31-03。
@@ -275,7 +277,8 @@
   .pgd .acts { display:flex; gap:10px; margin-top:16px; } .pgd .acts .btn { flex:1; min-height:54px; } .pgd .chips { display:flex; flex-wrap:wrap; gap:8px; } .pgd .chips .btn { flex:1 1 90px; }
   .pgd .tg { margin-bottom:10px; } .pgd .tg .on { background:var(--ink); border-color:var(--ink); color:#fff; } .pgd .tg .pg-fld { flex:1 1 110px; width:110px; min-height:46px; margin:0; }
   .pg-fld, .pgd .pg-fld { font:inherit; letter-spacing:0; color:inherit; width:100%; min-height:50px; border:1px solid #B9B1A6; border-radius:12px; padding:0 14px; font-size:20px; margin-bottom:10px; background:#fff; } .pg-fld[hidden], .pgd .pg-fld[hidden] { display:none; }
-  .pg-stk { display:grid; } .pg-stk > * { grid-area:1/1; min-width:0; } .pgd .pg-stk > [hidden] { display:block !important; visibility:hidden; }
+  #pgFast { align-self:start; }
+  .pg-stk { display:grid; } .pg-stk > * { grid-area:1/1; min-width:0; } .pgd .pg-stk > [hidden], .pgd .pg-keep[hidden] { display:block !important; visibility:hidden; } .pg-keep > p { min-height:3em; }
   .mb-pm { display:flex; align-items:center; gap:8px; } .mb-pm .btn { min-width:48px; min-height:48px; font-size:22px; padding:0; } .mb-pm b { min-width:64px; text-align:center; }
   #posAsk { position:fixed; inset:0; z-index:90; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; padding:20px; } #posAsk > div { background:#fff; border-radius:16px; padding:24px; width:min(440px,100%); }
   .pg-two { display:grid; grid-template-columns:1fr 1fr; gap:22px; } .pg-two > div { min-width:0; } .pg-scr { max-height:300px; overflow:auto; }
@@ -407,7 +410,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-31-08</div>
+<div class="ver">櫃檯版本 2026-12-31-09</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -1484,7 +1487,7 @@ function posPay(keepMem, st) {   // st：從儲值回來，還原原本勾的品
   function calc() {
     var x = sum(), d = x.due, free = !d && x.sub > 0, v = $('pgRecv').value.trim(), got = parseInt(v, 10) || 0, ok = x.any && (free || (how === 'cash' ? got >= d && (v !== '' || !d) : d > 0)) && (!d || !iv || iv.ok());
     var sh = lack(); if (!sh) rest = null; else if (x.any && rest) ok = !iv || iv.ok();
-    $('pgChgL').textContent = sh ? '尚差' : '找零'; $('pgRest').hidden = !sh; $('pgRestT').textContent = rest === 'card' ? '請使用刷卡 iPhone 收款 ' + money(sh) + '，刷卡成功後再按「' + okTxt() + '」。' : rest === 'linepay' ? '按「' + okTxt() + '」，掃描後將直接扣款 ' + money(sh) + '。' : '請選擇差額的付款方式：';
+    $('pgChgL').textContent = sh ? '尚差' : '找零'; $('pgRest').hidden = !sh; $('pgFast').hidden = !!sh; $('pgRestT').textContent = rest === 'card' ? '差額 ' + money(sh) + ' 請使用刷卡 iPhone 收款。' : rest === 'linepay' ? '差額 ' + money(sh) + ' 掃描付款碼後直接扣款。' : '差額 ' + money(sh) + ' 請選擇付款方式：';
     [].forEach.call(document.querySelectorAll('#pgRest [data-a="rest"]'), function (b) { b.classList.toggle('on', b.dataset.v === rest); });
     $('pgChg').textContent = sh ? money(sh) : ok && how === 'cash' ? money(got - d) : '—'; $('pgOk').disabled = !ok || P.busy || wait; $('pgOk').textContent = okTxt();
   }
@@ -1519,7 +1522,8 @@ function posPay(keepMem, st) {   // st：從儲值回來，還原原本勾的品
   function setMem(m) { mem = m; iv.member(m); hits = null; pts = null; units.forEach(function (u) { u.cp = false; }); drawMem(); fresh(); }
   posDlg('<div class="pg-two"><div><h3>本次結帳品項</h3><div class="pg-scr" id="pgUnits" style="max-height:min(380px,38vh)"></div>' +
     '<p style="margin:10px 0 0;font-size:14px">如需分開付款，請取消勾選其他品項。未勾選的品項將保留至下一筆結帳。</p><div id="pgIv" style="margin-top:6px"></div></div>' +
-    '<div><div id="pgMem"></div><div id="pgSum"></div><div class="pg-big"><span>應收</span><span id="pgDue"></span></div><p id="pgInv" style="margin:0 0 6px;font-size:14px"></p><div class="chips tg" id="pgPays"><button class="btn on" data-a="how" data-v="cash">現金</button>' + (P.lp === 'test' || P.lp === 'live' ? '<button class="btn" data-a="how" data-v="linepay">LINE Pay</button>' : '') + '<button class="btn" data-a="how" data-v="card">信用卡</button></div><div class="pg-stk"><div id="pgLp" hidden><p style="margin:14px 0 0">請使用此 iPad 的鏡頭掃描顧客的付款碼' + (P.lp === 'test' ? '<br><b style="color:var(--out)">測試環境，不會實際收款</b>' : '') + '</p><div class="pg-chg" id="pgLpDue"></div><p>按「掃描付款碼」，掃描後將直接扣款。</p></div><div id="pgCard" hidden><p style="margin:14px 0 0">請使用刷卡 iPhone 收款</p><div class="pg-chg" id="pgCardDue"></div><p>刷卡成功後，請按「已刷卡並列印」。</p></div><div id="pgCash"><h3>實收現金</h3><input class="pg-fld" id="pgRecv" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="實收現金" placeholder="輸入金額"><div class="chips" id="pgFast"></div><div class="pg-big" style="margin-top:14px"><span id="pgChgL">找零</span><span id="pgChg"></span></div><div id="pgRest" hidden><p id="pgRestT" style="margin:4px 0 8px"></p><div class="chips tg"><button class="btn" data-a="rest" data-v="card">信用卡</button>' + (P.lp === 'test' || P.lp === 'live' ? '<button class="btn" data-a="rest" data-v="linepay">LINE Pay' + (P.lp === 'test' ? '（測試）' : '') + '</button>' : '') + '</div></div></div></div></div></div>' +
+    '<div><div id="pgMem"></div><div id="pgSum"></div><div class="pg-big"><span>應收</span><span id="pgDue"></span></div><p id="pgInv" style="margin:0 0 6px;font-size:14px"></p><div class="chips tg" id="pgPays"><button class="btn on" data-a="how" data-v="cash">現金</button>' + (P.lp === 'test' || P.lp === 'live' ? '<button class="btn" data-a="how" data-v="linepay">LINE Pay</button>' : '') + '<button class="btn" data-a="how" data-v="card">信用卡</button></div><div class="pg-stk"><div id="pgLp" hidden><p style="margin:14px 0 0">請使用此 iPad 的鏡頭掃描顧客的付款碼' + (P.lp === 'test' ? '<br><b style="color:var(--out)">測試環境，不會實際收款</b>' : '') + '</p><div class="pg-chg" id="pgLpDue"></div><p>按「掃描付款碼」，掃描後將直接扣款。</p></div><div id="pgCard" hidden><p style="margin:14px 0 0">請使用刷卡 iPhone 收款</p><div class="pg-chg" id="pgCardDue"></div><p>刷卡成功後，請按「已刷卡並列印」。</p></div><div id="pgCash"><h3>實收現金</h3><input class="pg-fld" id="pgRecv" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="實收現金" placeholder="輸入金額"><div class="pg-stk"><div class="chips" id="pgFast"></div><div id="pgRest" hidden><p id="pgRestT" style="margin:4px 0 8px"></p><div class="chips tg"><button class="btn" data-a="rest" data-v="card">信用卡</button>' + (P.lp === 'test' || P.lp === 'live' ? '<button class="btn" data-a="rest" data-v="linepay">LINE Pay' + (P.lp === 'test' ? '（測試）' : '') + '</button>' : '') + '</div></div></div><div class="pg-big" style="margin-top:14px"><span id="pgChgL">找零</span><span id="pgChg"></span></div>' +
+    '</div></div></div></div>' +
     '<div class="acts"><button class="btn" data-a="shut">取消</button><button class="btn pri" id="pgOk" data-a="ok">收款並列印</button></div>', true, {
     shut: function () { if (!P.busy) posClose(); },
     recv: function (v) { $('pgRecv').value = v; calc(); }, rest: function (v) { if (P.busy) return; rest = v; calc(); },
@@ -1594,6 +1598,7 @@ function posLpJs() {   // 要掃的時候才載入讀碼程式
 }
 // 混合付款：現金先收在手上，LINE Pay 成功才一起入帳
 function posLpCash(n) { return n ? '<p style="margin:6px 0 0">另收現金 <b>' + money(n) + '</b>，LINE Pay 收款成功後一併入帳。如未成功，請將現金退還顧客，或變更付款方式重新結帳。</p>' : ''; }
+function posLpKeep(n) { return n ? '<p>另收的現金 ' + money(n) + ' 尚未入帳，請退還顧客，或於重新收款時計入。</p>' : ''; }
 // ck＝{pick, expect, member} 或儲值的 {topup:{member_id, amount, name}}（這時沒有 g）
 function posLpScan(g, ck, d, why) {
   function say(t) { if ($('pgCamT')) $('pgCamT').textContent = t; }
@@ -1619,7 +1624,7 @@ function posLpSend(g, ck, d, code) {
   if (P.busy) return; P.busy = true;
   var id = posUuid(), x = { id: id, amount: d, g: g, ck: ck, cash: ck.cash || 0, topup: !!ck.topup }; if (g) { clearTimeout(g.timer); g.timer = null; }
   posDlg('<h2>LINE Pay 扣款中…</h2><div class="pg-chg">' + money(d) + '</div><p>請顧客保持手機畫面開啟，如出現確認訊息，請顧客按下確認。</p>');
-  (g && g.job || Promise.resolve()).then(function () { return posWrite(ck.topup ? posApi('topupPay', { topup_id: id, member_id: ck.topup.member_id, amount: d, coupons: ck.topup.cp, code: code, invoice: ck.invoice }) : posApi('linepayPay', { request_id: id, group: posWire(g), pick: ck.pick, expect: ck.expect, cash: ck.cash || 0, member: ck.member, invoice: ck.invoice, code: code })); }).then(function (r) {
+  (g && g.job || Promise.resolve()).then(function () { return posWrite(ck.topup ? posApi('topupPay', { topup_id: id, member_id: ck.topup.member_id, amount: ck.topup.amount, cash: ck.cash || 0, coupons: ck.topup.cp, code: code, invoice: ck.invoice }) : posApi('linepayPay', { request_id: id, group: posWire(g), pick: ck.pick, expect: ck.expect, cash: ck.cash || 0, member: ck.member, invoice: ck.invoice, code: code })); }).then(function (r) {
     if (r.error) { P.busy = false; posClose(); if (ck.topup) return toast(r.error); return posReload(r.error); }   // 還沒送去 LINE Pay 就擋下，沒有扣款
     posLpGot(r, x);
   }).catch(function (e) {
@@ -1634,7 +1639,7 @@ function posLpGot(r, x) {
   if (x.topup) {
     if (r.state === 'paid') return mbTopDone(r, x.ck && x.ck.topup.o);
     if (x.ck) return posLpScan(null, x.ck, x.amount, r.message);
-    return posDlg('<h2>LINE Pay 未收款</h2><p>' + esc(r.message || '') + '。</p><p>' + money(x.amount) + ' 未完成儲值，請重新儲值。</p><div class="acts"><button class="btn pri" data-a="shut">確定</button></div>');
+    return posDlg('<h2>LINE Pay 未收款</h2><p>' + esc(r.message || '') + '。</p><p>' + money(x.amount) + ' 未完成儲值，請重新儲值。</p>' + posLpKeep(x.cash) + '<div class="acts"><button class="btn pri" data-a="shut">確定</button></div>');
   }
   var gid = (r.group || {}).group_id || (r.order || {}).group_id, g = P.groups.filter(function (q) { return gid ? q.group_id === gid : q === x.g; })[0] || x.g || { cart: [] };
   if (r.state === 'paid') return posPaid(g, r);
@@ -1642,7 +1647,7 @@ function posLpGot(r, x) {
     var n = posGroup(r.group), i = P.groups.indexOf(g); if (i < 0) P.groups.push(n); else P.groups[i] = n; if (P.g === g) P.g = n; n.dirty = false; g = n; posDraw();
   }
   if (x.g && x.ck && P.g === g) return posLpScan(g, x.ck, x.amount, r.message);
-  posDlg('<h2>LINE Pay 未收款</h2><p>' + esc(r.message || '') + '。</p><p>' + money(x.amount) + ' 尚未結帳，品項已保留，請重新結帳。</p>' + (x.cash ? '<p>另收的現金 ' + money(x.cash) + ' 尚未入帳，請退還顧客，或於重新結帳時計入。</p>' : '') + '<div class="acts"><button class="btn pri" data-a="shut">確定</button></div>');
+  posDlg('<h2>LINE Pay 未收款</h2><p>' + esc(r.message || '') + '。</p><p>' + money(x.amount) + ' 尚未結帳，品項已保留，請重新結帳。</p>' + posLpKeep(x.cash) + '<div class="acts"><button class="btn pri" data-a="shut">確定</button></div>');
 }
 function posLpWait(x, secs) {
   var t0 = Date.now() - (secs || 0) * 1000; P.busy = true;
@@ -2079,7 +2084,7 @@ function mbDraw() {
       '<div class="btns" style="align-items:center">' + (m.floor3 ? '<span class="mb-ok">可坐三樓</span>' : '<button class="btn" data-a="floor3">曾儲值，標記可使用三樓座位</button>') + '<span style="color:var(--muted);font-size:14px">' + (m.logins.length ? '已綁定手機會員卡（' + m.logins.map(function (g) { return g.provider === 'line' ? 'LINE' : 'Google'; }).join('、') + '）' : '尚未綁定手機會員卡') + '</span></div>' +
       '<h3>儲值紀錄</h3>' + (m.topups.map(function (t) {
         var gone = t.status === 'void', w = t.status === 'pending' ? 'LINE Pay 收款確認中' : t.status === 'voiding' ? 'LINE Pay 退款尚未確認，請再按一次「取消」' : gone ? '已取消' : '';
-        return '<div class="mb-r"><span>' + posTime(t.at) + '<small>' + (MHOW[t.method] || '') + (t.env === 'test' ? '（測試）' : '') + (t.coupons ? '，' + (t.method === 'import' ? '' : '送') + '優惠券 ' + t.coupons + ' 張' : '') + (t.staff ? '　' + esc(t.staff) : '') + (w ? '<br><b style="color:var(--out)">' + w + '</b>' : '') + '</small></span><b' + (gone ? ' style="text-decoration:line-through;color:var(--muted)"' : '') + '>+' + money(t.amount) + '</b>' + (t.id && t.status === 'done' ? '<button class="btn" data-a="inv" data-v="' + t.id + '">修改發票</button>' : '') + (t.id && (t.status === 'done' || t.status === 'voiding') ? '<button class="btn" data-a="undo" data-v="' + t.id + '">取消</button>' : '') + '</div>';
+        return '<div class="mb-r"><span>' + posTime(t.at) + '<small>' + mbPay(t) + (t.env === 'test' ? '（測試）' : '') + (t.coupons ? '，' + (t.method === 'import' ? '' : '送') + '優惠券 ' + t.coupons + ' 張' : '') + (t.staff ? '　' + esc(t.staff) : '') + (w ? '<br><b style="color:var(--out)">' + w + '</b>' : '') + '</small></span><b' + (gone ? ' style="text-decoration:line-through;color:var(--muted)"' : '') + '>+' + money(t.amount) + '</b>' + (t.id && t.status === 'done' ? '<button class="btn" data-a="inv" data-v="' + t.id + '">修改發票</button>' : '') + (t.id && (t.status === 'done' || t.status === 'voiding') ? '<button class="btn" data-a="undo" data-v="' + t.id + '">取消</button>' : '') + '</div>';
       }).join('') || '<p style="margin:0;color:var(--muted)">尚無儲值紀錄。</p>') +
       ((m.cups || []).length ? '<h3>優惠券調整紀錄</h3>' + m.cups.map(function (c) { return '<div class="mb-r"><span>' + posTime(c.at) + '<small>' + esc(c.reason) + '　' + esc(c.staff) + '</small></span><b>' + c.from + ' → ' + c.to + ' 張</b></div>'; }).join('') : '') +
       '<h3>使用紀錄</h3>' + (m.uses.map(function (u) {
@@ -2144,22 +2149,26 @@ function mbMin(m) { return m.topped ? 2000 : 3000; }
 function mbGift(m, a) { return a < mbMin(m) ? 0 : m.topped ? 4 + Math.floor((a - 2000) / 1000) * 2 : 4; }
 // o：{m 會員, back 從結帳來的，結束後回去（有存成功會帶新的會員資料）, cp 調整過的張數}
 function mbTopDlg(amt, o) {
-  o = o || { m: MB.m }; var m = o.m, how = 'cash', id = posUuid(), iv = null, cp = o.cp == null ? null : o.cp; if (!m) return;   // cp：null＝照預設張數
+  o = o || { m: MB.m }; var m = o.m, how = 'cash', id = posUuid(), iv = null, rest = null, cp = o.cp == null ? null : o.cp; if (!m) return;   // cp：null＝照預設張數
   function n() { return parseInt($('mbA').value, 10) || 0; }
+  function lack() { var got = parseInt($('mbR').value, 10) || 0; return how === 'cash' && got > 0 && got < n() ? n() - got : 0; }   // 現金還差多少，差額用 rest（信用卡或 LINE Pay）付
   function calc() {
-    var a = n(), v = $('mbR').value.trim(), got = parseInt(v, 10) || 0, ok = a >= mbMin(m) && a <= 50000 && (how !== 'cash' || v !== '' && got >= a) && (!iv || iv.ok());
+    var a = n(), v = $('mbR').value.trim(), got = parseInt(v, 10) || 0, sh = lack(), ok = a >= mbMin(m) && a <= 50000 && (how !== 'cash' || v !== '' && got >= a || sh && rest) && (!iv || iv.ok()); if (!sh) rest = null;
     var g = mbGift(m, a), c = g && cp !== null ? cp : g; $('mbGiftN').textContent = c + ' 張'; $('mbGift').classList.toggle('mb-tk', !!c); $('mbCpD').disabled = !g || !c; $('mbCpU').disabled = !g || c >= 50;
     $('mbGiftT').innerHTML = g ? (c !== g ? '<b style="color:var(--out)">預設 ' + g + ' 張，已調整為 ' + c + ' 張。</b>' : m.topped ? '儲值 $2,000 送 4 張，每多 $1,000 加送 2 張。' : '首次儲值固定贈送 4 張。') + '完成後共有 ' + (m.coupons + c) + ' 張。' : '<b style="color:var(--out)">' + (m.topped ? '每次' : '首次') + '儲值最低 ' + money(mbMin(m)) + '。</b>';
     $('mbSay').textContent = a ? '儲值後點數 ' + money(m.balance + a) + '。發票金額 ' + money(a) + '。' : '';
-    $('mbCash').hidden = how !== 'cash'; $('mbLp').hidden = how !== 'linepay'; $('mbCard').hidden = how !== 'card'; $('mbChg').textContent = ok && how === 'cash' ? '找零 ' + money(got - a) : '\u00a0'; $('mbOk').disabled = !ok || P.busy; $('mbOk').textContent = how === 'linepay' ? '掃描付款碼' : how === 'card' ? '已刷卡，完成儲值' : '已收款，完成儲值';
+    $('mbCash').hidden = how !== 'cash'; $('mbLp').hidden = how !== 'linepay'; $('mbCard').hidden = how !== 'card'; $('mbChg').textContent = sh ? '尚差 ' + money(sh) : ok && how === 'cash' ? '找零 ' + money(got - a) : '\u00a0';
+    $('mbRest').hidden = !sh; $('mbRestT').textContent = rest === 'card' ? '請使用刷卡 iPhone 收款 ' + money(sh) + '，刷卡成功後再按「已刷卡 ' + money(sh) + '，完成儲值」。' : rest === 'linepay' ? '按「掃描付款碼 ' + money(sh) + '」，掃描後將直接扣款。' : '請選擇差額的付款方式：';
+    [].forEach.call(document.querySelectorAll('#mbRest [data-a="rest"]'), function (b) { b.classList.toggle('on', b.dataset.v === rest); });
+    $('mbOk').disabled = !ok || P.busy; $('mbOk').textContent = sh && rest ? (rest === 'card' ? '已刷卡 ' + money(sh) + '，完成儲值' : '掃描付款碼 ' + money(sh)) : how === 'linepay' ? '掃描付款碼' : how === 'card' ? '已刷卡，完成儲值' : '已收款，完成儲值';
     [].forEach.call(document.querySelectorAll('#posBox [data-a="amt"]'), function (b) { b.classList.toggle('on', +b.dataset.v === a); });
   }
   posDlg('<h2>幫 ' + esc(m.name) + ' 儲值' + (m.topped ? '' : '（首次儲值）') + '</h2><div class="pg-two"><div><label class="f" for="mbA">金額</label><input class="pg-fld" id="mbA" inputmode="numeric" maxlength="5" autocomplete="off" value="' + (amt || mbMin(m)) + '"><div class="chips tg">' + (m.topped ? [2000, 3000, 5000] : [3000, 4000, 5000]).map(function (v) { return '<button class="btn" data-a="amt" data-v="' + v + '">' + (!m.topped && v === 3000 ? '首儲 ' : '') + money(v) + '</button>'; }).join('') + '</div>' +
-    '<div class="pg-big" id="mbGift" style="margin-top:10px"><span>贈送優惠券</span><span class="mb-pm"><button class="btn" id="mbCpD" data-a="cp" data-v="-1" aria-label="減少一張">－</button><b id="mbGiftN"></b><button class="btn" id="mbCpU" data-a="cp" data-v="1" aria-label="增加一張">＋</button></span></div><p id="mbGiftT" style="margin:0;font-size:14px"></p><p id="mbSay" style="margin:10px 0 0"></p></div><div>' +
+    '<div class="pg-big" id="mbGift" style="margin-top:10px"><span>贈送優惠券</span><span class="mb-pm"><button class="btn" id="mbCpD" data-a="cp" data-v="-1" aria-label="減少一張">－</button><b id="mbGiftN"></b><button class="btn" id="mbCpU" data-a="cp" data-v="1" aria-label="增加一張">＋</button></span></div><p id="mbGiftT" style="margin:0;font-size:14px"></p><p id="mbSay" style="margin:10px 0 0"></p><div id="mbIv" style="margin-top:10px"></div></div><div>' +
     '<label class="f">收款方式</label><div class="chips tg"><button class="btn on" data-a="how" data-v="cash">現金</button>' + (P.lp === 'test' || P.lp === 'live' ? '<button class="btn" data-a="how" data-v="linepay">LINE Pay' + (P.lp === 'test' ? '（測試）' : '') + '</button>' : '') + '<button class="btn" data-a="how" data-v="card">信用卡</button></div>' +
-    '<div class="pg-stk"><div id="mbLp" hidden><p style="margin:14px 0 0">按「掃描付款碼」，掃描後將直接扣款。' + (P.lp === 'test' ? '<br><b style="color:var(--out)">測試環境，不會實際收款</b>' : '') + '</p></div><div id="mbCard" hidden><p style="margin:14px 0 0">請使用刷卡 iPhone 收款，刷卡成功後再按「已刷卡，完成儲值」。</p></div><div id="mbCash"><label class="f" for="mbR">實收現金</label><div class="mb-find"><input class="pg-fld" id="mbR" inputmode="numeric" maxlength="6" autocomplete="off"><button class="btn" data-a="just">等額</button></div><p id="mbChg" style="margin:4px 0 0;font-weight:700;color:var(--ink)"></p></div></div><div id="mbIv"></div></div></div><p id="mbErr" role="alert" style="color:var(--out);margin:0"></p><div class="acts"><button class="btn" data-a="shut">取消</button><button class="btn pri" id="mbOk" data-a="ok"></button></div>', true, {
+    '<div class="pg-stk"><div id="mbLp" hidden><p style="margin:14px 0 0">按「掃描付款碼」，掃描後將直接扣款。' + (P.lp === 'test' ? '<br><b style="color:var(--out)">測試環境，不會實際收款</b>' : '') + '</p></div><div id="mbCard" hidden><p style="margin:14px 0 0">請使用刷卡 iPhone 收款，刷卡成功後再按「已刷卡，完成儲值」。</p></div><div id="mbCash"><label class="f" for="mbR">實收現金</label><div class="mb-find"><input class="pg-fld" id="mbR" inputmode="numeric" maxlength="6" autocomplete="off"><button class="btn" data-a="just">等額</button></div><p id="mbChg" style="margin:4px 0 0;font-weight:700;color:var(--ink)"></p><div id="mbRest" class="pg-keep" hidden><p id="mbRestT" style="margin:4px 0 8px"></p><div class="chips tg"><button class="btn" data-a="rest" data-v="card">信用卡</button>' + (P.lp === 'test' || P.lp === 'live' ? '<button class="btn" data-a="rest" data-v="linepay">LINE Pay' + (P.lp === 'test' ? '（測試）' : '') + '</button>' : '') + '</div></div></div></div></div></div><p id="mbErr" role="alert" style="color:var(--out);margin:0"></p><div class="acts"><button class="btn" data-a="shut">取消</button><button class="btn pri" id="mbOk" data-a="ok"></button></div>', true, {
     shut: function () { if (P.busy) return; if (o.back) o.back(null); else posClose(); }, amt: function (v) { $('mbA').value = v; $('mbR').value = ''; cp = null; calc(); },
-    cp: function (v) { if (P.busy) return; var g = mbGift(m, n()), c = Math.max(0, Math.min(50, (cp === null ? g : cp) + +v)); cp = c === g ? null : c; calc(); }, just: function () { $('mbR').value = n() || ''; calc(); },
+    cp: function (v) { if (P.busy) return; var g = mbGift(m, n()), c = Math.max(0, Math.min(50, (cp === null ? g : cp) + +v)); cp = c === g ? null : c; calc(); }, just: function () { $('mbR').value = n() || ''; calc(); }, rest: function (v) { if (P.busy) return; rest = v; calc(); },
     how: function (v) { how = v; [].forEach.call(document.querySelectorAll('#posBox [data-a="how"]'), function (b) { b.classList.toggle('on', b.dataset.v === v); }); calc(); },
     ok: function () {
       var a = n(), g = mbGift(m, a), c = cp === null ? g : cp; if (P.busy) return;
@@ -2167,30 +2176,31 @@ function mbTopDlg(amt, o) {
     }
   });
   function go() {
-    var a = n(), x = cp === null ? undefined : cp; if (P.busy) return;
-    if (how === 'linepay') return posLpScan(null, { topup: { member_id: m.member_id, amount: a, name: m.name, gift: cp === null ? mbGift(m, a) : cp, cp: x, o: { m: m, back: o.back, cp: cp } }, invoice: iv.pick() }, a);
-    mbSend('mbOk', 'topup', { topup_id: id, member_id: m.member_id, amount: a, coupons: x, method: how, received: how === 'cash' ? parseInt($('mbR').value, 10) || 0 : a, invoice: iv.pick() }, function (r) { mbTopDone(r, o); });
+    var a = n(), x = cp === null ? undefined : cp, sh = lack(), by = sh ? rest : how, cash = sh ? a - sh : 0; if (P.busy || !by) return;
+    if (by === 'linepay') return posLpScan(null, { topup: { member_id: m.member_id, amount: a, name: m.name, gift: cp === null ? mbGift(m, a) : cp, cp: x, o: { m: m, back: o.back, cp: cp } }, cash: cash, invoice: iv.pick() }, sh || a);
+    mbSend('mbOk', 'topup', { topup_id: id, member_id: m.member_id, amount: a, coupons: x, method: by, cash: cash, received: by === 'cash' ? parseInt($('mbR').value, 10) || 0 : a, invoice: iv.pick() }, function (r) { mbTopDone(r, o); });
   }
   iv = INV.field($('mbIv'), { carrier: m.carrier, member: true, change: function () { if (iv) calc(); } }); $('mbA').oninput = function () { cp = null; calc(); }; $('mbR').oninput = calc; calc();
 }
+function mbPay(t, a) { return t.cash ? (a ? MHOW[t.method] + ' ' + money(t.amount - t.cash) + '、現金 ' + money(t.cash) : MHOW[t.method] + '、現金') : MHOW[t.method] || ''; }   // 混合付款：各收多少
 function mbTopDone(r, o) {
   var back = o && o.back, t = r.topup, m = r.member, cash = t.method === 'cash';
-  posDlg('<h2>儲值完成 ' + money(t.amount) + '</h2>' + (cash ? '<p style="margin:0">找零</p><div class="pg-chg">' + money(t.change_given) + '</div>' : '<p>' + MHOW[t.method] + (r.env === 'test' ? '（測試，未實際收款）' : '') + '</p>') + '<div class="mb-who"><b>' + esc(m.name) + '</b>' + mbNums(m) + '</div><p>' + (t.coupons ? '已贈送優惠券 ' + t.coupons + ' 張。' : '') + '可使用三樓座位。</p>' + INV.html(r.invoice) + '<div class="acts">' + (r.invoice && r.invoice.can_change ? '<button class="btn" data-a="inv">修改發票</button>' : '') + '<button class="btn pri" data-a="shut">' + (back ? '繼續結帳' : '確定') + '</button></div>', false, { inv: function () { INV.change(r.invoice, null, back ? function () { back(m); } : null); }, shut: function () { if (back) back(m); else posClose(); } });
-  mbSlip('會員儲值', t, m, cash, t.change_given, r.invoice); if (mode === 'mem') { mbOpen(m.member_id); mbList(); }
+  posDlg('<h2>儲值完成 ' + money(t.amount) + '</h2>' + (cash ? '<p style="margin:0">找零</p><div class="pg-chg">' + money(t.change_given) + '</div>' : '<p>' + mbPay(t, true) + (r.env === 'test' ? (t.cash ? '（LINE Pay 為測試，未實際收款）' : '（測試，未實際收款）') : '') + '</p>') + '<div class="mb-who"><b>' + esc(m.name) + '</b>' + mbNums(m) + '</div><p>' + (t.coupons ? '已贈送優惠券 ' + t.coupons + ' 張。' : '') + '可使用三樓座位。</p>' + INV.html(r.invoice) + '<div class="acts">' + (r.invoice && r.invoice.can_change ? '<button class="btn" data-a="inv">修改發票</button>' : '') + '<button class="btn pri" data-a="shut">' + (back ? '繼續結帳' : '確定') + '</button></div>', false, { inv: function () { INV.change(r.invoice, null, back ? function () { back(m); } : null); }, shut: function () { if (back) back(m); else posClose(); } });
+  mbSlip('會員儲值', t, m, cash || !!t.cash, t.change_given, r.invoice); if (mode === 'mem') { mbOpen(m.member_id); mbList(); }
 }
 function mbSlip(title, t, m, drawer, change, inv) {
-  var back = title !== '會員儲值', r = { slip: { title: title, rows: [[m.name + '（末三碼 ' + m.phone.slice(-3) + '）', ''], [(back ? '退 ' : '收 ') + MHOW[t.method], money(t.amount), true]].concat(t.coupons ? [[back ? '收回優惠券' : '贈送優惠券', t.coupons + ' 張']] : [], [['儲值點數', money(m.balance), true], ['優惠券', m.coupons + ' 張']]), foot: posTime() + '　' + (op ? op.name : '') } };
+  var back = title !== '會員儲值', r = { slip: { title: title, rows: [[m.name + '（末三碼 ' + m.phone.slice(-3) + '）', ''], [(back ? '退 ' : '收 ') + MHOW[t.method], money(t.amount - (t.cash || 0)), true]].concat(t.cash ? [[(back ? '退 ' : '收 ') + '現金', money(t.cash), true]] : [], t.coupons ? [[back ? '收回優惠券' : '贈送優惠券', t.coupons + ' 張']] : [], [['儲值點數', money(m.balance), true], ['優惠券', m.coupons + ' 張']]), foot: posTime() + '　' + (op ? op.name : '') } };
   if (INV.paper(inv)) r.inv = inv;
   P.again = function () { posPrint('topup', r, drawer ? 'after' : 'off', { topup: true, invoice_id: r.inv ? r.inv.invoice_id : null, change: drawer ? change : 0, refund: back }); }; P.again();
 }
 function mbUndoDlg(id) {
   var t = MB.m.topups.filter(function (x) { return x.id === id; })[0], m = MB.m, why = null, card = t.method === 'card', lp = t.method === 'linepay';
-  posDlg('<h2>確定取消此筆儲值？</h2><p>' + posTime(t.at) + '　' + MHOW[t.method] + ' ' + money(t.amount) + (t.coupons ? '，贈送的優惠券 ' + t.coupons + ' 張將收回' : '') + '。僅限尚未使用的儲值可取消。' + (card ? '請使用刷卡 iPhone 退刷。' : lp ? '款項將直接退回顧客的 LINE Pay。' : '請退還顧客現金。') + '</p><div class="chips tg">' + ['金額錯誤', '會員錯誤', '顧客取消儲值'].map(function (w) { return '<button class="btn" data-a="why" data-v="' + w + '">' + w + '</button>'; }).join('') + '</div><p id="mbErr" role="alert" style="color:var(--out);min-height:1.5em;margin:0"></p><div class="acts"><button class="btn" data-a="shut">取消</button><button class="btn pri" id="mbOk" data-a="yes" disabled>取消儲值</button></div>', false, {
+  posDlg('<h2>確定取消此筆儲值？</h2><p>' + posTime(t.at) + '　' + (t.cash ? '儲值 ' + money(t.amount) + '（' + mbPay(t, true) + '）' : MHOW[t.method] + ' ' + money(t.amount)) + (t.coupons ? '，贈送的優惠券 ' + t.coupons + ' 張將收回' : '') + '。僅限尚未使用的儲值可取消。' + (t.cash ? posBackTxt(t.method, t.amount - t.cash, t.cash) + '。' : card ? '請使用刷卡 iPhone 退刷。' : lp ? '款項將直接退回顧客的 LINE Pay。' : '請退還顧客現金。') + '</p><div class="chips tg">' + ['金額錯誤', '會員錯誤', '顧客取消儲值'].map(function (w) { return '<button class="btn" data-a="why" data-v="' + w + '">' + w + '</button>'; }).join('') + '</div><p id="mbErr" role="alert" style="color:var(--out);min-height:1.5em;margin:0"></p><div class="acts"><button class="btn" data-a="shut">取消</button><button class="btn pri" id="mbOk" data-a="yes" disabled>取消儲值</button></div>', false, {
     why: function (w) { why = w; [].forEach.call(document.querySelectorAll('#posBox [data-a="why"]'), function (b) { b.classList.toggle('on', b.dataset.v === w); }); $('mbOk').disabled = P.busy; },
     yes: function () {
       mbSend('mbOk', 'topupVoid', { topup_id: id, reason: why }, function (r) {
-        posDlg('<h2>已取消儲值</h2><p style="margin:0">' + (card ? '請使用刷卡 iPhone 退刷' : lp ? '已退回顧客的 LINE Pay' : '請退還顧客現金') + '</p><div class="pg-chg">' + money(t.amount) + '</div><div class="mb-who"><b>' + esc(r.member.name) + '</b>' + mbNums(r.member) + '</div><div class="acts"><button class="btn pri" data-a="shut">確定</button></div>');
-        mbSlip('取消儲值', r.topup, r.member, !card && !lp, t.amount); mbOpen(m.member_id); mbList();
+        posDlg('<h2>已取消儲值</h2><p style="margin:0">' + (t.cash ? posBackTxt(t.method, t.amount - t.cash, t.cash, true) : card ? '請使用刷卡 iPhone 退刷' : lp ? '已退回顧客的 LINE Pay' : '請退還顧客現金') + '</p><div class="pg-chg">' + money(t.amount) + '</div><div class="mb-who"><b>' + esc(r.member.name) + '</b>' + mbNums(r.member) + '</div><div class="acts"><button class="btn pri" data-a="shut">確定</button></div>');
+        mbSlip('取消儲值', r.topup, r.member, !card && !lp || !!t.cash, t.cash || t.amount); mbOpen(m.member_id); mbList();
       });
     }
   });
@@ -2409,7 +2419,7 @@ function posDrawerOnly() {
 }
 </script>
 <script src="lib/qrcode-2.0.4.js"></script>
-<script src="pos-invoice.js?v=2026-12-31-01"></script>
+<script src="pos-invoice.js?v=2026-12-31-02"></script>
 <script src="pos-offline.js?v=2026-12-30-03"></script>
 <script src="pos-phone-orders.js?v=2026-12-31-01"></script>
 

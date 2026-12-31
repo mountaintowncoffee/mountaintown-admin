@@ -1,6 +1,8 @@
 /*
  ===== 版本紀錄（最新在最上面）=====
  檔名：pos-invoice.js（櫃檯電子發票）｜ 放在 GitHub Pages：mountaintown-admin ｜ 由 counter.html 載入，後端：雲端小程式 pos
+ 2026-12-31-02  負責人 12/31：買賣方統一編號、總計放大，金額加千分位。照財政部格式：標題、年期別、號碼（含補印）字高 0.5 公分以上，其他 0.2 公分以上；
+                前 9 公分（±3%）的項目和順序不能增減，所以總計前面不加 $。發票排版改字體大小時要一起確認這幾項。
  2026-12-31-01  更正錯字「修修改發票」→「修改發票」。
  2026-12-30-03  負責人 12/30「可以開始寫」：「紙本發票」改成按鈕並預設選取；一格輸入載具、統一編號或捐贈碼，依內容顯示對應的按鈕，捐贈要按一下才算；手機條碼一律叫載具；用字改正式。
  2026-12-30-02  接光貿（負責人 12/30「可以寫」）：正式開立後印真的號碼和 QR Code（新檔 lib/qrcode-2.0.4.js）；還沒開好的不印、會寫原因，開好後到「查單」印；沒開成功的可以用「改發票」重開。
@@ -96,21 +98,28 @@ var INV = (function () {
     x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height); x.fillStyle = '#000'; x.textBaseline = 'top';
     function mid(s, n, bold) { x.font = (bold ? 'bold ' : '') + n + 'px ' + F; x.textAlign = 'center'; x.fillText(s, W / 2, y); y += Math.round(n * 1.25); }
     function two(a, b, n, bold) { x.font = (bold ? 'bold ' : '') + n + 'px ' + F; x.textAlign = 'right'; x.fillText(b || '', W - 6, y); var w = W - 24 - x.measureText(b || '').width; x.textAlign = 'left'; while (a.length > 1 && x.measureText(a).width > w) a = a.slice(0, -1); x.fillText(a, 6, y); y += Math.round(n * 1.35); }
+    function fit(s, n, bold, max) { do { x.font = (bold ? 'bold ' : '') + n + 'px ' + F; } while (x.measureText(s).width > max && --n > 18); return n; }   // 太寬就縮小到放得下
+    function big(s, n) { n = fit(s, n, true, W - 8); x.textAlign = 'center'; x.fillText(s, W / 2, y); y += Math.round(n * 1.14); }
+    function pair(a, b, n, m) {   // 左右各一項，m＝右邊的字級（粗體）
+      m = m || n; var h = Math.max(n, m); x.textAlign = 'left'; fit(a, n, false, b ? W / 2 - 10 : W - 12); x.fillText(a, 6, y + (h - n) * 0.85);
+      if (b) { fit(b, m, m > n, W / 2 - 4); x.textAlign = 'right'; x.fillText(b, W - 6, y); } y += Math.round(h * 1.22);
+    }
     function mark() { x.fillRect(0, y, W, 46); x.fillStyle = '#fff'; x.font = 'bold 30px ' + F; x.textAlign = 'center'; x.fillText('測試，不是發票', W / 2, y + 7); x.fillStyle = '#000'; y += 56; }
     if (t) mark();
     if (logo.complete && logo.naturalWidth) { x.drawImage(logo, Math.round((W - logo.naturalWidth) / 2), y); y += logo.naturalHeight + 12; } else mid('貓燙', 40, true);
-    mid('電子發票證明聯' + (i.printed ? '補印' : ''), i.printed ? 34 : 40, true); mid(month(i), 44, true); mid(no(i), 44, true); y += 4;
-    two(when(i.at), i.buyer_ubn ? '格式 25' : '', 20); two('隨機碼 ' + (t ? '0000' : i.random_code), '總計 ' + i.amount, 20); two('賣方 ' + (i.seller || '00000000'), i.buyer_ubn ? '買方 ' + i.buyer_ubn : '', 20); y += 6;
+    big('電子發票證明聯' + (i.printed ? '補印' : ''), 44); big(month(i), 56); big(no(i), 56); y += 2;
+    two(when(i.at), i.buyer_ubn ? '格式 25' : '', 24); pair('隨機碼 ' + (t ? '0000' : i.random_code), '總計 ' + num(i.amount), 25, 30); pair('賣方 ' + (i.seller || '00000000'), i.buyer_ubn ? '買方 ' + i.buyer_ubn : '', 28); y += 4;
     var str = t ? i.period + 'ZZ000000000000' : i.barcode; bars(x, str, Math.round((W - (str.length + 2) * 13) / 2), y, 50); y += 62;
     y += qrs(x, W, y, t ? 'ZZ00000000' + i.period.slice(0, 3) + '01010000' + '0000000000000000' + '00000000' + '00000000' + 'AAAAAAAAAAAAAAAAAAAAAA==:**********:1:1:1:' : i.qr_left, t ? '**測試:1:0' : i.qr_right) + 12;
     if (i.buyer_ubn) {
       x.fillRect(0, y, W, 2); y += 10; mid('交易明細', 22, true);
-      if (r && r.order) { ticketLines(r).forEach(function (l) { two(l.name_snapshot + ' ×' + l.qty, String(l.line_total), 20); }); ticketMem(r).forEach(function (q) { two(q[0], q[1].replace('$', ''), 20); }); } else two('會員儲值', String(i.amount), 20);
-      two('銷售額', String(i.amount - i.tax), 20); two('稅額', String(i.tax), 20); two('總計', String(i.amount), 24, true); y += 4;
+      if (r && r.order) { ticketLines(r).forEach(function (l) { two(l.name_snapshot + ' ×' + l.qty, num(l.line_total), 22); }); ticketMem(r).forEach(function (q) { two(q[0], q[1].replace('$', ''), 22); }); } else two('會員儲值', num(i.amount), 22);
+      two('銷售額', num(i.amount - i.tax), 22); two('稅額', num(i.tax), 22); two('總計', num(i.amount), 28, true); y += 4;
     }
     if (t) mark();
     var out = document.createElement('canvas'); out.width = W; out.height = y; out.getContext('2d').drawImage(c, 0, 0); return out;
   }
+  function num(n) { return Number(n).toLocaleString('en-US'); }   // 千分位
   function when(t) { var d = new Date(new Date(t).getTime() + 288e5).toISOString(); return d.slice(0, 10) + ' ' + d.slice(11, 19); }
 
   // 這張發票現在怎樣，一句話
