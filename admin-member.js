@@ -1,6 +1,7 @@
 /*
  * ===== 版本紀錄（最新在最上面）=====
  * 檔名：admin-member.js（後台「門市 › 會員」）｜放在 GitHub Pages：mountaintown-admin
+ * 2026-12-31-01  儲值的贈送張數和預設不同時，下面寫出預設幾張（負責人 12/31；資料庫 20261231_member_topup_coupons.sql）。
  * 2026-12-30-02  加改券紀錄（負責人 12/30 04:37）：每月全部的改券、每位會員的改券，看得到誰改的、原因。
  * 2026-12-30-01  第一版（負責人 12/30「可以寫」）：儲值餘額總和、未用優惠券；每月的儲值和取消儲值（誰做的）；全部會員和每一位的儲值、使用、修改紀錄。
  *                只能看，不能改；要改名字、儲值、取消儲值請到櫃檯頁。後端 admin 2026-12-30-01（memberMonth、memberList、memberDetail）。
@@ -32,7 +33,7 @@
       $('mbMsum').innerHTML = big('儲值', m(r.topup), r.topup_count + ' 筆') + big('取消儲值', m(r.back), r.back_count + ' 筆') + big('扣儲值', m(r.used), '客人用掉的') + big('用掉的優惠券', r.coupons_used + ' 張');
       $('mbTop').innerHTML = table([['時間'], ['會員'], ['金額', 1], ['優惠券', 1], ['收款'], ['誰儲值的'], ['取消']], r.rows.map(function (t) {
         var gone = t.status === 'void', w = t.status === 'pending' ? 'LINE Pay 確認中' : t.status === 'voiding' ? 'LINE Pay 退款確認中' : gone ? time(t.void_at) + ' ' + esc(t.void_by) + '，' + esc(t.void_reason) : '';
-        return '<tr class="clickable" data-m="' + esc(t.member_id) + '">' + td(time(t.at)) + td((esc(t.name) || '（沒有名字）') + ' <span class="muted">' + esc(t.tail) + '</span>') + td(gone ? '<s>' + m(t.amount) + '</s>' : m(t.amount), 1) + td(t.coupons || '', 1) + td((HOW[t.method] || '') + (t.env === 'test' ? '（測試）' : '')) + td(esc(t.staff)) + td(w) + '</tr>';
+        return '<tr class="clickable" data-m="' + esc(t.member_id) + '">' + td(time(t.at)) + td((esc(t.name) || '（沒有名字）') + ' <span class="muted">' + esc(t.tail) + '</span>') + td(gone ? '<s>' + m(t.amount) + '</s>' : m(t.amount), 1) + td((t.coupons || (t.coupons_default ? 0 : '')) + (t.coupons_default != null && t.coupons_default !== t.coupons ? '<br><small style="color:var(--out,#a33)">預設 ' + t.coupons_default + ' 張</small>' : ''), 1) + td((HOW[t.method] || '') + (t.env === 'test' ? '（測試）' : '')) + td(esc(t.staff)) + td(w) + '</tr>';
       }), '這個月沒有儲值。') + ((r.adjusts || []).length ? '<h3 style="margin-top:20px">改優惠券張數</h3>' + cups(r.adjusts, true) : '');
     }).catch(fail);
   }

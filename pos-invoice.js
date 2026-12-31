@@ -1,6 +1,7 @@
 /*
  ===== 版本紀錄（最新在最上面）=====
  檔名：pos-invoice.js（櫃檯電子發票）｜ 放在 GitHub Pages：mountaintown-admin ｜ 由 counter.html 載入，後端：雲端小程式 pos
+ 2026-12-31-01  更正錯字「修修改發票」→「修改發票」。
  2026-12-30-03  負責人 12/30「可以開始寫」：「紙本發票」改成按鈕並預設選取；一格輸入載具、統一編號或捐贈碼，依內容顯示對應的按鈕，捐贈要按一下才算；手機條碼一律叫載具；用字改正式。
  2026-12-30-02  接光貿（負責人 12/30「可以寫」）：正式開立後印真的號碼和 QR Code（新檔 lib/qrcode-2.0.4.js）；還沒開好的不印、會寫原因，開好後到「查單」印；沒開成功的可以用「改發票」重開。
                 現在還是測試：紙本照樣印「測試，不是發票」，QR Code 是假的內容，只用來看印得清不清楚。自然人憑證載具只收 TP 開頭（光貿的規定）。
@@ -117,7 +118,7 @@ var INV = (function () {
     if (!i) return '';
     if (i['void']) return '發票已作廢';
     var how = i.buyer_ubn ? '紙本，統一編號 ' + i.buyer_ubn : i.carrier_id ? '載具 ' + i.carrier_id : i.love_code ? '捐贈 ' + i.love_code : '紙本';
-    return '發票 ' + money(i.amount) + '　' + how + (i.offline ? '（網路恢復後開立）' : i.env === 'live' ? (i.invoice_no ? '　' + no(i) : i.status === 'failed' ? '（開立失敗：' + (i.error || '') + '。請按「修修改發票」重新開立）' : '（開立中，系統會自動重送' + (i.carrier_id || i.love_code ? '' : '，完成後請至「查單」列印發票') + '）') : '（測試，未實際開立）') + (i.back ? '，已退 ' + money(i.back) : '');
+    return '發票 ' + money(i.amount) + '　' + how + (i.offline ? '（網路恢復後開立）' : i.env === 'live' ? (i.invoice_no ? '　' + no(i) : i.status === 'failed' ? '（開立失敗：' + (i.error || '') + '。請按「修改發票」重新開立）' : '（開立中，系統會自動重送' + (i.carrier_id || i.love_code ? '' : '，完成後請至「查單」列印發票') + '）') : '（測試，未實際開立）') + (i.back ? '，已退 ' + money(i.back) : '');
   }
   function html(i) { return i ? '<p>' + esc(text(i)) + '</p>' : ''; }
   // 只印發票
@@ -128,7 +129,7 @@ var INV = (function () {
   // 改發票：r = 那張單（儲值沒有）
   function change(i, r, back) {
     var was = i.carrier_id || i.buyer_ubn || i.love_code || '', redo = i.status === 'failed', f;
-    posDlg('<h2>修修改發票' + (r && r.order ? '　單號 ' + esc(r.order.order_no) : '') + '</h2><p>' + esc(text(i)) + '。</p><p>' + (redo ? '請確認以下內容後重新開立。' : '') + '原發票將作廢' + (paper(i) ? '，請收回顧客持有的紙本' : '') + '，無須重新收款。</p><div id="ivF"></div><p id="mbErr" role="alert" style="color:var(--out);min-height:1.5em;margin:0"></p><div class="acts"><button class="btn" data-a="back">取消</button><button class="btn pri" id="mbOk" data-a="yes">作廢並重新開立</button></div>', false, {
+    posDlg('<h2>修改發票' + (r && r.order ? '　單號 ' + esc(r.order.order_no) : '') + '</h2><p>' + esc(text(i)) + '。</p><p>' + (redo ? '請確認以下內容後重新開立。' : '') + '原發票將作廢' + (paper(i) ? '，請收回顧客持有的紙本' : '') + '，無須重新收款。</p><div id="ivF"></div><p id="mbErr" role="alert" style="color:var(--out);min-height:1.5em;margin:0"></p><div class="acts"><button class="btn" data-a="back">取消</button><button class="btn pri" id="mbOk" data-a="yes">作廢並重新開立</button></div>', false, {
       back: function () { if (!P.busy) back ? back() : posClose(); },
       yes: function () { if (!f.ok()) return; mbSend('mbOk', 'invoiceChange', { invoice_id: i.invoice_id, invoice: f.pick() }, function (x) {
         var n = x.invoice; posDlg('<h2>發票已更新</h2>' + html(n) + '<div class="acts"><button class="btn pri" data-a="shut">確定</button></div>'); if (r) r.invoice = n; if (paper(n)) print(n, r);

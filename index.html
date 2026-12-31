@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2026-12-31-03  會員分頁：儲值贈送張數和預設不同時會寫出預設幾張（admin-member.js 2026-12-31-01）。
  2026-12-31-02  員工系統搬出 LINE（負責人 12/27「可以寫」）：「員工端 LINE 綁定」改名「員工端登入與通知」：產生邀請連結（可複製）、
                        看每個人有沒有綁 LINE、加官方帳號好友、綁 Google、最後使用時間；首頁待審核連到新網址。後端 admin 2026-12-30-05
  2026-12-31-01  加快載入（負責人 12/31「可以寫」）：Excel 工具（約 0.3 MB）改成選了檔案才下載，並換成官方新版 0.20.3（舊版 0.18.5 有兩個公告漏洞）、放在自己的網站 lib/，不再從外部網站載入。
@@ -78,7 +79,7 @@
 <title>貓燙後台</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="admin-nav.js?v=2026-12-30-03"></script>
-<script src="admin-member.js?v=2026-12-30-02"></script>
+<script src="admin-member.js?v=2026-12-31-01"></script>
 <script src="admin-invoice.js?v=2026-12-30-02"></script>
 <script src="admin-sales.js?v=2026-12-30-02"></script>
 <script src="admin-invest.js"></script>
@@ -3403,6 +3404,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-31-02</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-31-03</div>
 </body>
 </html>
