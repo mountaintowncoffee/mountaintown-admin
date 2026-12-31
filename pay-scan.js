@@ -1,13 +1,14 @@
 /*
  ===== 版本紀錄（最新在最上面）=====
  檔名：pay-scan.js（用鏡頭掃客人的付款碼）｜ 放在 GitHub Pages：mountaintown-admin ｜ 給 linepay-test.html 用，之後櫃檯結帳也用同一支
+ 2026-12-31-01  負責人 12/31：開啟鏡頭時預設用後置鏡頭（原本是前置），LINE Pay 付款碼和發票載具都一樣；仍可按「切換前後鏡頭」。
  2026-12-30-02  負責人 12/30「可以開始寫」：畫面用字改正式，沒有改做法。
  2026-12-30-01  也可以掃發票載具（Code 39）：start 的 o.read 自己判斷讀到的字對不對；沒給就照舊只收 18 位數字付款碼。
  2026-12-29-01  新增：開鏡頭、讀 LINE Pay 付款碼（條碼或 QR Code，18 位數字）、換前後鏡頭。畫面只在這台裡讀，不存、不上傳。
                 讀碼程式庫：lib/zxing-0.21.3.min.js（MIT 授權）。
 */
 var PayScan = (function () {
-  var stream = null, timer = null, run = 0, facing = 'user', reader = null;
+  var stream = null, timer = null, run = 0, facing = 'environment', reader = null;
   function stop() { run++; clearTimeout(timer); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
   function why(e) {
     var n = e && e.name;
