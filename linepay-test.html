@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<!--
+ ===== 版本紀錄（最新在最上面）=====
+ 檔名：linepay-test.html（LINE Pay 收款測試頁）｜ 放在 GitHub Pages：mountaintown-admin ｜ 後端：Supabase 雲端小程式 pos（lpTest）
+ 2026-12-30-01  加「檢查金鑰」：付款出現 1104 時看是貼錯、還是申請到線上（Online）的測試帳號。只顯示長度和格式，不顯示金鑰。
+ 2026-12-29-01  加「用鏡頭掃」（pay-scan.js）：試 iPad 的鏡頭能不能讀客人的付款碼；不用登入、不用金鑰就能試，讀到的碼不會送出去。也可以用掃描槍掃進欄位。
+ 2026-12-28-01  新增（負責人 12/28「line pay收款先測試」）：連 LINE Pay 的測試環境，試付款、查詢、退款。不會動到真的錢，不寫進訂單。
+                要先在同一個瀏覽器登入櫃檯頁（沿用裝置核可和員工登入）。頁面裡沒有金鑰。測完可刪。
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>LINE Pay 收款測試</title>
+<style>
+  body{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;margin:0;padding:24px;background:#f5f1ea;color:#2b2622;line-height:1.6}
+  main{max-width:640px;margin:0 auto}h1{font-size:24px;margin:0 0 4px}p{margin:0 0 14px;color:#5a524b}
+  label{display:block;font-weight:600;margin:16px 0 6px}
+  input{width:100%;box-sizing:border-box;font-size:20px;padding:12px 14px;border:1px solid #b9b1a6;border-radius:12px;background:#fff}
+  button{font-size:18px;min-height:54px;padding:0 18px;border:0;border-radius:12px;background:#b5562c;color:#fff;font-weight:600;flex:1 1 150px}
+  button.sub{background:#5a524b}button:disabled{opacity:.45}
+  .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+  .out,#msg{padding:14px 16px;border-radius:12px;background:#fff;margin-top:18px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .out.ok,#msg.ok{background:#dff0e3;color:#1f5130}.out.ng,#msg.ng{background:#f8dcd5;color:#7a2a16}
+  video{width:100%;max-height:52vh;object-fit:cover;background:#2b2622;border-radius:12px;display:block}
+  h2{font-size:19px;margin:22px 0 4px}[hidden]{display:none!important}
+  a{color:#2c6fb7}.ver{margin-top:28px;font-size:12px;color:#8a8178}
+</style>
+</head>
+<body><main>
+<h1>LINE Pay 收款測試</h1>
+<p>這頁連的是 LINE Pay 的測試環境，不會收到或退掉真的錢。</p>
+<h2>先試鏡頭</h2>
+<p>不用金鑰就能試。打開手機 LINE Pay 的付款碼，對著鏡頭。這裡只看讀不讀得到，不會付款，付款碼也不會送出去。</p>
+<div id="cam" hidden><video id="v" muted playsinline></video></div>
+<div class="row" style="margin-top:10px"><button id="scan">用鏡頭掃</button><button id="flip" class="sub" hidden>換前後鏡頭</button><button id="stop" class="sub" hidden>關掉鏡頭</button></div>
+<div id="cmsg" class="out" role="status" hidden></div>
+<h2>再試收款</h2>
+<label for="code">1. 付款碼（18 位數字）</label>
+<p>不能用手機 LINE 的付款碼。請開 <a href="https://sandbox-web-pay.line.me/web/sandbox/payment/oneTimeKey?countryCode=TW" target="_blank" rel="noopener">LINE Pay 的測試付款碼</a>，把數字打進來，5 分鐘內有效。</p>
+<input id="code" inputmode="numeric" autocomplete="off" maxlength="24">
+<label for="amt">2. 金額</label>
+<input id="amt" inputmode="numeric" value="100">
+<div class="row"><button id="pay">付款</button><button id="check" class="sub" disabled>查詢這筆</button><button id="refund" class="sub" disabled>退款</button><button id="diag" class="sub">檢查金鑰</button></div>
+<div id="msg" role="status">準備中…</div>
+<div class="ver">LINE Pay 測試頁版本 2026-12-30-01</div>
+</main>
+<script src="lib/zxing-0.21.3.min.js"></script>
+<script src="pay-scan.js?v=2026-12-31-01"></script>
+<script>
+var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/pos', DKEY = 'mt_counter_device', OKEY = 'mt_counter_op';
+function $(i) { return document.getElementById(i); }
+function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+var last = null, busy = false;
+function say(t, c) { $('msg').textContent = t; $('msg').className = c || ''; }
+function lock(on) { busy = on; $('pay').disabled = on; $('check').disabled = $('refund').disabled = on || !last; }
+function api(step, extra) {
+  var op = get(OKEY), dev = get(DKEY);
+  if (!op || !dev) return Promise.reject(new Error('請先在這個瀏覽器打開櫃檯頁，選名字並輸入密碼，再回來重新整理這頁。'));
+  return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(Object.assign({ action: 'lpTest', step: step, deviceToken: dev, opToken: op.token }, extra || {})) })
+    .then(function (r) { return r.json(); }, function () { throw new Error('網路不通，請再試一次'); })
+    .then(function (r) {
+      if (r.error) throw new Error(r.error + (r.code === 'OP' || r.code === 'DEVICE' ? '（請先回櫃檯頁登入）' : ''));
+      if (r.opToken) { op.token = r.opToken; localStorage.setItem(OKEY, JSON.stringify(op)); }
+      if (!r.ready) throw new Error('還沒設定 LINE Pay 金鑰。');
+      return r.result;
+    });
+}
+function show(name, r) {
+  var i = r.info || {}, ok = r.code === '0000';
+  say(name + (ok ? '成功' : '沒有成功') + '\n代碼 ' + r.code + '　' + r.message + '\n單號 ' + last.id + (i.status ? '\n狀態 ' + i.status : '') +
+    (i.transactionId ? '\n交易編號 ' + i.transactionId : '') + (i.refundTransactionId ? '\n退款編號 ' + i.refundTransactionId : '') +
+    (i.payInfo ? '\n付款方式 ' + i.payInfo.map(function (p) { return p.method + ' ' + p.amount; }).join('、') : ''), ok ? 'ok' : 'ng');
+}
+function run(name, step, extra) {
+  if (busy) return; lock(true); say(name + '中，請稍候…');
+  api(step, extra).then(function (r) { show(name, r); }).catch(function (e) { say(e.message, 'ng'); }).then(function () { lock(false); });
+}
+$('pay').onclick = function () {
+  var code = $('code').value.replace(/\D/g, ''), amt = Number($('amt').value);
+  if (code.length !== 18) return say('付款碼是 18 位數字，現在是 ' + code.length + ' 位。', 'ng');
+  if (!(amt >= 1 && amt <= 1000 && amt % 1 === 0)) return say('金額請用 1～1000。', 'ng');
+  last = { id: 'TEST-' + Date.now(), amt: amt }; run('付款', 'pay', { order_id: last.id, amount: amt, code: code });
+};
+$('check').onclick = function () { run('查詢', 'check', { order_id: last.id }); };
+$('refund').onclick = function () { run('退款', 'refund', { order_id: last.id, amount: last.amt }); };
+$('diag').onclick = function () {
+  if (busy) return; lock(true); say('檢查中，請稍候…');
+  api('diag').then(function (d) {
+    var a = [], known = function (r) { return /^\d{4}$/.test(r.code) && !/^110[456]$/.test(r.code); };
+    if (!d.id.digits) a.push('Channel ID 不是純數字，貼錯了' + (d.secret.digits ? '（跟 Channel Secret 對調了）' : '') + '。');
+    if (d.secret.odd || d.secret.digits) a.push('Channel Secret 的格式不對，請重新複製貼上。');
+    if (!a.length && known(d.offline)) a.push('金鑰沒問題，LINE Pay 認得，可以再試付款。');
+    else if (!a.length && known(d.online)) a.push('金鑰是對的，但這是「線上（Online）」的測試帳號，不能用掃碼收款，要另外申請「線下（Offline）」的。');
+    else if (!a.length) a.push('格式看起來正常，但 LINE Pay 兩邊都不認得這組。請把下面的內容貼給 Claude。');
+    say(a.join('\n') + '\n\nChannel ID：' + d.id.len + ' 位' + (d.id.digits ? '數字' : '，有數字以外的字') + '\nChannel Secret：' + d.secret.len + ' 位' + (d.secret.odd ? '，有英文數字以外的字' : '') +
+      '\n線下 ' + d.offline.code + '　' + d.offline.message + '\n線上 ' + d.online.code + '　' + d.online.message, known(d.offline) ? 'ok' : 'ng');
+  }).catch(function (e) { say(e.message, 'ng'); }).then(function () { lock(false); });
+};
+// ---------- 鏡頭 ----------
+function cs(t, c) { $('cmsg').hidden = false; $('cmsg').textContent = t; $('cmsg').className = 'out ' + (c || ''); }
+function cam(on) { $('cam').hidden = $('flip').hidden = $('stop').hidden = !on; $('scan').hidden = on; }
+var t0 = 0, SC = { video: $('v'),
+  onCode: function (n) { cam(false); cs('讀到了 ✓　花 ' + ((Date.now() - t0) / 1000).toFixed(1) + ' 秒\n付款碼最後 4 碼：' + n.slice(-4), 'ok'); $('code').value = n; },
+  onOther: function () { cs('讀到別種條碼，不是付款碼，請對準 LINE Pay 的付款條碼。', 'ng'); },
+  onError: function (m) { cam(false); cs(m, 'ng'); } };
+$('scan').onclick = function () { t0 = Date.now(); cam(true); cs('鏡頭打開了，把付款碼放到畫面中間，離鏡頭約 15～20 公分。'); PayScan.start(SC); };
+$('flip').onclick = function () { t0 = Date.now(); PayScan.flip(SC); };
+$('stop').onclick = function () { PayScan.stop(); cam(false); cs('鏡頭關掉了。'); };
+document.addEventListener('visibilitychange', function () { if (document.hidden && !$('cam').hidden) $('stop').onclick(); });
+api('ready').then(function () { say('準備好了，可以開始測試。', 'ok'); }).catch(function (e) { say(e.message, 'ng'); });
+</script>
+</body></html>

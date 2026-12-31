@@ -2,8 +2,19 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
- 2026-12-27-07  員工系統搬出 LINE（負責人 12/27「可以寫」）：「員工端 LINE 綁定」改名「員工端登入與通知」：產生邀請連結（可複製）、
-                       看每個人有沒有綁 LINE、加官方帳號好友、綁 Google、最後使用時間；首頁待審核連到新網址。後端 admin 2026-12-27-07
+ 2026-12-31-02  員工系統搬出 LINE（負責人 12/27「可以寫」）：「員工端 LINE 綁定」改名「員工端登入與通知」：產生邀請連結（可複製）、
+                       看每個人有沒有綁 LINE、加官方帳號好友、綁 Google、最後使用時間；首頁待審核連到新網址。後端 admin 2026-12-30-05
+ 2026-12-31-01  加快載入（負責人 12/31「可以寫」）：Excel 工具（約 0.3 MB）改成選了檔案才下載，並換成官方新版 0.20.3（舊版 0.18.5 有兩個公告漏洞）、放在自己的網站 lib/，不再從外部網站載入。
+ 2026-12-30-06  作廢與退款紀錄的用字改正式（刪單→作廢、改單重結→修改後重結；負責人 12/30「可以開始寫」）。
+ 2026-12-30-05  門市加「銷售報表」分頁（負責人 12/30「可以做」，新檔 admin-sales.js）；門市總覽加「開錢櫃紀錄」。後端 admin 2026-12-30-04。
+ 2026-12-30-04  會員分頁加改券紀錄（admin-member.js 2026-12-30-02）。
+ 2026-12-30-03  發票分頁會寫光貿說的原因（admin-invoice.js）。
+ 2026-12-30-02  門市加「發票」分頁（負責人 12/30「可以寫」，新檔 admin-invoice.js）：每月的發票、作廢、折讓，沒送出去和漏記的會提醒，只能看。後端 admin 2026-12-30-02。
+ 2026-12-30-01  門市加「會員」分頁（負責人 12/30「可以寫」，新檔 admin-member.js）：儲值餘額總和、每月儲值和取消、每位會員的紀錄，只能看。後端 admin 2026-12-30-01。
+ 2026-12-29-01  關帳紀錄的退款和 LINE Pay 核對，加算 LINE Pay 退款（負責人 12/29「可以寫」LINE Pay 收款）。
+ 2026-12-28-03  05:00  門市加「關帳紀錄」：近 31 天櫃檯關帳（誰、營業額、短溢、支出、取出、重新關帳前的舊紀錄）。後端 admin 2026-12-28-03（closingLog）。
+ 2026-12-28-02  04:20  門市「刪單紀錄」改「刪單、退款紀錄」，一起列出前幾天的單的退款（後端 admin 2026-12-28-02）。
+ 2026-12-28-01  03:50  門市加「刪單紀錄」：近 31 天櫃檯刪掉的單（誰、幾點、原因、退多少）。後端 admin 2026-12-28-01（voidLog）。
  2026-12-27-06  05:40  門市加「加減價紀錄」：近 31 天櫃檯有加價、減價的品項（哪張單、誰、多少）。後端 admin 2026-12-27-06（adjustLog）。
  2026-12-27-05  05:10  補助審核（負責人 12/27「可以寫」）：人事加「補助審核」分頁（待審核、長期會費、最近審核；看照片、核准、退回、撤銷、會費提前結束），首頁加補助待審核件數。後端 admin 2026-12-27-03
  2026-12-27-04  03:55  人事「員工端 LINE 綁定」上方加「新增員工」（姓名、身分、到職日；後端 admin 2026-12-27-02）。
@@ -66,8 +77,10 @@
 <meta name="robots" content="noindex, nofollow">
 <title>貓燙後台</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
-<script src="admin-nav.js"></script>
+<script src="admin-nav.js?v=2026-12-30-03"></script>
+<script src="admin-member.js?v=2026-12-30-02"></script>
+<script src="admin-invoice.js?v=2026-12-30-02"></script>
+<script src="admin-sales.js?v=2026-12-30-02"></script>
 <script src="admin-invest.js"></script>
 <script src="home-family.js"></script>
 <script src="admin-home.js"></script>
@@ -659,12 +672,38 @@
       <div id="ccErr" class="error hidden" style="margin-top:8px"></div>
     </div>
     <div class="card">
+      <h3>關帳紀錄</h3>
+      <p class="muted" style="margin:0 0 10px">櫃檯「關帳」存的紀錄，近 31 天。測試期間不會記進帳務，正式的帳還是以 iCHEF 關帳為準。</p>
+      <button id="clBtn">看紀錄</button>
+      <div id="clOut" style="margin-top:12px;overflow-x:auto"></div>
+    </div>
+    <div class="card">
+      <h3>開錢櫃紀錄</h3>
+      <p class="muted" style="margin:0 0 10px">沒有結帳時，在櫃檯按「開錢櫃」的紀錄，近 31 天。</p>
+      <button id="dwBtn">看紀錄</button>
+      <div id="dwOut" style="margin-top:12px;overflow-x:auto"></div>
+    </div>
+    <div class="card">
+      <h3>刪單、退款紀錄</h3>
+      <p class="muted" style="margin:0 0 10px">櫃檯刪掉的已結帳單，近 31 天。「改單重結」是點錯後改好再結，會另外有一張新單。「退款」是前幾天的單，算在退款那天。</p>
+      <button id="vdBtn">看紀錄</button>
+      <div id="vdOut" style="margin-top:12px;overflow-x:auto"></div>
+    </div>
+    <div class="card">
       <h3>加減價紀錄</h3>
       <p class="muted" style="margin:0 0 10px">櫃檯點單時按過加價或減價、而且已經結帳的品項，近 31 天。</p>
       <button id="ajBtn">看紀錄</button>
       <div id="ajOut" style="margin-top:12px;overflow-x:auto"></div>
     </div>
   </section>
+
+  <!-- 會員（admin-member.js 畫） -->
+  <section id="memberView" class="hidden"></section>
+  <!-- 發票（admin-invoice.js 畫） -->
+  <section id="invoiceView" class="hidden"></section>
+
+  <!-- 銷售報表（admin-sales.js 畫） -->
+  <section id="salesView" class="hidden"></section>
 
   <!-- 帳務（小分頁：data-pane） -->
   <section id="acctView" class="hidden">
@@ -907,7 +946,8 @@
   function hide(el) { el.classList.add('hidden'); }
 
   function showLogin(msg) {
-    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'subsidyView', 'acctView', 'storeView', 'topRight', 'nav'].forEach(function (id) { hide($(id)); });
+    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'subsidyView', 'acctView', 'storeView', 'memberView', 'invoiceView', 'salesView', 'topRight', 'nav'].forEach(function (id) { hide($(id)); });
+    $('memberView').innerHTML = $('invoiceView').innerHTML = $('salesView').innerHTML = '';   // 登出後不留會員、發票、銷售資料在畫面裡
     show($('loginView'));
     var err = $('loginError');
     if (msg) { err.textContent = msg; show(err); } else { hide(err); }
@@ -926,14 +966,14 @@
   }
 
   // 分頁：選單由 admin-nav.js 畫；帳務的小分頁是 acctView 裡的 data-pane
-  var VIEWS = { home: 'homeView', salary: 'salaryView', overtime: 'overtimeView', payroll: 'payrollView', stats: 'statsView', insurance: 'insuranceView', subsidy: 'subsidyView', store: 'storeView' };
+  var VIEWS = { home: 'homeView', salary: 'salaryView', overtime: 'overtimeView', payroll: 'payrollView', stats: 'statsView', insurance: 'insuranceView', subsidy: 'subsidyView', store: 'storeView', member: 'memberView', invoice: 'invoiceView', sales: 'salesView' };
   var acctMonthLoaded = null;
   function switchTab(tab) {
     var hasAcct = !!loadAcctSession();
     if (/^ac/.test(tab) && !hasAcct) tab = 'home';
     if (window.AdminNav) AdminNav.render($('nav'), { current: tab, onTab: switchTab, hide: hasAcct ? [] : ['acct'] });
     try { history.replaceState(null, '', tab === 'home' ? location.pathname : '#' + tab); } catch (e) {}
-    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'subsidyView', 'acctView', 'storeView'].forEach(function (id) { hide($(id)); });
+    ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'subsidyView', 'acctView', 'storeView', 'memberView', 'invoiceView', 'salesView'].forEach(function (id) { hide($(id)); });
     if (/^ac/.test(tab)) { show($('acctView')); showAcctPane(tab); return; }
     show($(VIEWS[tab] || 'homeView'));
     if (tab === 'home') loadHome();
@@ -943,6 +983,9 @@
     if (tab === 'stats') loadStats();
     if (tab === 'insurance') loadInsurance();
     if (tab === 'subsidy') loadSubsidy();
+    if (tab === 'member') { if (window.renderMember) window.renderMember($('memberView'), adminFn); else $('memberView').innerHTML = '<div class="card error">會員程式沒有載入，請重新整理。</div>'; }
+    if (tab === 'sales') { if (window.renderSales) window.renderSales($('salesView'), adminFn); else $('salesView').innerHTML = '<div class="card error">報表程式沒有載入，請重新整理。</div>'; }
+    if (tab === 'invoice') { if (window.renderInvoice) window.renderInvoice($('invoiceView'), adminFn); else $('invoiceView').innerHTML = '<div class="card error">發票程式沒有載入，請重新整理。</div>'; }
   }
   window.addEventListener('hashchange', function () {
     var want = (location.hash || '').slice(1);
@@ -2874,6 +2917,16 @@
       .catch(function (e) { acMsg(e.message); });
   }
 
+  // Excel 工具：選了檔案才下載（放在我們自己的網站）
+  var xlsxJob = null;
+  function loadXlsx() {
+    if (window.XLSX) return Promise.resolve();
+    return xlsxJob = xlsxJob || new Promise(function (ok, no) {
+      var s = document.createElement('script'); s.src = 'lib/xlsx-0.20.3.full.min.js'; s.onload = function () { ok(); };
+      s.onerror = function () { xlsxJob = null; s.remove(); $('acFiles').value = ''; no(new Error('Excel 工具下載失敗，請確認網路後重新選擇檔案。')); };
+      document.head.appendChild(s);
+    });
+  }
   // 讀 iCHEF 匯出檔：依標題列判斷是營業日報還是關帳紀錄
   function cellDate(v) {
     if (v instanceof Date) return v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0');
@@ -2976,8 +3029,7 @@
     acMsg();
     var files = Array.prototype.slice.call(this.files || []);
     if (!files.length) return;
-    if (!window.XLSX) { acMsg('讀檔元件還沒載入，請稍候再試。'); return; }
-    Promise.all(files.map(parseIchef)).then(function (parsed) {
+    loadXlsx().then(function () { return Promise.all(files.map(parseIchef)); }).then(function (parsed) {
       parsed = mergeTaishin(parsed);
       return Promise.all(parsed.map(function (p) {
         return acctImport(p, true)
@@ -3018,6 +3070,50 @@
       }).catch(function (e) { bt.disabled = false; $('ccOut').textContent = ''; $('ccErr').textContent = e.message; $('ccErr').classList.remove('hidden'); });
     });
   })();
+  $('clBtn').addEventListener('click', function () {
+    var bt = $('clBtn'), out = $('clOut'); bt.disabled = true; out.textContent = '讀取中…';
+    adminFn('closingLog').then(function (r) {
+      bt.disabled = false; out.textContent = ''; var list = r.rows || [], m = function (n) { return (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString(); }, gap = function (n) { return n ? (n > 0 ? '多 ' : '少 ') + m(Math.abs(n)) : '一樣'; };
+      if (!list.length) { out.textContent = '近 31 天沒有關帳紀錄。'; return; }
+      var t = document.createElement('table'), h = document.createElement('tr');
+      ['日期', '關帳', '營業淨額', '現金', 'LINE Pay', '信用卡', '退款', '支出', '臨時收入', '現金短溢', 'LINE Pay 核對', '信用卡核對', '取出', '預留', '備註'].forEach(function (c) { var th = document.createElement('th'); th.textContent = c; h.appendChild(th); }); t.appendChild(h);
+      list.forEach(function (x) {
+        var tr = document.createElement('tr'), item = function (a, n) { return n ? m(n) + '（' + a.map(function (y) { return y.n + ' ' + y.a; }).join('、') + '）' : m(0); }; if (x.replaced_at) tr.style.opacity = '.5';
+        [x.business_date.slice(5).replace('-', '/'), new Date(x.created_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' ' + (x.staff_name || '') + (x.replaced_at ? '（已重新關帳）' : ''), m(x.net_sales), m(x.cash_sales), m(x.linepay_sales), m(x.card_sales), m(x.refund_cash + x.refund_card + (x.refund_linepay || 0)), item(x.petty_out, x.petty_out_total), item(x.petty_in, x.petty_in_total),
+          gap(x.over_short), gap(x.linepay_actual - x.linepay_sales + (x.refund_linepay || 0)), gap(x.card_actual - x.card_sales + x.refund_card), m(x.withdrawn), m(x.float_keep), x.note || ''].forEach(function (c) { addCell(tr, c); });
+        t.appendChild(tr);
+      });
+      out.appendChild(t);
+    }).catch(function (e) { bt.disabled = false; out.textContent = e.message; });
+  });
+  $('dwBtn').addEventListener('click', function () {
+    var bt = $('dwBtn'), out = $('dwOut'); bt.disabled = true; out.textContent = '讀取中…';
+    adminFn('drawerLog').then(function (r) {
+      bt.disabled = false; out.textContent = ''; var list = r.rows || [];
+      if (!list.length) { out.textContent = '近 31 天沒有開錢櫃紀錄。'; return; }
+      var t = document.createElement('table'), h = document.createElement('tr');
+      ['時間', '店員', '原因'].forEach(function (c) { var th = document.createElement('th'); th.textContent = c; h.appendChild(th); }); t.appendChild(h);
+      list.forEach(function (x) { var tr = document.createElement('tr'); [new Date(x.at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }), x.staff || '', x.reason].forEach(function (c) { addCell(tr, c); }); t.appendChild(tr); });
+      out.appendChild(t);
+    }).catch(function (e) { bt.disabled = false; out.textContent = e.message; });
+  });
+  $('vdBtn').addEventListener('click', function () {
+    var bt = $('vdBtn'), out = $('vdOut'); bt.disabled = true; out.textContent = '讀取中…';
+    adminFn('voidLog').then(function (r) {
+      bt.disabled = false; out.textContent = ''; var list = r.rows || [], del = list.filter(function (x) { return x.void_kind === 'delete'; }), rf = list.filter(function (x) { return x.void_kind === 'refund'; }), add = function (a, x) { return a + x.total; };
+      if (!list.length) { out.textContent = '近 31 天沒有刪單和退款。'; return; }
+      var hm = function (t) { return new Date(t).toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false, hour: '2-digit', minute: '2-digit' }); };
+      var sum = document.createElement('p'); sum.style.margin = '0 0 8px'; sum.textContent = '整張刪掉 ' + del.length + ' 張，退 $' + del.reduce(add, 0).toLocaleString() + '；退款 ' + rf.length + ' 筆，退 $' + rf.reduce(add, 0).toLocaleString() + '；改單重結 ' + (list.length - del.length - rf.length) + ' 張'; out.appendChild(sum);
+      var t = document.createElement('table'), h = document.createElement('tr');
+      ['日期', '類別', '原單', '桌號', '品項', '金額', '結帳', '作廢／退款', '原因'].forEach(function (c) { var th = document.createElement('th'); th.textContent = c; h.appendChild(th); }); t.appendChild(h);
+      list.forEach(function (x) {
+        var tr = document.createElement('tr');
+        [x.business_date.slice(5).replace('-', '/'), { delete: '作廢', redo: '修改後重結', refund: '退款' }[x.void_kind], (x.order_date !== x.business_date ? x.order_date.slice(5).replace('-', '/') + ' ' : '') + x.order_no, x.table_code || '外帶', x.items || '', '$' + x.total.toLocaleString(), hm(x.paid_at) + ' ' + (x.staff_name || ''), hm(x.voided_at) + ' ' + (x.voided_by || ''), x.void_reason || ''].forEach(function (c) { addCell(tr, c); });
+        t.appendChild(tr);
+      });
+      out.appendChild(t);
+    }).catch(function (e) { bt.disabled = false; out.textContent = e.message; });
+  });
   $('ajBtn').addEventListener('click', function () {
     var bt = $('ajBtn'), out = $('ajOut'); bt.disabled = true; out.textContent = '讀取中…';
     adminFn('adjustLog').then(function (r) {
@@ -3307,6 +3403,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-27-07</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-31-02</div>
 </body>
 </html>
