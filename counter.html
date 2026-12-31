@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2026-12-31-07  負責人 12/31「出單機的品項字有點太小」：單據的品項、冷熱、備註、數量放大 30%（ticketCanvas 上面的 TN、TO）。
  2026-12-31-06  負責人 12/31 儲值新規則：首次儲值最低 $3,000、之後每次最低 $2,000，都送優惠券 4 張，之後的儲值每多 $1,000 加送 2 張（首次固定 4 張）；未達最低金額不能儲值。儲值畫面會標示「首次儲值」。資料庫 20261231_member_topup_gift.sql。
  2026-12-31-05  負責人 12/31「可以寫」：有顧客等候綁定確認時，「會員」按鈕亮出人數並提醒一次；會員分頁最上面直接出現 4 位數字輸入欄（沒有人等時維持「綁定確認」按鈕）。
                 人數由 pos-phone-orders.js 每 10 秒一起更新。後端 pos 2026-12-31-01。
@@ -400,7 +401,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-31-06</div>
+<div class="ver">櫃檯版本 2026-12-31-07</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -2232,7 +2233,7 @@ function ticketHtml1(r) {
     return '<div class="i"><i></i><div><b>' + esc(l.name_snapshot) + '</b>' + (ticketOpts(l).length ? '<p>' + ticketOpts(l).map(function (t) { return '<u>' + esc(t) + '</u>'; }).join(' ') + '</p>' : '') + (l.note ? '<p>※ ' + esc(l.note) + '</p>' : '') + '</div><em>' + l.qty + '</em></div>';
   }).join('');
   return '<html><head><meta charset="utf-8">' + posCss() + '<style>.hd{display:flex;justify-content:space-between;align-items:center;font-size:' + px(big) + ';font-weight:bold;line-height:1.15;white-space:nowrap}.hd span{border:' + px(4) + ' solid #000;padding:0 ' + px(10) + '}.g{font-size:' + px(26) + ';font-weight:bold;margin-top:' + px(8) + '}.k{border-top:' + px(5) + ' solid #000;margin:' + px(8) + ' 0}' +
-    '.i{display:flex;gap:' + px(10) + ';padding:' + px(7) + ' 0;font-size:' + px(26) + ';line-height:1.25}.i>i{flex:none;width:' + px(20) + ';height:' + px(20) + ';border:' + px(2) + ' solid #000;margin-top:' + px(5) + '}.i>div{flex:1}.i p{margin:' + px(5) + ' 0 0;font-size:' + px(21) + '}.i u{text-decoration:none;display:inline-block;border:' + px(2) + ' solid #000;padding:0 ' + px(6) + ';margin:0 ' + px(4) + ' ' + px(4) + ' 0}.i em{flex:none;font-style:normal;font-weight:bold;background:#000;color:#fff;min-width:' + px(36) + ';text-align:center;height:' + px(34) + ';line-height:' + px(34) + '}</style></head><body>' +
+    '.i{display:flex;gap:' + px(10) + ';padding:' + px(7) + ' 0;font-size:' + px(TN) + ';line-height:1.25}.i>i{flex:none;width:' + px(22) + ';height:' + px(22) + ';border:' + px(2) + ' solid #000;margin-top:' + px(8) + '}.i>div{flex:1}.i p{margin:' + px(5) + ' 0 0;font-size:' + px(TO) + '}.i u{text-decoration:none;display:inline-block;border:' + px(2) + ' solid #000;padding:0 ' + px(6) + ';margin:0 ' + px(4) + ' ' + px(4) + ' 0}.i em{flex:none;font-style:normal;font-weight:bold;background:#000;color:#fff;min-width:' + px(44) + ';text-align:center;height:' + px(44) + ';line-height:' + px(44) + '}</style></head><body>' +
     (SLIP[o.status] ? '<h1>' + SLIP[o.status][0] + '</h1>' : o.is_today === false ? '<h1>補印　無須製作</h1>' : '') + '<div class="hd"><span>' + esc(o.table_code || OUT) + '</span>No.' + esc(o.order_no) + '</div>' + (tags ? '<div class="g">' + esc(tags) + '</div>' : '') + '<div class="k"></div>' + rows + '<div class="k"></div><table>' +
     ticketMem(r).map(function (x) { return '<tr><td>' + esc(x[0]) + '</td><td class="r">' + esc(x[1]) + '</td></tr>'; }).join('') + ticketPays(r).map(function (x) { return '<tr><td class="t">' + x[0] + '</td><td class="t r">' + money(x[1]) + '</td></tr>'; }).join('') + '</table>' + (ticketLeft(r) ? '<div class="c" style="margin-top:6px">' + esc(ticketLeft(r)) + '</div>' : '') + '<div class="c" style="margin-top:6px">' + (SLIP[o.status] && o.void_reason ? esc(o.void_reason) + '<br>' : '') + esc(ticketFoot(o)) + '</div></body></html>';
 }
@@ -2252,6 +2253,7 @@ function posPrint(kind, r, drawer, pending) {
   location.href = 'starpassprnt://v1/print/nopreview?' + q;
 }
 // ---------- webPRNT 直接印（單據畫成 58mm＝384 點寬的圖，中文最不會亂碼） ----------
+var TN = 34, TO = 27;   // 單據的品項字、規格和備註字（點；384 點＝紙寬）
 function ticketCanvas(r) {
   var W = 384, o = r.order || {}, c = document.createElement('canvas'), x = c.getContext('2d'), y = 6, F = '"PingFang TC", sans-serif';
   c.width = W; c.height = 2400; x.fillStyle = '#fff'; x.fillRect(0, 0, W, c.height); x.fillStyle = '#000'; x.textBaseline = 'top';
@@ -2273,13 +2275,13 @@ function ticketCanvas(r) {
   if (ticketTags(o)) { y += 4; wrap(ticketTags(o), 26, 4, W - 8, true); }
   rule(5);
   ticketLines(r).forEach(function (l) {
-    var y0 = y; x.lineWidth = 2; x.strokeRect(4, y + 5, 20, 20);
-    x.font = 'bold 26px ' + F; var qw = Math.max(36, x.measureText(String(l.qty)).width + 16); x.fillRect(W - 4 - qw, y, qw, 34); x.fillStyle = '#fff'; x.textAlign = 'center'; x.fillText(String(l.qty), W - 4 - qw / 2, y + 4); x.fillStyle = '#000';
-    wrap(l.name_snapshot, 26, 36, W - 52 - qw, true);
-    var left = 36; x.font = '21px ' + F; x.textAlign = 'left'; if (ticketOpts(l).length) y += 3;
-    ticketOpts(l).forEach(function (s, i, a) { var w = Math.ceil(x.measureText(s).width) + 12; if (left > 36 && left + w > W - 6) { left = 36; y += 35; } x.strokeRect(left, y, w, 29); x.fillText(s, left + 6, y + 4); left += w + 8; if (i === a.length - 1) y += 37; });
-    if (l.note) wrap('※ ' + l.note, 21, 36, W - 42);
-    y = Math.max(y, y0 + 36) + 8;
+    var y0 = y; x.lineWidth = 2; x.strokeRect(4, y + Math.round(TN * 0.2), 22, 22);
+    x.font = 'bold ' + TN + 'px ' + F; var qh = Math.round(TN * 1.3), qw = Math.max(qh, x.measureText(String(l.qty)).width + 16); x.fillRect(W - 4 - qw, y, qw, qh); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(l.qty), W - 4 - qw / 2, y + qh / 2 + 2); x.textBaseline = 'top'; x.fillStyle = '#000';
+    wrap(l.name_snapshot, TN, 36, W - 48 - qw, true);
+    var left = 36; x.font = TO + 'px ' + F; x.textAlign = 'left'; if (ticketOpts(l).length) y += 3;
+    ticketOpts(l).forEach(function (s, i, a) { var w = Math.ceil(x.measureText(s).width) + 12; if (left > 36 && left + w > W - 6) { left = 36; y += TO + 14; } x.strokeRect(left, y, w, TO + 8); x.fillText(s, left + 6, y + 4); left += w + 8; if (i === a.length - 1) y += TO + 16; });
+    if (l.note) wrap('※ ' + l.note, TO, 36, W - 42);
+    y = Math.max(y, y0 + qh + 2) + 10;
   });
   y -= 6; rule(5);
   ticketMem(r).forEach(function (q) { row(q[0], q[1], 20); });
