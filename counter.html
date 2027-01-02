@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：counter.html（櫃檯 iPad）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 counter
+ 2027-01-02-01  負責人 1/2 選 A：左邊欄改窄（148 → 76px），按鈕改成圖示加兩個字（點單、會員、菜單、盤點、單據）；「菜單」「盤點」的分類從左邊欄移到右邊內容區上方；
+             左邊欄下面的說明移到各頁標題下面。會員等候綁定的人數顯示在按鈕右上角。
  2026-12-31-09  負責人 12/31：①「儲值付款頁面無法混合付款」：實收現金不足時顯示尚差多少，差額選信用卡或 LINE Pay，做法和結帳一樣；收據、取消儲值、關帳都分開寫各收多少
              ②結帳和儲值輸入不足的現金時，視窗大小也不變，儲值的發票欄移到左邊 ③發票統一編號、總計放大，金額加千分位（pos-invoice.js 2026-12-31-02）。資料庫 20261231_member_topup_mixed.sql，pos 2026-12-31-04。
  2026-12-31-08  負責人 12/31「可以寫」：①電腦上（沒有出單機）不再跳去打開 PassPRNT，改成提示，修 Safari「網址無效」②首次儲值按鈕寫「首儲 $3,000」
@@ -121,13 +123,11 @@
   input.txt { font:inherit; padding:12px 14px; border-radius:10px; border:1px solid #6B645B; background:#45413C; color:var(--bg); width:100%; max-width:320px; }
   /* 主畫面 */
   .main { display:flex; min-height:100vh; }
-  aside { width:148px; flex:none; background:var(--ink); color:var(--bg); padding:14px 10px; display:flex; flex-direction:column; gap:6px; }
-  aside .t { font-size:20px; font-weight:700; padding:0 10px 14px; }
-  aside button.cat { min-height:52px; text-align:left; padding:0 14px; border-radius:10px; border:0; background:transparent; color:var(--bg); display:flex; justify-content:space-between; align-items:center; gap:6px; }
-  aside button.cat.on { background:var(--bg); color:var(--ink); font-weight:700; }
-  aside .cnt { font-size:12px; color:#E9A88E; }
-  aside button.cat.on .cnt { color:var(--out); }
-  aside .note { margin-top:auto; font-size:12px; color:#C9C2B8; line-height:1.7; padding:0 10px; }
+  aside { width:76px; flex:none; background:var(--ink); color:var(--bg); padding:12px 8px; }
+  .cats { display:flex; flex-wrap:wrap; gap:4px; padding:7px 8px; background:#fff; border:1px solid var(--line); border-radius:12px; } .cats:empty { display:none; } .cats { position:sticky; top:0; z-index:3; } #mMemN { display:contents; }
+  .cats .cat { min-height:46px; padding:0 13px; border:1px solid transparent; border-radius:10px; background:none; color:var(--muted); font-weight:600; display:flex; align-items:center; gap:6px; white-space:nowrap; }
+  .cats .cat.on { color:#2C6FB7; border-color:#2C6FB7; background:#EEF4FB; } .cats .cnt { font-size:12px; font-weight:400; color:var(--out); }
+  .note { margin:-4px 0 0; font-size:13px; color:var(--muted); line-height:1.6; } .note:empty { display:none; }
   .content { flex:1; padding:20px 26px; display:flex; flex-direction:column; gap:14px; min-width:0; }
   .top { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
   .top h2 { margin:0; font-size:24px; }
@@ -153,12 +153,12 @@
   .box .acts { display:flex; gap:10px; justify-content:flex-end; margin-top:4px; }
   .box .primary { background:var(--ink); color:#fff; border-color:var(--ink); }
   .box .e { color:var(--out); font-size:14px; min-height:18px; }
-  .mode { display:flex; gap:6px; padding:0 4px 12px; }
-  .mode { flex-wrap:wrap; } .mode button { flex:1 1 auto; min-height:44px; border-radius:10px; border:1px solid #6B645B; background:transparent; color:var(--bg); font-size:14px; padding:0 6px; }
-  .mode button { flex:1 1 100%; }
-  .mode button .n { display:inline-block; min-width:22px; margin-left:6px; padding:0 6px; border-radius:11px; background:#E9A88E; color:#2B2926; font-weight:700; line-height:22px; }
+  .mode { display:flex; flex-direction:column; gap:8px; }
+  .mode button { position:relative; min-height:60px; padding:4px 0; border:0; border-radius:10px; background:transparent; color:var(--bg); font-size:13px; font-weight:600; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; }
+  .mode svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .mode button .n { position:absolute; top:3px; right:5px; min-width:22px; padding:0 6px; border-radius:11px; background:#E9A88E; color:#2B2926; font-weight:700; line-height:22px; }
   .mb-wait { border:2px solid var(--out); border-radius:12px; padding:12px; margin-bottom:12px; } .mb-wait h3 { margin:0 0 4px !important; } .mb-wait p { margin:0 0 10px; }
-  .mode button.on { background:var(--brand); border-color:var(--brand); font-weight:700; }
+  .mode button.on { background:var(--brand); }
   .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; background:var(--soft); color:var(--muted); margin-left:6px; font-weight:400; }
   .row.hid .nm { color:#9a9188; }
   .bkhead { margin-top:14px; padding:10px 14px; border-radius:10px; background:var(--soft); color:var(--muted); font-size:15px; font-weight:700; display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; }
@@ -236,10 +236,10 @@
   .rc-sum.bad { background:#FBE2DA; color:var(--out); }
   .submit:disabled { opacity:.45; }
   @media (max-width:760px) { .rc-grid { grid-template-columns:1fr 1fr; } .rc-grid.rc-cap { display:none; } }
-  @media (max-width:760px) { .g2 { grid-template-columns:1fr; } .vrow { grid-template-columns:1fr 80px 48px 48px 40px; } .main { flex-direction:column; } aside { width:auto; flex-direction:row; flex-wrap:wrap; } aside .t, aside .note { display:none; } .staff { grid-template-columns:repeat(2, minmax(0,1fr)); } .dark { padding:28px 20px; } }
+  @media (max-width:760px) { .g2 { grid-template-columns:1fr; } .vrow { grid-template-columns:1fr 80px 48px 48px 40px; } .main { flex-direction:column; } aside { width:auto; } .mode { flex-direction:row; } .mode button { flex:1; } .note { display:none; } .staff { grid-template-columns:repeat(2, minmax(0,1fr)); } .dark { padding:28px 20px; } }
   /* 點單結帳 2026-12-27（先選桌）：pg- 開頭 */
   .btn.pri { background:var(--brand); color:#fff; border-color:var(--brand); } .btn:disabled { opacity:.4; }
-  .posmode.main { height:100vh; height:100dvh; min-height:560px; } .posmode aside .note, .posmode .content > .top { display:none; }
+  .posmode.main { height:100vh; height:100dvh; min-height:560px; } .posmode .content > .note, .posmode .content > .top { display:none; }
   .posmode ~ #toast { bottom:auto; top:14px; } .posmode .content { padding:12px 14px; gap:10px; min-height:0; } .posmode .rows { flex:1; min-height:0; display:flex; flex-direction:column; }
   .pg-top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .pg-top h2 { margin:0; font-size:22px; } .pg-top p { flex:1; margin:0; color:var(--muted); font-size:14px; min-width:160px; }
   .pg button { min-width:0; } .pg .btn, .pgd .btn { min-height:46px; border-radius:12px; font-weight:600; } .pg .btn.pri, .pgd .btn.pri { font-weight:800; }
@@ -364,9 +364,13 @@
 <!-- 3. 主畫面：菜單（Sold Out、上下架、修改）、甜點盤點、拍單據 -->
 <section id="sMain" class="main hide">
   <aside>
-    <div class="mode"><button id="mPos" onclick="setMode('pos')">點單結帳</button><button id="mMem" onclick="setMode('mem')">會員</button><button id="mEdit" onclick="setMode('edit')">菜單</button><button id="mStock" onclick="setMode('stock')">庫存盤點</button><button id="mRcpt" onclick="setMode('rcpt')">拍單據</button></div>
-    <div id="cats" style="display:contents"></div>
-    <div class="note" id="sideNote"></div>
+    <div class="mode">
+      <button id="mPos" title="點單結帳" onclick="setMode('pos')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>點單</button>
+      <button id="mMem" title="會員" onclick="setMode('mem')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/></svg>會員<span id="mMemN"></span></button>
+      <button id="mEdit" title="菜單" onclick="setMode('edit')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h12v6a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5z"/><path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17M9 5V3M13 5V3"/></svg>菜單</button>
+      <button id="mStock" title="庫存盤點" onclick="setMode('stock')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>盤點</button>
+      <button id="mRcpt" title="拍單據" onclick="setMode('rcpt')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>單據</button>
+    </div>
   </aside>
   <div class="content">
     <div id="pinBanner" class="banner hide">
@@ -384,6 +388,8 @@
         <button class="btn" onclick="switchUser()">切換人員</button>
       </div>
     </div>
+    <p class="note" id="sideNote"></p>
+    <div id="cats" class="cats"></div>
     <div id="editBar" class="editbar hide"></div>
     <div id="rows" class="rows"></div>
   </div>
@@ -410,7 +416,7 @@
 <div id="mStockBox" class="editor hide"><div class="box" id="stockBox"></div></div>
 
 <input type="file" id="rcFile" accept="image/*" multiple class="hide" onchange="rFiles(this)">
-<div class="ver">櫃檯版本 2026-12-31-09</div>
+<div class="ver">櫃檯版本 2027-01-02-01</div>
 
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/counter';
@@ -534,7 +540,7 @@ function setMode(m) {
   if (m === 'stock') { $('sideNote').textContent = '每日請完成一次「每日盤點」，進貨或出爐請按「＋進貨」。營業中售完時，仍須至「菜單」標示 Sold Out。'; $('editBar').classList.add('hide'); loadStock(); return; }
   if (m === 'rcpt') { $('sideNote').textContent = '採購後請拍攝單據，確認品名、規格、數量與金額，並選擇現金或未付款。現金支出請依畫面所示項目與金額登記於 iCHEF 臨時支出。'; $('editBar').classList.add('hide'); loadReceipts(); return; }
   CL = null; if (m === 'pos') { posEnter(); return; }
-  if (m === 'mem') { $('sideNote').textContent = '可依顧客手機號碼查詢會員。首次儲值 $3,000 起，贈送 $200 優惠券 4 張；之後每次 $2,000 起送 4 張，每多 $1,000 加送 2 張。點數折抵與優惠券請於「點單結帳」結帳時選用。'; mbEnter(); return; }
+  if (m === 'mem') { $('sideNote').textContent = '可依顧客手機號碼查詢會員。首次儲值 $3,000 起，贈送 $200 優惠券 4 張；之後每次 $2,000 起送 4 張，每多 $1,000 加送 2 張。點數折抵與優惠券請於「點單」結帳時選用。'; mbEnter(); return; }
   loadEdit();
 }
 // 品項與加選項目的 Sold Out 狀態（誰、幾點標的）；每 30 秒更新，不會延長密碼的 10 分鐘
@@ -804,7 +810,7 @@ function drawSCats() {
   $('cats').innerHTML = SVIEWS.map(function (v) {
     var badge = '';
     if (v[0] === 'list') { var n = lowItems().length; if (n) badge = '<span class="cnt">' + n + ' 需補貨</span>'; }
-    if (v[0] === 'close' && S) badge = S.closed_by ? '<span class="cnt" style="color:#9FD3B5">今天已完成</span>' : '<span class="cnt">今日尚未盤點</span>';
+    if (v[0] === 'close' && S) badge = S.closed_by ? '<span class="cnt" style="color:var(--ok)">今日已完成</span>' : '<span class="cnt">今日尚未盤點</span>';
     return '<button class="cat' + (v[0] === sview ? ' on' : '') + '" data-v="' + v[0] + '">' + v[1] + badge + '</button>';
   }).join('');
   [].forEach.call($('cats').children, function (b) { b.onclick = function () { sview = b.getAttribute('data-v'); counts = {}; drawSCats(); drawStock(); }; });
@@ -2055,7 +2061,7 @@ function mbGo(p, f) { return p.then(function (r) { if (r.error) throw new Error(
 // 有幾位顧客在等綁定確認（pos-phone-orders.js 每 10 秒更新；只有人數）
 function mbWait(n) {
   var old = MB.wait; if (n === old) return; MB.wait = n; if (!n) MB.code = '';
-  $('mMem').innerHTML = '會員' + (n ? '<span class="n" aria-label="' + n + ' 位顧客等候綁定確認">' + n + '</span>' : '');
+  $('mMemN').innerHTML = (n ? '<span class="n" aria-label="' + n + ' 位顧客等候綁定確認">' + n + '</span>' : '');
   if (n > old && op && mode !== 'mem' && !$('sMain').classList.contains('hide')) toast('有顧客等候綁定確認，請至「會員」輸入顧客手機上的 4 位數字');
   mbDraw();
 }
