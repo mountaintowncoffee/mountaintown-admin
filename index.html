@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：index.html（負責人後台）　｜　放在 GitHub Pages：mountaintown-admin（畫面右下角「後台版本」就是這裡的版本）
+ 2027-01-02-01  加快（負責人 1/2「可以寫」，新檔 admin-speed.js）：看過的分頁再打開先顯示剛才的內容、背後更新；後台開著時保持待命；
+                       後台和帳務同時登入（原本一個接一個）。
  2026-12-31-03  會員分頁：儲值贈送張數和預設不同時會寫出預設幾張（admin-member.js 2026-12-31-01）。
  2026-12-31-02  員工系統搬出 LINE（負責人 12/27「可以寫」）：「員工端 LINE 綁定」改名「員工端登入與通知」：產生邀請連結（可複製）、
                        看每個人有沒有綁 LINE、加官方帳號好友、綁 Google、最後使用時間；首頁待審核連到新網址。後端 admin 2026-12-30-05
@@ -79,12 +81,13 @@
 <title>貓燙後台</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="admin-nav.js?v=2026-12-30-03"></script>
+<script src="admin-speed.js?v=2027-01-02-01"></script>
 <script src="admin-member.js?v=2026-12-31-02"></script>
 <script src="admin-invoice.js?v=2026-12-30-02"></script>
 <script src="admin-sales.js?v=2026-12-30-02"></script>
-<script src="admin-invest.js"></script>
+<script src="admin-invest.js?v=2027-01-02-01"></script>
 <script src="home-family.js"></script>
-<script src="admin-home.js"></script>
+<script src="admin-home.js?v=2027-01-02-01"></script>
 <style>
   :root {
     --brand: #BE5A34;
@@ -947,6 +950,8 @@
   function hide(el) { el.classList.add('hidden'); }
 
   function showLogin(msg) {
+    AdminSpeed.clear();   // 登出後不留剛才看過的內容
+    wakeUp();
     ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'subsidyView', 'acctView', 'storeView', 'memberView', 'invoiceView', 'salesView', 'topRight', 'nav'].forEach(function (id) { hide($(id)); });
     $('memberView').innerHTML = $('invoiceView').innerHTML = $('salesView').innerHTML = '';   // 登出後不留會員、發票、銷售資料在畫面裡
     show($('loginView'));
@@ -975,6 +980,11 @@
     if (window.AdminNav) AdminNav.render($('nav'), { current: tab, onTab: switchTab, hide: hasAcct ? [] : ['acct'] });
     try { history.replaceState(null, '', tab === 'home' ? location.pathname : '#' + tab); } catch (e) {}
     ['homeView', 'salaryView', 'overtimeView', 'payrollView', 'statsView', 'insuranceView', 'subsidyView', 'acctView', 'storeView', 'memberView', 'invoiceView', 'salesView'].forEach(function (id) { hide($(id)); });
+    var was = acctMonthLoaded;
+    AdminSpeed.open(function () { acctMonthLoaded = was; loadTab(tab); });
+  }
+  // 打開分頁要讀的資料；看過的分頁會先用剛才的內容畫，最新的讀到後如果不一樣會再跑一次
+  function loadTab(tab) {
     if (/^ac/.test(tab)) { show($('acctView')); showAcctPane(tab); return; }
     show($(VIEWS[tab] || 'homeView'));
     if (tab === 'home') loadHome();
@@ -1016,19 +1026,22 @@
   function onGoogleCredential(resp) {
     hide($('loginError'));
     // 2026-12-17-03 起登入走 Supabase 雲端小程式 admin；只有「負責人」能進後台（店長請用排班頁）
+    // 帳務同時登入，不等後台登入完；後台沒有通過就不留帳務的登入
+    var acctDone = acctLogin(resp.credential);
+    function deny(msg) { clearSchedSession(); acctDone.then(clearAcctSession); showLogin(msg); }
     fetch(SCHED_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ action: 'login', idToken: resp.credential }) })
       .then(function (r) { return r.json(); })
       .then(function (res) {
-        if (!res.ok) { clearSchedSession(); showLogin(res.error || '這個 Google 帳號沒有權限進入後台。'); return; }
-        if (res.role !== '負責人') { clearSchedSession(); showLogin('後台只有負責人能進入。店長請用排班頁（schedule.html）。'); return; }
+        if (!res.ok) { deny(res.error || '這個 Google 帳號沒有權限進入後台。'); return; }
+        if (res.role !== '負責人') { deny('後台只有負責人能進入。店長請用排班頁（schedule.html）。'); return; }
         try { sessionStorage.setItem(SCHED_KEY, JSON.stringify({ token: res.token, exp: res.expiresAt, role: res.role, name: res.name, email: res.email })); } catch (e) {}
         clearGasSession();
         lastCredential = resp.credential;
         var s = { sessionToken: res.token, expiresAt: res.expiresAt, email: res.email, ownerName: res.name };
         saveSession(s);
-        return acctLogin(resp.credential).then(function () { showApp(s); });
+        return acctDone.then(function () { showApp(s); });
       })
-      .catch(function () { showLogin('連線失敗，請稍後再試。'); });
+      .catch(function () { deny('連線失敗，請稍後再試。'); });
   }
 
   function initGoogle() {
@@ -1991,13 +2004,13 @@
     try { var s = JSON.parse(sessionStorage.getItem(SCHED_KEY) || 'null'); if (s && s.token && s.exp > Date.now()) return s; } catch (e) {}
     return null;
   }
-  function adminFn(action, data) {
+  var adminFn = AdminSpeed.wrap('admin', function (action, data) {
     var s = schedSession();
     if (!s) return Promise.reject(new Error('新系統登入已過期，請登出後重新登入。'));
     return fetch(SCHED_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(Object.assign({ action: action, token: s.token }, data || {})) })
       .then(function (r) { return r.json(); })
       .then(function (res) { if (res.error) { if (res.code === 'AUTH') clearSchedSession(); throw new Error(res.error); } return res; });
-  }
+  });
   function fmtSecs(sec) {
     var m = Math.round((Number(sec) || 0) / 60), h = Math.floor(m / 60);
     return (h ? h + ' 小時' : '') + (m % 60 ? (h ? ' ' : '') + (m % 60) + ' 分' : (h ? '' : '0 分'));
@@ -2601,7 +2614,7 @@
       .catch(function () { clearAcctSession(); });
   }
 
-  function acct(action, data) {
+  var acct = AdminSpeed.wrap('acct', function (action, data) {
     var s = loadAcctSession();
     if (!s) return Promise.reject(new Error('帳務登入已過期，請登出後重新登入。'));
     return fetch(ACCT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action: action, token: s.token }, data || {})) })
@@ -2611,7 +2624,14 @@
         if (!res.ok) throw new Error(res.error || '發生錯誤');
         return res;
       });
-  }
+  });
+
+  // 還沒登入時先叫醒兩個後端（只問版本），登入就不用等它們啟動；登入後保持待命
+  function wakeUp() { [SCHED_URL, ACCT_URL].forEach(function (u) { fetch(u).catch(function () {}); }); }
+  AdminSpeed.keep([
+    { every: 20, run: function () { var s = schedSession(); return s && fetch(SCHED_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ action: 'me', token: s.token }) }); } },
+    { every: 60, run: function () { return loadAcctSession() && fetch(ACCT_URL); } }
+  ]);
 
   function acMsg(err, ok) {
     var e = $('acError'), o = $('acOk');
@@ -3404,6 +3424,6 @@
   if (existing) showApp(existing); else showLogin();
   initGoogle();
 </script>
-<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2026-12-31-03</div>
+<div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#b5aca6;pointer-events:none">後台版本 2027-01-02-01</div>
 </body>
 </html>

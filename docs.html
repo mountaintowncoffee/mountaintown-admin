@@ -2,6 +2,8 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：docs.html（文件簽署）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2027-01-02-01  加快（負責人 1/2「可以寫」）：再打開時先顯示剛才的內容，讀到最新的之前只能看、不能改；開著時保持待命（admin-speed.js）；
+                       PDF 工具（約 0.8 MB）改成看內容、上傳、加簽署紀錄時才下載
  2026-12-27-02  04:43  看甲方待簽的文件時，內容沒問題旁邊加「關閉，先不簽」（負責人反映看到問題卻關不掉）
  2026-12-27-01  05:40  新建（負責人 12/27「可以寫」，只有負責人）：上傳 PDF 並標簽名位置、匯入整批、逐份看過後甲方一次簽名、發給員工（一人一則 LINE）、
                        看誰簽了、簽署紀錄、作廢、上傳紙本掃描檔。PDF 顯示用 lib/pdf.min.js、加簽署紀錄頁用 lib/pdf-lib.min.js（都放在同一個 repo）。
@@ -97,6 +99,7 @@
 </header>
 <div id="adminNav"></div>
 <script src="admin-nav.js?v=2026-12-30-03"></script>
+<script src="admin-speed.js?v=2027-01-02-01"></script>
 <div id="login" class="card">
   <h3 style="justify-content:center">請用 Google 帳號登入</h3>
   <p class="muted">文件簽署只有負責人可以使用。</p>
@@ -109,14 +112,22 @@
 </main>
 <div id="modal" class="modal hide"><div class="box" id="mbox"></div></div>
 <div id="toast"></div>
-<script src="lib/pdf.min.js"></script>
-<script src="lib/pdf-lib.min.js"></script>
 <script>
 var API = 'https://bgzmfkcxnlrdtbwgjcpv.supabase.co/functions/v1/admin';
 var GOOGLE_CLIENT_ID = '479412038832-hfvqc7fcoi1l1lgmm2ibb8haiqji9gie.apps.googleusercontent.com';
 var SKEY = 'mt_sched_session';
 var sess = null, D = null, tab = 'list', seen = {}, pick = {}, busy = false, batch = null, nd = null;
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js';
+// PDF 工具用到才下載；下載失敗下次會重試
+var tools = {};
+function tool(src) {
+  return tools[src] || (tools[src] = new Promise(function (ok, no) {
+    var s = document.createElement('script'); s.src = src; s.onload = ok;
+    s.onerror = function () { delete tools[src]; s.remove(); no(new Error('PDF 工具下載失敗，請檢查網路後再試一次')); };
+    document.head.appendChild(s);
+  }));
+}
+async function pdfView() { await tool('lib/pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js'; }
+function pdfEdit() { return tool('lib/pdf-lib.min.js'); }
 
 function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -124,23 +135,24 @@ function toast(t, ms) { var e = $('toast'); e.textContent = t; e.classList.add('
 function dt(t) { return t ? new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '—'; }
 
 // ---------- 登入（和其他後台頁共用）----------
-async function api(action, data) {
+var api = AdminSpeed.wrap('admin', async function (action, data) {
   var res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(Object.assign({ action: action, token: sess && sess.token }, data || {})) });
   var r = await res.json();
   if (r.code === 'AUTH') { logout(); throw new Error(r.error); }
   if (r.error) throw new Error(r.error);
   return r;
-}
+});
+AdminSpeed.keep([{ every: 20, run: function () { return sess && fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ action: 'me', token: sess.token }) }); } }]);
 function onCred(resp) {
   $('loginErr').textContent = '登入中…';
   api('login', { idToken: resp.credential }).then(function (r) {
-    sess = { token: r.token, exp: r.expiresAt, role: r.role, name: r.name, email: r.email };
+    AdminSpeed.clear(); sess = { token: r.token, exp: r.expiresAt, role: r.role, name: r.name, email: r.email };
     try { sessionStorage.setItem(SKEY, JSON.stringify(sess)); } catch (e) {}
     start();
   }).catch(function (e) { $('loginErr').textContent = e.message || '登入失敗'; });
 }
 function logout() {
-  sess = null; D = null; batch = null; nd = null; try { sessionStorage.removeItem(SKEY); } catch (e) {}
+  AdminSpeed.clear(); sess = null; D = null; batch = null; nd = null; try { sessionStorage.removeItem(SKEY); } catch (e) {}
   $('view').innerHTML = ''; $('app').classList.add('hide'); $('login').classList.remove('hide'); $('btnOut').classList.add('hide'); $('who').textContent = ''; closeM();
 }
 window.onload = function () {
@@ -158,7 +170,7 @@ function start() {
   $('login').classList.add('hide'); $('app').classList.remove('hide'); $('btnOut').classList.remove('hide');
   $('who').textContent = (sess.name || sess.email) + '・' + sess.role;
   if (window.AdminNav) AdminNav.render($('adminNav'), { current: 'docs' });
-  load();
+  AdminSpeed.open(load, $('app'));
 }
 async function load() { try { D = await api('docAdminList'); draw(); } catch (e) { toast(e.message, 4000); } }
 function openM(h, wide) { $('mbox').className = 'box' + (wide ? ' wide' : ''); $('mbox').innerHTML = h; $('modal').classList.remove('hide'); $('modal').scrollTop = 0; }
@@ -204,6 +216,7 @@ function find(id) { return D.docs.filter(function (d) { return d.doc_id === id; 
 
 // ---------- 看內容 ----------
 async function showPdf(src, box) {
+  await pdfView();
   var pdf = await pdfjsLib.getDocument(Object.assign({ isEvalSupported: false }, src)).promise;
   box.innerHTML = '';
   for (var i = 1; i <= pdf.numPages; i++) {
@@ -219,6 +232,7 @@ async function view(id) {
   var d = find(id);
   openM('<h2>' + esc(d.name) + '｜' + esc(d.title) + '</h2><div class="pgs" id="pgs">讀取中…</div><div id="sigs" style="margin-top:10px"></div><div class="acts"><button class="btn" id="bDl">下載</button><button class="btn hide" id="bNo" onclick="closeM()">關閉，先不簽</button><button class="btn p" id="bOk" onclick="closeM();draw()">關閉</button></div>', true);
   try {
+    pdfView().catch(function () {});   // 和檔案同時下載，失敗由 showPdf 說明
     var r = await api('docView', { doc_id: id });
     viewNow[id] = r.sha;
     $('bDl').onclick = async function () { var w = window.open('', '_blank'); try { var x = await api('docView', { doc_id: id }); w.location.href = x.download; } catch (e) { w.close(); toast(e.message); } };
@@ -292,6 +306,7 @@ function voidDoc(id) {
 async function filesToPdf(files) {
   if (!files.length) throw new Error('請選檔案');
   if (files.length === 1 && /pdf$/i.test(files[0].type)) return new Uint8Array(await files[0].arrayBuffer());
+  await pdfEdit();
   var out = await PDFLib.PDFDocument.create();
   for (var i = 0; i < files.length; i++) {
     if (!/^image\//.test(files[i].type)) throw new Error('請選一個 PDF，或一張以上的照片');
@@ -323,6 +338,7 @@ function vPaper() {
 // ---------- 簽署紀錄頁 ----------
 // 中文在這裡畫成圖；英數字的時間、指紋由後端補在固定位置（_shared/doc_sign.ts 的 REC，改版面要兩邊一起改）
 async function addRecord(bytes, title, emp) {
+  await pdfEdit();
   var doc = await PDFLib.PDFDocument.load(bytes), W = 1240, H = 1754, c = document.createElement('canvas'), g = c.getContext('2d');
   c.width = W; c.height = H; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#111'; g.textBaseline = 'top';
   var F = '"PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif';

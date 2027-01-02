@@ -2,6 +2,7 @@
 <!--
  ===== 版本紀錄（最新在最上面）=====
  檔名：menu.html（菜單管理）　｜　放在 GitHub Pages：mountaintown-admin　｜　後端：Supabase 雲端小程式 admin
+ 2027-01-02-01  加快（負責人 1/2「可以寫」）：再打開時先顯示剛才的內容，讀到最新的之前只能看、不能改；開著時保持待命（admin-speed.js）
  2026-12-31-01  櫃檯裝置：顯示代碼、可以改名（和櫃檯登入畫面左下角對照）；員工櫃檯密碼的說明改成「登入時須先設定新密碼」。後端 admin 2026-12-31-01。
  2026-12-30-01  負責人 12/30「可以寫」商品販售：分類多「只在櫃檯顯示」；這種分類的品項可以勾「記錄庫存數量」。後端資料庫 20261230_menu_goods.sql。
  2026-12-29-01  負責人 12/29「可以寫」會員與儲值：修改品項加「可以用 $200 飲料券」（櫃檯結帳時才能選用券）。
@@ -100,6 +101,7 @@
 </header>
 <div id="adminNav"></div>
 <script src="admin-nav.js?v=2026-12-30-03"></script>
+<script src="admin-speed.js?v=2027-01-02-01"></script>
 
 <div id="login" class="card">
   <h3 style="justify-content:center">請用 Google 帳號登入</h3>
@@ -129,23 +131,24 @@ function toast(t) { var e = $('toast'); e.textContent = t; e.classList.add('show
 function dt(t) { if (!t) return '—'; var d = new Date(t); return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
 
 // ---------- 登入 ----------
-function api(action, data) {
+var api = AdminSpeed.wrap('admin', function (action, data) {
   var body = Object.assign({ action: action, token: sess && sess.token }, data || {});
   return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body) })
     .then(function (r) { return r.json(); })
     .then(function (r) { if (r.code === 'AUTH') { logout(); throw new Error(r.error); } return r; });
-}
+});
+AdminSpeed.keep([{ every: 20, run: function () { return sess && fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ action: 'me', token: sess.token }) }); } }]);
 function onCred(resp) {
   $('loginErr').textContent = '登入中…';
   api('login', { idToken: resp.credential }).then(function (r) {
     if (r.error) { $('loginErr').textContent = r.error; return; }
-    sess = { token: r.token, exp: r.expiresAt, role: r.role, name: r.name, email: r.email };
+    AdminSpeed.clear(); sess = { token: r.token, exp: r.expiresAt, role: r.role, name: r.name, email: r.email };
     try { sessionStorage.setItem(SKEY, JSON.stringify(sess)); } catch (e) {}
     start();
   }).catch(function (e) { $('loginErr').textContent = e.message || '登入失敗'; });
 }
 function logout() {
-  sess = null; try { sessionStorage.removeItem(SKEY); } catch (e) {}
+  AdminSpeed.clear(); sess = null; try { sessionStorage.removeItem(SKEY); } catch (e) {}
   $('app').classList.add('hide'); $('login').classList.remove('hide'); $('btnOut').classList.add('hide'); $('who').textContent = ''; closeM();
 }
 window.onload = function () {
@@ -164,7 +167,7 @@ function start() {
   $('login').classList.add('hide'); $('app').classList.remove('hide'); $('btnOut').classList.remove('hide');
   $('who').textContent = (sess.name || sess.email) + '・' + sess.role;
   if (sess.role === '負責人' && window.AdminNav) AdminNav.render($('adminNav'), { current: 'menu' });
-  load();
+  AdminSpeed.open(load, $('app'));
 }
 function load() {
   if (sess.role !== '負責人') { draw(); return Promise.resolve(); }

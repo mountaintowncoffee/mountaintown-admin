@@ -1,6 +1,7 @@
 /*
  * ===== 版本紀錄（最新在最上面）=====
  * 檔名：admin-invest.js（後台「帳務 › 投資專區」）｜放在 GitHub Pages：mountaintown-admin
+ * 2027-01-02-01  再打開時先顯示剛才的內容、背後更新（admin-speed.js）
  * 2026-12-15-01  第一版：投資專區畫面。總共投入／拿回／淨投入；每個投資帳戶一張卡（每年表、明細可展開、明細可作廢）；
  *                已結清的帳戶收在下面，直接顯示賺賠；右邊「記一筆投資」（投入／拿回、投資帳戶、銀行帳戶、日期、台幣金額、備註）。
  *                後端 acct-api 2026-12-15-02 的 invest_summary、invest_save，作廢用 entry_void（book＝personal）。
@@ -15,7 +16,7 @@
   var st = { data: null, kind: 'in', acc: null, bank: null, open: {} };
   var box = null;
 
-  function call(action, data) {
+  var call = AdminSpeed.wrap('acct', function (action, data) {
     var s = null;
     try { s = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) {}
     if (!s || !s.token || s.expiresAt < Date.now()) return Promise.reject(new Error('帳務登入已過期，請登出後重新登入。'));
@@ -23,7 +24,7 @@
     return fetch(URL_, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json(); })
       .then(function (res) { if (!res.ok) throw new Error(res.error === 'unauthorized' ? '帳務登入已過期，請登出後重新登入。' : (res.error || '發生錯誤')); return res; });
-  }
+  });
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function n(v) { return Number(v || 0).toLocaleString('zh-TW'); }
   function wan(v) { v = Number(v || 0); return Math.abs(v) >= 10000 ? (Math.round(v / 1000) / 10).toLocaleString('zh-TW') + ' 萬' : n(v); }

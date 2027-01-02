@@ -1,6 +1,7 @@
 /*
  * ===== 版本紀錄（最新在最上面）=====
  * 檔名：admin-home.js（後台「帳務 › 寶寶帳務」）｜放在 GitHub Pages：mountaintown-admin
+ * 2027-01-02-01  再打開時先顯示剛才的內容、背後更新（admin-speed.js）
  * 2026-12-19-02  取消 Siri 捷徑，拿掉金鑰區塊
  * 2026-12-19-01  第一版（負責人 12/19「可以寫」）：看太太（寶寶記帳）的帳。每月收入／支出／結餘與各分類、家庭餐費結算卡（home-family.js）、
  *                逐筆明細（可改、可作廢、看修改紀錄；改了會標「已被修改」讓她看到）、分類與付款方式管理。
@@ -16,14 +17,14 @@
   var st = { meta: null, month: null, entries: [], edit: null };
   var box = null;
 
-  function call(action, data) {
+  var call = AdminSpeed.wrap('home', function (action, data) {
     var s = null;
     try { s = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) {}
     if (!s || !s.token || s.expiresAt < Date.now()) return Promise.reject(new Error('帳務登入已過期，請登出後重新登入。'));
     return fetch(URL_, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action: action, token: s.token }, data || {})) })
       .then(function (r) { return r.json(); })
       .then(function (res) { if (!res.ok) throw new Error(res.error === 'unauthorized' ? '帳務登入已過期，請登出後重新登入。' : (res.error || '發生錯誤')); return res; });
-  }
+  });
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function n(v) { return Number(v || 0).toLocaleString('zh-TW'); }
   function today() { return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10); }
